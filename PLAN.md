@@ -1,0 +1,245 @@
+# Initiative Workbench: plan
+
+Status: **draft, awaiting Zo's approval.** No code is written until this is approved.
+
+Open questions from the thread are answered here with my defaults (marked **[default]**). Change any of them and I'll update the plan.
+
+| # | Question | Default used in this plan |
+|---|----------|---------------------------|
+| 1 | Repo | `jianzuguan/initiative-workbench` (created by Zo) |
+| 2 | Which background service first | **[default]** WSL2 systemd user unit in M1; macOS launchd in M7 |
+| 3 | Permission policy | **[default]** Respect Claude Code settings (allow/deny rules via `settingSources`); only undecided calls go to the inbox, waiting with no timeout; per-session permission mode switchable at runtime |
+| 4 | When "ready for review" is raised | **[default]** One open review item per session, refreshed on each finished turn, never stacked |
+| 5 | "Research this" result | **[default]** Attached to the original inbox item with a one-click "send to parent"; nothing reaches an agent without confirmation |
+
+---
+
+## 1. Data model (SQLite via Drizzle)
+
+Changes from the brief: **Feature** and **WorkItem** added (Zo's later requirement), **PromptTemplate** added (quick actions), worktree provenance tracked so cleanup only removes what the app created, raw events kept beside normalized ones, inbox items carry a dedupe key.
+
+```
+Initiative     id, slug, name, description, order, cwd (default ~/initiatives/<slug>/),
+               created_at, archived_at
+Group          id, initiative_id, parent_group_id?, name, order, archived_at
+Feature        id, initiative_id, name, description, order,
+               status_override?   -- null = derived (see §1.1)
+               created_at, closed_at
+Repo           id, path (main checkout), remote_url?, default_branch, label
+Worktree       id, repo_id, path, branch, label,
+               created_by_app (bool), created_at, removed_at       -- independent of any owner
+WorkItem       id, feature_id, worktree_id?, repo_id, branch,
+               stacked_on_work_item_id?, pr_number?, pr_url?,
+               pr_state?  (draft|open|review_requested|changes_requested|approved|merged|closed),
+               pr_checked_at?, order
+Session        id, engine, engine_session_id, initiative_id,
+               group_id?, feature_id?, work_item_id?,               -- where it lives in the tree
+               parent_session_id?, fork_point_message_id?,
+               kind (main|branch|temp), title, cwd,
+               permission_mode, model?,
+               status (idle|working|needs_input|ready_for_review|done|failed|stopped),
+               order, created_at, closed_at, archived_at
+SessionWorktree session_id, worktree_id                              -- many-to-many
+Event          id, session_id, seq, turn_id, type, payload_json, created_at
+RawEvent       id, session_id, seq, engine, raw_json, created_at    -- 1 raw : 0..n normalized
+InboxItem      id, session_id, event_id?, type (question|permission|error|review|research_result),
+               dedupe_key, summary, payload_json,
+               state (open|snoozed|done), snoozed_until?, created_at, resolved_at?,
+               research_session_id?                                 -- child spawned by "research this"
+PromptTemplate id, name, body (markdown), hotkey?, show_in_composer, order
+VocabularyTerm id, term, hint?
+Setting        key, value_json                                     -- auth mode, server token, layout etc.
+```
+
+### 1.1 Derived status
+
+- **Session status** comes from engine events (§3): `working` while a turn runs, `needs_input` while any inbox question/permission for it is open, `ready_for_review` after a clean turn end, `failed` on error result, `done` when closed.
+- **Feature status** = `status_override` if set, otherwise the most advanced of:
+  needs_input (any session) → working (any session) → PR ready for you (any work item `review_requested` / `approved`) → in review (any PR `open`) → merged (all work items merged) → planned.
+- PR state is polled with `gh api` per work item (M3), never a webhook in v1.
+- **Tree roll-ups**: every node shows counts per status of its descendants, computed server-side and pushed over the WebSocket.
+
+## 2. Engine adapter (`packages/shared/src/engine.ts`)
+
+Everything above this interface is engine-agnostic. Zod schemas in `packages/shared` are the contract; types are `z.infer`.
+
+```ts
+export type EngineId = 'claude-sdk' | 'claude-cli-stream' | 'claude-cli-pty';
+
+export interface SessionSpec {
+  sessionId: string;            // app id; adapters may use it as the engine id too
+  cwd: string;
+  additionalDirectories: string[];
+  permissionMode: PermissionMode;   // 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'
+  model?: string;
+  systemPromptAppend?: string;
+  resume?: { engineSessionId: string; fork?: { upToMessageId?: string } };
+}
+
+export type EngineInput =
+  | { kind: 'text'; text: string; clientMessageId: string }
+  | { kind: 'interrupt' };
+
+export type AnswerPayload =
+  | { kind: 'permission'; decision: 'allow' | 'deny'; message?: string; remember?: boolean }
+  | { kind: 'question'; answers: Record<string, string> };      // question text -> chosen label(s)
+
+export interface ForkOptions {
+  newSessionId: string;
+  upToMessageId?: string;       // fork from a specific point; default = latest
+  cwd?: string;                 // "started elsewhere"
+  additionalDirectories?: string[];
+}
+
+export interface EngineAdapter {
+  readonly id: EngineId;
+  start(spec: SessionSpec): Promise<{ engineSessionId: string }>;
+  send(sessionId: string, input: EngineInput): Promise<void>;
+  fork(sessionId: string, opts: ForkOptions): Promise<{ engineSessionId: string }>;
+  answer(requestId: string, response: AnswerPayload): Promise<void>;
+  setPermissionMode(sessionId: string, mode: PermissionMode): Promise<void>;
+  stop(sessionId: string): Promise<void>;          // ends the process; session can be resumed later
+  onEvent(listener: (e: EngineEvent) => void): () => void;
+}
+
+export type EngineEvent = {
+  sessionId: string;
+  turnId?: string;
+  raw: unknown;                  // stored verbatim in RawEvent
+} & (
+  | { type: 'status'; status: 'starting' | 'idle' | 'running' | 'requires_action' | 'stopped' }
+  | { type: 'text'; messageId: string; text: string; partial: boolean; fromSubagent: boolean }
+  | { type: 'thinking'; messageId: string; text: string }
+  | { type: 'tool_call'; toolUseId: string; name: string; input: unknown; fromSubagent: boolean }
+  | { type: 'tool_result'; toolUseId: string; output: unknown; isError: boolean }
+  | { type: 'question'; requestId: string; questions: Question[] }
+  | { type: 'permission'; requestId: string; toolName: string; input: unknown;
+      reason?: string; blockedPath?: string; suggestions?: unknown[] }
+  | { type: 'final'; messageId?: string; text?: string; result: 'success' | 'error' | 'interrupted';
+      costUsd?: number; durationMs?: number }
+  | { type: 'error'; code: string; message: string; retryable: boolean }
+  | { type: 'meta'; kind: 'init' | 'compact' | 'task' | 'retry' | 'notification'; data: unknown }
+);
+```
+
+Notes:
+- `question` and `permission` are both answered through `answer()`, so the inbox never knows which engine raised them.
+- `final` marks turn end; the renderer still decides which text block is "the final answer" (§5), because that rule must also work when re-parsing old raw events.
+- The two planned CLI backends fit: stream-json emits the same message shapes; the PTY backend would produce `tool_call`/`permission` from hooks and `text` from the transcript file.
+
+## 3. SDK message → event normalization
+
+Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (current npm release, 2026-12-14).
+
+| SDK message (`type` / `subtype`) | Normalized event | Notes |
+|---|---|---|
+| `system` / `init` | `meta:init` + `status:idle` | Gives `session_id`, `cwd`, `tools`, `model`, `apiKeySource` (used to assert auth mode) |
+| `system` / `session_state_changed` (`idle`/`running`/`requires_action`) | `status` | Primary source of working/idle |
+| `stream_event` (partial deltas) | `text` with `partial: true` | Only with `includePartialMessages: true`; UI shows live typing |
+| `assistant` → content block `text` | `text` (`partial: false`) | `parent_tool_use_id != null` ⇒ `fromSubagent: true` |
+| `assistant` → `thinking` | `thinking` | Folded with working-out |
+| `assistant` → `tool_use` | `tool_call` | |
+| `assistant` with `error` set (`rate_limit`, `authentication_failed`, `billing_error`, …) | `error` | Auth errors also raise an inbox `error` item |
+| `user` → content block `tool_result` | `tool_result` | |
+| `user` (echo of our prompt / replay) | not emitted (stored raw only) | We already store the prompt we sent |
+| `result` / `success` | `final` (`result:'success'`, cost, duration) | Triggers review item |
+| `result` / `error_during_execution`, `error_max_turns`, `error_max_budget_usd`, … | `final` (`result:'error'`) + `error` | Raises inbox `error` |
+| `canUseTool('AskUserQuestion', input)` callback | `question` | Answer = `allow` with `updatedInput: {...input, answers}` |
+| `canUseTool(other, input, {decisionReason, blockedPath, suggestions})` callback | `permission` | Answer = `allow`/`deny`; "remember" returns `suggestions` as `updatedPermissions` |
+| `system` / `permission_denied` | `meta:notification` | Auto-denied by rule/mode; shown in working-out |
+| `system` / `compact_boundary` | `meta:compact` | |
+| `system` / `api_retry` | `meta:retry` | |
+| `system` / `task_started`, `task_progress`, `task_updated`, `task_notification` | `meta:task` | Subagents / background bash; drill-in list later |
+| `tool_progress`, `tool_use_summary` | `meta:notification` | |
+| anything else | stored in `RawEvent` only | Re-parse later if needed |
+
+## 4. How the SDK is driven (verified option names)
+
+- One long-lived `query({ prompt: AsyncIterable<SDKUserMessage>, options })` per running session, fed by an input queue (streaming input). This allows sending while a turn runs and `query.interrupt()` / `query.setPermissionMode()`.
+- Options used: `cwd`, `additionalDirectories`, `settingSources: ['user','project','local']`, `canUseTool`, `permissionMode`, `includePartialMessages: true`, `systemPrompt: { type:'preset', preset:'claude_code', append }`, `abortController`, `env`, `model`.
+- New session: pass our own `sessionId` so the engine id is known before the first message.
+- Resume after server restart: `resume: engineSessionId`.
+- **Branch**: `resume: parentEngineId, forkSession: true, sessionId: newId` (plus optional `resumeSessionAt` for a fork point). The standalone `forkSession(id, { upToMessageId })` function is the fallback if we fork without starting a process.
+- Idle sessions: the process is closed after N minutes idle and resumed on next send, so dozens of sessions don't hold dozens of processes.
+- Auth: server refuses to start if `ANTHROPIC_API_KEY` is set and `auth.mode != 'api-key'`. In `oauth` mode `CLAUDE_CODE_OAUTH_TOKEN` must be present; it's passed via `env`. `init.apiKeySource` is checked to confirm.
+
+## 5. Output rendering rule (one module: `packages/ui/src/render/turns.ts`)
+
+Per turn: **prompt → working-out (folded) → final answer card**. The final answer is the last top-level text block of the turn, and only when the turn ended with `final:success` (not interrupted, errored, or steered by a new message). Everything else in the turn goes in the dimmed, expandable working-out row. Pure function over `Event[]`, unit-tested, so the styling can change without touching logic. (Same rule as AgentsInTheCloud's transcript projection.)
+
+## 6. Folder layout
+
+```
+initiative-workbench/
+  PLAN.md  DECISIONS.md  README.md
+  package.json  pnpm-workspace.yaml  tsconfig.base.json  .nvmrc (Node 24 LTS)
+  packages/
+    shared/            # the contract: zod schemas + types
+      src/engine.ts      # adapter interface + EngineEvent
+      src/api.ts         # HTTP request/response schemas
+      src/ws.ts          # WebSocket message schemas
+      src/domain.ts      # Initiative, Session, InboxItem… DTOs
+    server/
+      src/main.ts        # boot: config, auth check, db, http, ws
+      src/config.ts      # config file + env, auth mode
+      src/db/schema.ts   # drizzle tables
+      src/db/migrations/ # drizzle-kit generated SQL
+      src/http/          # Hono routes, one file per resource
+      src/ws/hub.ts      # broadcast events to UI clients
+      src/supervisor/    # SessionSupervisor (one per session), retry helper
+      src/engines/claude-sdk/  # adapter.ts, normalize.ts, input-queue.ts
+      src/inbox/         # rules: create/dedupe/snooze/resolve
+      src/features/      # derived status, gh PR polling (M3)
+      src/voice/         # whisper + cleanup (M6)
+      test/
+    ui/
+      src/main.tsx  src/App.tsx
+      src/layout/        # panel layout (react-resizable-panels), persisted
+      src/tree/  src/inbox/  src/conversation/  src/composer/
+      src/render/turns.ts   # the one rendering-rules module
+      src/api/           # TanStack Query hooks + WS client
+  service/
+    systemd/initiative-workbench.service
+    launchd/ (M7)
+    windows/ (M7: wsl.conf notes, login task)
+```
+
+## 7. Verification (so agents can check their own work)
+
+One command, `pnpm verify`, is the definition of "done" for any change, for humans and agents alike. It runs, in order, failing fast:
+
+1. `pnpm typecheck`: `tsc -b` across all packages (strict mode).
+2. `pnpm lint`: Biome (lint + format check, one fast tool, no plugin tree).
+3. `pnpm test`: Vitest unit tests (supervisor, adapter normalization, inbox rules, render/turns).
+4. `pnpm build`: server bundle + Vite UI build.
+5. `pnpm smoke`: boots the real server on a temp SQLite file and a random port with the fake echo engine, checks `/health`, opens a WebSocket, creates a session, sends a message, and asserts the events arrive in order. Then loads the built UI in headless Chromium (Playwright) and checks the four panels render with no console errors.
+
+Supporting pieces:
+- **CLAUDE.md** in the repo root tells agents: run `pnpm verify` before saying work is done; paste the summary line; never skip or delete a failing test to get green; use the fake engine for tests (no tokens spent).
+- **Fake engine adapter** (`engines/fake/`) that replays scripted `EngineEvent` sequences, so every layer above the adapter is testable without Claude. Recorded raw SDK fixtures (`test/fixtures/*.jsonl`) test the real normalizer.
+- **GitHub Actions** runs `pnpm verify` on every push and PR (Ubuntu, Node LTS).
+- `pnpm verify --quick` (typecheck + lint + unit tests only) for fast inner loops.
+
+## 8. Milestones (updated with the new requirements)
+
+1. **Skeleton**: monorepo, **`pnpm verify` + CI + CLAUDE.md (§7)**, shared contract, Hono + ws server, SQLite + migrations, WebSocket event stream (with a fake "echo" adapter to prove the pipe), UI shell with the 4 panels and saved layout, systemd user unit + instructions, auth-mode startup check.
+2. **Sessions**: Claude SDK adapter, create/start/send/stop/interrupt, live streaming, final-answer card + folded working-out, survive server and UI restart.
+3. **Organization**: initiatives, groups, **features + work items**, drag ordering, expand/collapse/collapse-others, repos + worktrees attached to sessions, PR state via `gh`, feature status badges and roll-ups.
+4. **Branching**: fork (same or different directory), temp vs persistent, archive, parent links.
+5. **Inbox**: questions/permissions/errors/review items, answer/snooze/jump, keyboard flow, "research this".
+6. **Voice**: recording, whisper.cpp, vocabulary, three-version cleanup, confirm-before-send.
+7. **Polish & actions**: **prompt-template buttons** (Wrap up etc., insert-then-confirm), **close & delete workspace** (removes only `created_by_app` worktrees, refuses dirty/unpushed unless forced, archives sessions), launchd + Windows login task, multi-server switching with bearer token, Tauri wrapper.
+
+Prompt templates and workspace cleanup could move earlier (after M4) if you want them sooner.
+
+## 9. Risks and unconfirmed capabilities
+
+1. **AskUserQuestion answer shape.** Types show `AskUserQuestionInput.answers` and an output keyed by question text; I'm inferring that returning `allow` + `updatedInput.answers` is the supported way to answer from `canUseTool`. Will confirm with a live test in M2/M5 before building the inbox UI on it.
+2. **Fork point.** `resumeSessionAt` and `forkSession(..., { upToMessageId })` exist; which message ids are valid (assistant uuid vs user uuid) needs a live test.
+3. **Process per session.** Each running session spawns a Claude Code process. Many concurrent sessions = real memory use. Mitigation: idle shutdown + resume (§4).
+4. **SDK churn.** The SDK is on 0.3.x and moves weekly. Pin an exact version; all SDK-specific code lives in `engines/claude-sdk/` so upgrades touch one folder.
+5. **Subscription token + concurrency.** Many agents on one subscription will hit rate limits; surfaced as `error` with `retryable`, retry helper backs off. Not avoidable.
+6. **Permission prompts never time out** (documented). A forgotten inbox item blocks that agent forever; overview shows it as needs_input so it stays visible.
+7. **WSL2 systemd** requires `systemd=true` in `/etc/wsl.conf` and the distro to be running; documented in M1, Windows login task in M7.
+8. **whisper.cpp CUDA in WSL2** build varies by driver; CPU fallback. Alternative worth trying: NVIDIA's streaming Nemotron ASR (as used by AgentsInTheCloud) for live text.
+9. **`gh` PR polling** needs `gh` authenticated on the server machine; without it, feature status falls back to session-derived only.
