@@ -9,10 +9,14 @@ export const ClientMessage = z.discriminatedUnion('type', [
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
-/** Server → client. `event` is durable and ordered; `session` is a latest-state snapshot. */
+/**
+ * Server → client. `event` is durable and ordered; `session` is a latest-state snapshot;
+ * `tree` says the organization changed, so refetch `GET /api/tree`.
+ */
 export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('event'), event: StoredEvent }),
   z.object({ type: z.literal('session'), session: Session }),
+  z.object({ type: z.literal('tree') }),
   z.object({ type: z.literal('error'), message: z.string() }),
 ]);
 export type ServerMessage = z.infer<typeof ServerMessage>;
