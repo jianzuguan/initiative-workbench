@@ -27,7 +27,7 @@ description: Use when opening a pull request or writing a PR body in this repo. 
 
 <output of scripts/pr-size.sh>
 
-<one line: what dominates, e.g. "Mostly tests and the lockfile; 240 lines of production code">
+<one line: what dominates, e.g. "Mostly tests and the lockfile; 240 lines of runtime code">
 
 ## Merge Danger
 
@@ -92,14 +92,15 @@ Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and pa
 
 | Category | What counts |
 |---|---|
-| Production code | `.ts`, `.tsx`, `.css`, `.html`, `.sh` outside tests |
+| Runtime code | code that runs in the app: `packages/*/src/**` (server, UI, shared contract) and the UI's `index.html` |
+| Support code | code that never runs in the app: `scripts/**` (verify, smoke helpers, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
 | Tests | `test/` folders, `*.test.ts(x)`, `scripts/smoke*` |
 | Documentation | other `.md` files (`docs/`, README) |
 | Agent instructions | `.claude/**`, `CLAUDE.md` |
 | Config, build and CI | `.github/`, `service/`, `*.json`, `*.yaml`, `*.toml`, `tsconfig*`, dotfiles |
 | Generated | `pnpm-lock.yaml`, `migrations/` (skim, don't review) |
 
-Follow the table with one line on what dominates. If production code is over ~400 added lines, say why it couldn't be split.
+Follow the table with one line on what dominates. If runtime code is over ~400 added lines, say why it couldn't be split.
 
 ## Merge Danger
 
