@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/http.ts';
+import { Button, Panel, TextArea } from '../design-system/index.ts';
 
 export function Composer({ sessionId }: { sessionId: string | undefined }) {
   const [text, setText] = useState('');
@@ -13,8 +14,8 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
   };
 
   return (
-    <section className="panel composer" data-testid="panel-composer">
-      <textarea
+    <Panel testId="panel-composer" row>
+      <TextArea
         aria-label="Message"
         placeholder={sessionId ? 'Message (Ctrl+Enter to send)' : 'Select a session first'}
         disabled={!sessionId}
@@ -24,9 +25,9 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
         }}
       />
-      <button type="button" onClick={submit} disabled={!sessionId || !text.trim() || send.isPending}>
+      <Button variant="primary" onClick={submit} disabled={!sessionId || !text.trim() || send.isPending}>
         Send
-      </button>
-    </section>
+      </Button>
+    </Panel>
   );
 }

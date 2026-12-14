@@ -10,7 +10,7 @@
     "dev": "pnpm --parallel --filter ./packages/server --filter ./packages/ui dev",
     "start": "node packages/server/src/main.ts",
     "typecheck": "pnpm -r typecheck",
-    "lint": "biome check .",
+    "lint": "biome check . && node scripts/check-design-system.ts",
     "format": "biome check --write .",
     "test": "vitest run",
     "build": "pnpm --filter ./packages/ui build",

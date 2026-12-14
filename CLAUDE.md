@@ -20,6 +20,9 @@ Run `pnpm verify` before you say any work is done, and paste its last line (`ver
   - Every on-disk path comes from `src/paths.ts` (XDG). Don't write anywhere else.
   - Pure rules (`supervisor/status.ts`, later `inbox/rules.ts`) hold the logic; keep them pure and unit-tested.
 - `packages/ui`: React + Vite. All conversation rendering rules live in `src/render/`.
+  - **Design system** (`src/design-system/`): every colour, spacing value and component the UI draws. Feature code imports from `design-system/index.ts` only: no raw `<button>`/`<textarea>`/headings, no `className`/`style`, no hex colours, no `.css` files outside it (`scripts/check-design-system.ts` enforces this in `pnpm lint`).
+  - Need something new? Add the component to the design system, export it from `index.ts`, and add an entry in `design-system/catalogue/entries.tsx` (a unit test fails otherwise). Tokens live in `tokens.ts`.
+  - The catalogue is at `/design-system.html` (`pnpm dev` or the running server); the smoke test screenshots it to `test-results/design-system.png`.
 - `docs/`: every document. Only README.md and CLAUDE.md live at the root.
 
 ## Conventions
