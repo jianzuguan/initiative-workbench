@@ -19,7 +19,7 @@ Open questions from the thread are answered here with my defaults (marked **[def
 Changes from the brief: **Feature** and **WorkItem** added (Zo's later requirement), **PromptTemplate** added (quick actions), worktree provenance tracked so cleanup only removes what the app created, raw events kept beside normalized ones, inbox items carry a dedupe key.
 
 ```
-Initiative     id, slug, name, description, order, cwd (default ~/initiatives/<slug>/),
+Initiative     id, slug, name, description, order, cwd (default $XDG_DATA_HOME/initiative-workbench/initiatives/<slug>/),
                created_at, archived_at
 Group          id, initiative_id, parent_group_id?, name, order, archived_at
 Feature        id, initiative_id, name, description, order,
@@ -167,7 +167,22 @@ Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (curr
 
 Per turn: **prompt → working-out (folded) → final answer card**. The final answer is the last top-level text block of the turn, and only when the turn ended with `final:success` (not interrupted, errored, or steered by a new message). Everything else in the turn goes in the dimmed, expandable working-out row. Pure function over `Event[]`, unit-tested, so the styling can change without touching logic. (Same rule as AgentsInTheCloud's transcript projection.)
 
-## 6. Folder layout
+## 6. Storage locations (XDG Base Directory spec, on Linux/WSL2 and macOS alike)
+
+Every path honours the XDG env var if set, otherwise the default below. One module, `server/src/paths.ts`, owns them all.
+
+| What | Path |
+|---|---|
+| Config (`config.toml`: auth mode, port, bearer token, servers) | `$XDG_CONFIG_HOME/initiative-workbench/` → `~/.config/initiative-workbench/` |
+| SQLite database, prompt templates, whisper models | `$XDG_DATA_HOME/initiative-workbench/` → `~/.local/share/initiative-workbench/` |
+| Per-initiative working folders (default session cwd) | `~/.local/share/initiative-workbench/initiatives/<slug>/` |
+| App-created worktrees (when the app creates one) | `~/.local/share/initiative-workbench/worktrees/<repo>/<branch>/` |
+| Logs, PID/lock file | `$XDG_STATE_HOME/initiative-workbench/` → `~/.local/state/initiative-workbench/` |
+| Temp audio, build caches | `$XDG_CACHE_HOME/initiative-workbench/` → `~/.cache/initiative-workbench/` |
+
+Nothing is written anywhere else, apart from Claude Code's own `~/.claude/` (session transcripts), which the SDK manages.
+
+## 7. Folder layout
 
 ```
 initiative-workbench/
@@ -181,6 +196,7 @@ initiative-workbench/
       src/domain.ts      # Initiative, Session, InboxItem… DTOs
     server/
       src/main.ts        # boot: config, auth check, db, http, ws
+      src/paths.ts       # XDG paths (the only place paths are decided)
       src/config.ts      # config file + env, auth mode
       src/db/schema.ts   # drizzle tables
       src/db/migrations/ # drizzle-kit generated SQL
@@ -204,7 +220,7 @@ initiative-workbench/
     windows/ (M7: wsl.conf notes, login task)
 ```
 
-## 7. Verification (so agents can check their own work)
+## 8. Verification (so agents can check their own work)
 
 One command, `pnpm verify`, is the definition of "done" for any change, for humans and agents alike. It runs, in order, failing fast:
 
@@ -220,9 +236,9 @@ Supporting pieces:
 - **GitHub Actions** runs `pnpm verify` on every push and PR (Ubuntu, Node LTS).
 - `pnpm verify --quick` (typecheck + lint + unit tests only) for fast inner loops.
 
-## 8. Milestones (updated with the new requirements)
+## 9. Milestones (updated with the new requirements)
 
-1. **Skeleton**: monorepo, **`pnpm verify` + CI + CLAUDE.md (§7)**, shared contract, Hono + ws server, SQLite + migrations, WebSocket event stream (with a fake "echo" adapter to prove the pipe), UI shell with the 4 panels and saved layout, systemd user unit + instructions, auth-mode startup check.
+1. **Skeleton**: monorepo, **`pnpm verify` + CI + CLAUDE.md (§8)**, shared contract, Hono + ws server, SQLite + migrations, WebSocket event stream (with a fake "echo" adapter to prove the pipe), UI shell with the 4 panels and saved layout, systemd user unit + instructions, auth-mode startup check.
 2. **Sessions**: Claude SDK adapter, create/start/send/stop/interrupt, live streaming, final-answer card + folded working-out, survive server and UI restart.
 3. **Organization**: initiatives, groups, **features + work items**, drag ordering, expand/collapse/collapse-others, repos + worktrees attached to sessions, PR state via `gh`, feature status badges and roll-ups.
 4. **Branching**: fork (same or different directory), temp vs persistent, archive, parent links.
@@ -232,7 +248,7 @@ Supporting pieces:
 
 Prompt templates and workspace cleanup could move earlier (after M4) if you want them sooner.
 
-## 9. Risks and unconfirmed capabilities
+## 10. Risks and unconfirmed capabilities
 
 1. **AskUserQuestion answer shape.** Types show `AskUserQuestionInput.answers` and an output keyed by question text; I'm inferring that returning `allow` + `updatedInput.answers` is the supported way to answer from `canUseTool`. Will confirm with a live test in M2/M5 before building the inbox UI on it.
 2. **Fork point.** `resumeSessionAt` and `forkSession(..., { upToMessageId })` exist; which message ids are valid (assistant uuid vs user uuid) needs a live test.

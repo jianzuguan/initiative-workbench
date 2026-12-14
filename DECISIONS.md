@@ -31,3 +31,6 @@ Everything above the adapter is tested with scripted events, so `pnpm verify` co
 
 ## 2026-12-14: Defaults taken for open questions
 Pending Zo's answers: WSL2 systemd first; settings-respecting permission policy with no timeout; one refreshed review item per session; research results attach to the inbox item with a "send to parent" button. See PLAN.md table.
+
+## 2026-12-14: All app storage follows XDG
+Zo's rule. Config in `~/.config/initiative-workbench`, data (DB, initiative folders, app-created worktrees) in `~/.local/share/initiative-workbench`, logs in `~/.local/state/initiative-workbench`, cache in `~/.cache/initiative-workbench`; env overrides honoured. Same layout on macOS (not `~/Library`) so one rule everywhere. Initiative working folders moved from `~/initiatives/<slug>` to the data dir.
