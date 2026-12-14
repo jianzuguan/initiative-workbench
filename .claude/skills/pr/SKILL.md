@@ -8,7 +8,8 @@ description: Use when opening a pull request or writing a PR body in this repo. 
 1. **Verify first.** Run `pnpm verify` (see docs/PLAN.md §8). If it fails, fix it; never skip, delete or weaken a test to get green. Keep the last lines of the passing output for the Evidence section. Before milestone 1 lands there is no `pnpm verify`: say so under Evidence instead of inventing output.
 2. **Log decisions.** If the change made a non-obvious choice, add an entry to `docs/DECISIONS.md` in the same PR.
 3. **Branch and push.** One branch per PR, named `claude/<short-topic>`. Small commits with plain messages.
-4. **Write the body** with the template below, then open the PR against `main`.
+4. **Measure size.** Run `scripts/pr-size.sh` for the Size section.
+5. **Write the body** with the template below, then open the PR against `main`.
 
 ## Template
 
@@ -21,6 +22,12 @@ description: Use when opening a pull request or writing a PR body in this repo. 
 
 - **Before:** <failing test, error output, or screenshot>
   **After:** <`pnpm verify` summary, passing test, or screenshot>
+
+## Size
+
+<output of scripts/pr-size.sh>
+
+<one line: what dominates, e.g. "Mostly tests and the lockfile; 240 lines of production code">
 
 ## Merge Danger
 
@@ -78,6 +85,21 @@ Use one, sometimes two. Place each visual next to the sentence it supports, and 
 ## Evidence
 
 Best to worst: a screenshot for a visual change (Playwright smoke test can capture one); test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+
+## Size
+
+Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and paste its table. It splits added/removed lines by category so the reviewer knows where the real reading is:
+
+| Category | What counts |
+|---|---|
+| Production code | `.ts`, `.tsx`, `.css`, `.html`, `.sh` outside tests |
+| Tests | `test/` folders, `*.test.ts(x)`, `scripts/smoke*` |
+| Documentation | other `.md` files (`docs/`, README) |
+| Agent instructions | `.claude/**`, `CLAUDE.md` |
+| Config, build and CI | `.github/`, `service/`, `*.json`, `*.yaml`, `*.toml`, `tsconfig*`, dotfiles |
+| Generated | `pnpm-lock.yaml`, `migrations/` (skim, don't review) |
+
+Follow the table with one line on what dominates. If production code is over ~400 added lines, say why it couldn't be split.
 
 ## Merge Danger
 
