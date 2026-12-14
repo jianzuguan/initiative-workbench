@@ -1,0 +1,35 @@
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) 80px;
+}
+.muted {
+  color: var(--color-text-muted);
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+.swatch {
+  margin: 0;
+  width: 120px;
+  font-size: var(--font-size-small);
+}
+.chip {
+  height: 48px;
+  border-radius: var(--radius-medium);
+  border: 1px solid var(--color-border);
+}
+.table td {
+  padding: var(--space-1) var(--space-5) var(--space-1) 0;
+}
+.entry {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-4) 0;
+}
+.demo {
+  padding: var(--space-5);
+  background: var(--color-surface);
+  border-radius: var(--radius-medium);
+}

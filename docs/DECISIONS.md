@@ -80,3 +80,12 @@ Found by the smoke test: server shutdown stopped every engine and marked finishe
 
 ## 2026-12-14: CI checks out with plain git
 The repository uses SHA-256 object IDs and `actions/checkout` fails to fetch them. The workflow runs `git init --object-format=sha256` + `git fetch` instead. Switch back to `actions/checkout` once it supports SHA-256 repos.
+
+## 2026-12-14: "Design system" with an in-app catalogue instead of Storybook
+Zo asked for one place for all reusable UI, tested and browsable. The folder is `packages/ui/src/design-system/` (the common name for tokens + components + usage docs); the browsable page is its **catalogue** at `/design-system.html`. A second Vite entry instead of Storybook: no extra dependency tree, same build and tokens as the app, works in Tauri later, and the smoke test checks it. Revisit (Storybook or Ladle) if we want per-component interaction tests or visual diffs.
+
+## 2026-12-14: Tokens are a TypeScript object applied as CSS variables
+`tokens.ts` is the single source; `applyTokens()` writes `--color-*`, `--space-*` etc. on `:root`. Component styles are CSS modules that use only these variables, and the catalogue renders the same object, so it can't drift.
+
+## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
+`scripts/check-design-system.ts` (run by `pnpm lint`) rejects raw elements, `className`/`style`, hex colours and stylesheets in feature code. A unit test requires a catalogue entry for every exported component. Simple regexes; refine if they produce false positives.

@@ -15,6 +15,8 @@ pnpm start          # http://127.0.0.1:4317
 
 Open http://127.0.0.1:4317, press **New**, type a message and press Ctrl+Enter. Milestone 1 uses a fake engine that echoes your message (with a pretend tool call), so it costs nothing. Close the tab, reopen it: the session and its history are still there. Restart the server: same.
 
+The design system catalogue (every colour and component) is at http://127.0.0.1:4317/design-system.html.
+
 For UI development with hot reload: `pnpm dev` (server with `--watch`, Vite on http://localhost:5173 proxying to the server).
 
 ## Where data lives (XDG)

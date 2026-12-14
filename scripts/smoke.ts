@@ -134,7 +134,7 @@ try {
     assert.ok(events.length >= total, `expected at least ${total} events, got ${events.length}`);
   });
 
-  await step('UI shell renders four panels and runs a turn', async () => {
+  await step('UI shell renders four panels and runs a turn; catalogue renders', async () => {
     const browser = await chromium.launch(
       process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
     );
@@ -154,6 +154,13 @@ try {
       await page.getByText('You said: from the browser').waitFor({ timeout: 10_000 });
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });
+      assert.deepEqual(errors, []);
+
+      // The design system catalogue renders every entry without errors.
+      await page.goto(`${base}/design-system.html`);
+      await page.getByTestId('catalogue').waitFor();
+      assert.ok((await page.locator('[data-testid^="entry-"]').count()) >= 10, 'catalogue entries missing');
+      await page.screenshot({ path: join(root, 'test-results/design-system.png'), fullPage: true });
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

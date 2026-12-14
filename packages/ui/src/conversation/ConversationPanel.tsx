@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useSessionEvents } from '../api/live.tsx';
+import { EmptyState, Message, Panel, Transcript } from '../design-system/index.ts';
 import { toRows } from '../render/events.ts';
 
 export function ConversationPanel({ sessionId }: { sessionId: string | undefined }) {
@@ -13,22 +14,19 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
   }, [lastKey]);
 
   return (
-    <section className="panel" data-testid="panel-conversation">
-      <header>
-        <h2>Conversation</h2>
-      </header>
+    <Panel title="Conversation" testId="panel-conversation">
       {sessionId ? (
-        <div className="rows">
+        <Transcript>
           {rows.map((row) => (
-            <div key={row.key} className={`row row-${row.kind}`}>
+            <Message key={row.key} kind={row.kind}>
               {row.text}
-            </div>
+            </Message>
           ))}
           <div ref={end} />
-        </div>
+        </Transcript>
       ) : (
-        <p className="empty">Pick a session or create one.</p>
+        <EmptyState>Pick a session or create one.</EmptyState>
       )}
-    </section>
+    </Panel>
   );
 }
