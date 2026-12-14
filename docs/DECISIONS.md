@@ -89,3 +89,18 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 
 ## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
 `scripts/check-design-system.ts` (run by `pnpm lint`) rejects raw elements, `className`/`style`, hex colours and stylesheets in feature code. A unit test requires a catalogue entry for every exported component. Simple regexes; refine if they produce false positives.
+
+## 2026-12-14: "Unsorted" is a bucket, not an initiative
+Sessions created before milestone 3, or without a placement, have a null `initiative_id`. The migration creates no initiative; `GET /api/tree` returns them under `unsorted`, and their working directory stays `<data>/initiatives/unsorted`, so the slug `unsorted` is reserved. A real "Unsorted" row would need special cases for archiving, renaming and moving.
+
+## 2026-12-14: Ordering is a dense 0..n-1 integer per sibling list
+`organization/reorder.ts` moves an item to an index and renumbers its siblings, returning only the rows that changed. Simpler than fractional keys and fine at personal scale (tens of siblings). `POST /api/move` does the re-parent and renumber in one transaction.
+
+## 2026-12-14: Where a session sits in the tree
+A session with a feature sits under the feature; otherwise under its group; otherwise directly under its initiative. Groups and features stay in their initiative when moved (cross-initiative moves would have to move every descendant). Archived initiatives and groups are left out of the tree with everything under them; closed features stay, for the UI to dim.
+
+## 2026-12-14: Feature status edge cases
+Beyond PLAN §1.1: `changes_requested` counts as in review; draft PRs count as not yet in review; closed (unmerged) PRs are ignored when deciding "all merged", and a feature with no live PR is planned.
+
+## 2026-12-14: The `tree` WebSocket message carries no data
+`{type:'tree'}` only says "refetch `GET /api/tree`". The tree is small and one fetch keeps a single source of truth. Session status changes already send `session` messages, so the UI refetches the tree on those too instead of the server sending both.
