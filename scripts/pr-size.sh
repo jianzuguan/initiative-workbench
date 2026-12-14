@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Prints a markdown table of lines added/removed per category for the current branch.
+# Prints a Markdown table of lines added/removed per category for the current branch.
+# Added counts render green and removed counts red on GitHub (via its math rendering,
+# the only way Markdown can colour text). Paste it as-is into the PR body.
 # Usage: scripts/pr-size.sh [base]   (default base: origin/main)
 set -euo pipefail
 base="${1:-origin/main}"
@@ -12,7 +14,7 @@ function category(path) {
   if (path ~ /\.md$/) return "Documentation"
   if (path ~ /^\.github\// || path ~ /^service\// || path ~ /\.(json|ya?ml|toml)$/ || path ~ /(^|\/)tsconfig[^\/]*$/ || path ~ /^\./) return "Config, build and CI"
   # Runtime: code that runs inside the app (server, UI, shared contract).
-  if (path ~ /^packages\/[^\/]+\/src\// || path ~ /^packages\/ui\/index\.html$/) return "Runtime code"
+  if (path ~ /^packages\/[^\/]+\/src\// || path ~ /^packages\/ui\/[^\/]+\.html$/) return "Runtime code"
   # Support: scripts and tool configs for dev, verification, CI/CD; never runs in the app.
   if (path ~ /^scripts\// || path ~ /\.config\.(ts|js|mjs)$/ || path ~ /\.(ts|tsx|js|mjs|sh)$/) return "Support code (scripts, tool config)"
   return "Other"
@@ -23,10 +25,16 @@ function category(path) {
   files[c]++; plus[c] += add; minus[c] += del
   tf++; tp += add; tm += del
 }
+function commas(n,   s) { s = sprintf("%d", n); while (s ~ /[0-9]{4}/) sub(/[0-9][0-9][0-9]($|,)/, ",&", s); return s }
+# GitHub renders $\color{...}{...}$ as coloured text; zero stays plain so real changes stand out.
+function colour(c, sign, n,   s) { if (!n) return "0"; s = commas(n); gsub(/,/, "{,}", s); return "$\\color{" c "}{" sign s "}$" }
 END {
   n = split("Runtime code|Support code (scripts, tool config)|Tests|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
-  print "| Category | Files | Added | Removed |"
+  print "| Category | Files | Lines added | Lines removed |"
   print "|---|---:|---:|---:|"
-  for (i = 1; i <= n; i++) { c = order[i]; if (files[c]) printf "| %s | %d | +%d | -%d |\n", c, files[c], plus[c], minus[c] }
-  printf "| **Total** | **%d** | **+%d** | **-%d** |\n", tf, tp, tm
+  for (i = 1; i <= n; i++) {
+    c = order[i]; if (!files[c]) continue
+    printf "| %s | %d | %s | %s |\n", c, files[c], colour("green", "+", plus[c]), colour("red", "-", minus[c])
+  }
+  printf "| **Total** | **%d** | %s | %s |\n", tf, colour("green", "+", tp), colour("red", "-", tm)
 }'
