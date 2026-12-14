@@ -5,8 +5,8 @@ description: Use when opening a pull request or writing a PR body in this repo. 
 
 # Opening a PR
 
-1. **Verify first.** Run `pnpm verify` (see PLAN.md §8). If it fails, fix it; never skip, delete or weaken a test to get green. Keep the last lines of the passing output for the Evidence section. Before milestone 1 lands there is no `pnpm verify`: say so under Evidence instead of inventing output.
-2. **Log decisions.** If the change made a non-obvious choice, add an entry to `DECISIONS.md` in the same PR.
+1. **Verify first.** Run `pnpm verify` (see docs/PLAN.md §8). If it fails, fix it; never skip, delete or weaken a test to get green. Keep the last lines of the passing output for the Evidence section. Before milestone 1 lands there is no `pnpm verify`: say so under Evidence instead of inventing output.
+2. **Log decisions.** If the change made a non-obvious choice, add an entry to `docs/DECISIONS.md` in the same PR.
 3. **Branch and push.** One branch per PR, named `claude/<short-topic>`. Small commits with plain messages.
 4. **Write the body** with the template below, then open the PR against `main`.
 
@@ -34,10 +34,10 @@ description: Use when opening a pull request or writing a PR body in this repo. 
 
 ## Decisions
 
-<links to DECISIONS.md entries added, or "None">
+<links to docs/DECISIONS.md entries added, or "None">
 ```
 
-Skip preambles and keep prose brief. Use the project's own terms from PLAN.md (initiative, group, feature, work item, session, branch session, inbox item, engine adapter).
+Skip preambles and keep prose brief. Use the project's own terms from docs/PLAN.md (initiative, group, feature, work item, session, branch session, inbox item, engine adapter).
 
 ## Summary: pick the smallest view
 
