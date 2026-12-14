@@ -186,7 +186,9 @@ Nothing is written anywhere else, apart from Claude Code's own `~/.claude/` (ses
 
 ```
 initiative-workbench/
-  PLAN.md  DECISIONS.md  README.md
+  README.md  CLAUDE.md
+  docs/              # PLAN.md, DECISIONS.md and any other documents
+  .claude/skills/    # repo skills for agents (e.g. pr)
   package.json  pnpm-workspace.yaml  tsconfig.base.json  .nvmrc (Node 24 LTS)
   packages/
     shared/            # the contract: zod schemas + types
