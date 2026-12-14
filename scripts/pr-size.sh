@@ -11,7 +11,10 @@ function category(path) {
   if (path ~ /^\.claude\// || path ~ /(^|\/)CLAUDE\.md$/) return "Agent instructions (skills, CLAUDE.md)"
   if (path ~ /\.md$/) return "Documentation"
   if (path ~ /^\.github\// || path ~ /^service\// || path ~ /\.(json|ya?ml|toml)$/ || path ~ /(^|\/)tsconfig[^\/]*$/ || path ~ /^\./) return "Config, build and CI"
-  if (path ~ /\.(ts|tsx|css|html|sh)$/) return "Production code"
+  # Runtime: code that runs inside the app (server, UI, shared contract).
+  if (path ~ /^packages\/[^\/]+\/src\// || path ~ /^packages\/ui\/index\.html$/) return "Runtime code"
+  # Support: scripts and tool configs for dev, verification, CI/CD; never runs in the app.
+  if (path ~ /^scripts\// || path ~ /\.config\.(ts|js|mjs)$/ || path ~ /\.(ts|tsx|js|mjs|sh)$/) return "Support code (scripts, tool config)"
   return "Other"
 }
 {
@@ -21,7 +24,7 @@ function category(path) {
   tf++; tp += add; tm += del
 }
 END {
-  n = split("Production code|Tests|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
+  n = split("Runtime code|Support code (scripts, tool config)|Tests|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
   print "| Category | Files | Added | Removed |"
   print "|---|---:|---:|---:|"
   for (i = 1; i <= n; i++) { c = order[i]; if (files[c]) printf "| %s | %d | +%d | -%d |\n", c, files[c], plus[c], minus[c] }
