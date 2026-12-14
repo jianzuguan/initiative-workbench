@@ -1,0 +1,178 @@
+// End-to-end smoke test: boots the real server (fake engine) in a temp XDG home,
+// drives it over HTTP and WebSocket, then loads the built UI in headless Chromium.
+// Run `pnpm build` first. Set CHROMIUM_PATH to use a locally installed browser.
+import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ServerMessage, Session, StoredEvent } from '@iw/shared';
+import { chromium } from 'playwright-core';
+import WebSocket from 'ws';
+
+const root = join(import.meta.dirname, '..');
+const home = mkdtempSync(join(tmpdir(), 'iw-smoke-'));
+const xdg = {
+  XDG_CONFIG_HOME: join(home, 'config'),
+  XDG_DATA_HOME: join(home, 'data'),
+  XDG_STATE_HOME: join(home, 'state'),
+  XDG_CACHE_HOME: join(home, 'cache'),
+};
+mkdirSync(join(xdg.XDG_CONFIG_HOME, 'initiative-workbench'), { recursive: true });
+writeFileSync(join(xdg.XDG_CONFIG_HOME, 'initiative-workbench', 'config.json'), JSON.stringify({ port: 0 }));
+
+function startServer(extraEnv: Record<string, string> = {}): { child: ChildProcess; url: Promise<string> } {
+  const { ANTHROPIC_API_KEY: _, ...env } = process.env;
+  const child = spawn(process.execPath, [join(root, 'packages/server/src/main.ts')], {
+    env: { ...env, ...xdg, ...extraEnv },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  const url = new Promise<string>((resolve, reject) => {
+    const onData = (chunk: Buffer) => {
+      output += chunk;
+      const match = output.match(/listening (http:\/\/\S+)/);
+      if (match?.[1]) resolve(match[1]);
+    };
+    child.stdout?.on('data', onData);
+    child.stderr?.on('data', onData);
+    child.on('exit', (code) => reject(new Error(`server exited with ${code}:\n${output}`)));
+  });
+  return { child, url };
+}
+
+function stop(child: ChildProcess): Promise<void> {
+  return new Promise((resolve) => {
+    child.once('exit', () => resolve());
+    child.kill('SIGTERM');
+  });
+}
+
+async function json<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, { ...init, headers: { 'content-type': 'application/json' } });
+  assert.ok(response.ok, `${init?.method ?? 'GET'} ${url} → ${response.status}`);
+  return (await response.json()) as T;
+}
+
+/** Subscribes to a session and resolves with its events once `done` returns true. */
+function collect(base: string, sessionId: string, afterSeq: number, done: (events: StoredEvent[]) => boolean) {
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+  const events: StoredEvent[] = [];
+  const finished = new Promise<StoredEvent[]>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out; got ${events.length} events`)), 10_000);
+    socket.on('message', (data) => {
+      const message = JSON.parse(String(data)) as ServerMessage;
+      if (message.type === 'event') events.push(message.event);
+      if (done(events)) {
+        clearTimeout(timer);
+        socket.close();
+        resolve(events);
+      }
+    });
+  });
+  const opened = new Promise<void>((resolve) =>
+    socket.on('open', () => {
+      socket.send(JSON.stringify({ type: 'subscribe', sessionId, afterSeq }));
+      resolve();
+    }),
+  );
+  return { opened, finished };
+}
+
+const turnDone = (events: StoredEvent[]) =>
+  events.some((e) => e.body.type === 'final') && events.at(-1)?.body.type === 'status';
+
+async function step(name: string, run: () => Promise<void>) {
+  const started = Date.now();
+  await run();
+  console.log(`  ✓ ${name} (${Date.now() - started}ms)`);
+}
+
+console.log('smoke');
+let server = startServer();
+let base = await server.url;
+let sessionId = '';
+let total = 0;
+
+try {
+  await step('health', async () => {
+    const health = await json<{ ok: boolean; engine: string }>(`${base}/api/health`);
+    assert.deepEqual([health.ok, health.engine], [true, 'fake']);
+  });
+
+  await step('session turn streams over WebSocket in order', async () => {
+    sessionId = (await json<Session>(`${base}/api/sessions`, { method: 'POST', body: '{"title":"smoke"}' })).id;
+    const live = collect(base, sessionId, 0, turnDone);
+    await live.opened;
+    await json(`${base}/api/sessions/${sessionId}/messages`, { method: 'POST', body: '{"text":"hello"}' });
+    const events = await live.finished;
+    total = events.length;
+    assert.deepEqual(
+      events.map((e) => e.seq),
+      events.map((_, i) => i + 1),
+    );
+    assert.ok(events.some((e) => e.body.type === 'text' && e.body.text === 'You said: hello'));
+  });
+
+  await step('reconnect with afterSeq replays only the rest', async () => {
+    const replay = collect(base, sessionId, 3, (events) => events.length >= total - 3);
+    const events = await replay.finished;
+    assert.deepEqual(
+      events.map((e) => e.seq),
+      Array.from({ length: total - 3 }, (_, i) => i + 4),
+    );
+  });
+
+  await step('sessions and events survive a server restart', async () => {
+    await stop(server.child);
+    server = startServer();
+    base = await server.url;
+    const session = await json<Session>(`${base}/api/sessions/${sessionId}`);
+    assert.equal(session.status, 'ready_for_review');
+    // Shutdown adds a 'stopped' status event after the turn; the turn itself must be intact.
+    const events = await json<StoredEvent[]>(`${base}/api/sessions/${sessionId}/events`);
+    assert.ok(events.length >= total, `expected at least ${total} events, got ${events.length}`);
+  });
+
+  await step('UI shell renders four panels and runs a turn; catalogue renders', async () => {
+    const browser = await chromium.launch(
+      process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
+    );
+    try {
+      const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+      const errors: string[] = [];
+      page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(base);
+      for (const panel of ['tree', 'inbox', 'conversation', 'composer']) {
+        await page.getByTestId(`panel-${panel}`).waitFor();
+      }
+      await page.getByText('Connected').waitFor();
+      await page.getByRole('button', { name: 'New' }).click();
+      await page.getByLabel('Message').fill('from the browser');
+      await page.getByLabel('Message').press('Control+Enter');
+      await page.getByText('You said: from the browser').waitFor({ timeout: 10_000 });
+      mkdirSync(join(root, 'test-results'), { recursive: true });
+      await page.screenshot({ path: join(root, 'test-results/smoke.png') });
+      assert.deepEqual(errors, []);
+
+      // The design system catalogue renders every entry without errors.
+      await page.goto(`${base}/design-system.html`);
+      await page.getByTestId('catalogue').waitFor();
+      assert.ok((await page.locator('[data-testid^="entry-"]').count()) >= 10, 'catalogue entries missing');
+      await page.screenshot({ path: join(root, 'test-results/design-system.png'), fullPage: true });
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+} finally {
+  await stop(server.child);
+}
+
+await step('refuses to start when ANTHROPIC_API_KEY is set in oauth mode', async () => {
+  const refused = startServer({ ANTHROPIC_API_KEY: 'sk-smoke' });
+  await assert.rejects(refused.url, /Refusing to start: ANTHROPIC_API_KEY/);
+});
+
+console.log('smoke passed');

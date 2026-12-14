@@ -1,0 +1,35 @@
+import type { EngineEventBody } from '@iw/shared';
+
+export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto';
+
+export type SessionSpec = {
+  sessionId: string;
+  cwd: string;
+  additionalDirectories: string[];
+  permissionMode: PermissionMode;
+  model?: string;
+  /** Resume an existing engine session, optionally as a fork into a new one. */
+  resume?: { engineSessionId: string; fork?: { upToMessageId?: string } };
+};
+
+export type AnswerPayload =
+  | { kind: 'permission'; decision: 'allow' | 'deny'; message?: string; remember?: boolean }
+  | { kind: 'question'; answers: Record<string, string> };
+
+/** One message from the engine: the raw form (stored verbatim) and what it normalizes to. */
+export type EngineBatch = { raw: unknown; bodies: EngineEventBody[] };
+
+/** A running engine session. Everything above this interface is independent of how Claude runs. */
+export interface EngineSession {
+  readonly engineSessionId: string;
+  send(text: string): Promise<void>;
+  interrupt(): Promise<void>;
+  answer(requestId: string, response: AnswerPayload): Promise<void>;
+  setPermissionMode(mode: PermissionMode): Promise<void>;
+  stop(): Promise<void>;
+}
+
+export interface EngineAdapter {
+  readonly id: string;
+  start(spec: SessionSpec, onBatch: (batch: EngineBatch) => void): Promise<EngineSession>;
+}

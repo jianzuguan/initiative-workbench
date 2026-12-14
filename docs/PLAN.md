@@ -4,13 +4,13 @@ Status: **draft, awaiting Zo's approval.** No code is written until this is appr
 
 Open questions from the thread are answered here with my defaults (marked **[default]**). Change any of them and I'll update the plan.
 
-| # | Question | Default used in this plan |
-|---|----------|---------------------------|
-| 1 | Repo | `jianzuguan/initiative-workbench` (created by Zo) |
-| 2 | Which background service first | **[default]** WSL2 systemd user unit in M1; macOS launchd in M7 |
-| 3 | Permission policy | **[default]** Respect Claude Code settings (allow/deny rules via `settingSources`); only undecided calls go to the inbox, waiting with no timeout; per-session permission mode switchable at runtime |
-| 4 | When "ready for review" is raised | **[default]** One open review item per session, refreshed on each finished turn, never stacked |
-| 5 | "Research this" result | **[default]** Attached to the original inbox item with a one-click "send to parent"; nothing reaches an agent without confirmation |
+| #   | Question                          | Default used in this plan                                                                                                                                                                            |
+| --- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Repo                              | `jianzuguan/initiative-workbench` (created by Zo)                                                                                                                                                    |
+| 2   | Which background service first    | **[default]** WSL2 systemd user unit in M1; macOS launchd in M7                                                                                                                                      |
+| 3   | Permission policy                 | **[default]** Respect Claude Code settings (allow/deny rules via `settingSources`); only undecided calls go to the inbox, waiting with no timeout; per-session permission mode switchable at runtime |
+| 4   | When "ready for review" is raised | **[default]** One open review item per session, refreshed on each finished turn, never stacked                                                                                                       |
+| 5   | "Research this" result            | **[default]** Attached to the original inbox item with a one-click "send to parent"; nothing reaches an agent without confirmation                                                                   |
 
 ---
 
@@ -40,8 +40,8 @@ Session        id, engine, engine_session_id, initiative_id,
                status (idle|working|needs_input|ready_for_review|done|failed|stopped),
                order, created_at, closed_at, archived_at
 SessionWorktree session_id, worktree_id                              -- many-to-many
-Event          id, session_id, seq, turn_id, type, payload_json, created_at
-RawEvent       id, session_id, seq, engine, raw_json, created_at    -- 1 raw : 0..n normalized
+Event          id, session_id, seq, raw_event_id?, type, body_json, created_at   -- unique (session_id, seq)
+RawEvent       id, session_id, engine, raw_json, created_at          -- 1 raw : 0..n normalized
 InboxItem      id, session_id, event_id?, type (question|permission|error|review|research_result),
                dedupe_key, summary, payload_json,
                state (open|snoozed|done), snoozed_until?, created_at, resolved_at?,
@@ -59,99 +59,73 @@ Setting        key, value_json                                     -- auth mode,
 - PR state is polled with `gh api` per work item (M3), never a webhook in v1.
 - **Tree roll-ups**: every node shows counts per status of its descendants, computed server-side and pushed over the WebSocket.
 
-## 2. Engine adapter (`packages/shared/src/engine.ts`)
+## 2. Engine adapter (`packages/server/src/engines/types.ts`)
 
-Everything above this interface is engine-agnostic. Zod schemas in `packages/shared` are the contract; types are `z.infer`.
+Everything above this interface is engine-agnostic. The normalized event union (`EngineEventBody`) lives in `packages/shared/src/events.ts` because the UI renders it; the adapter interface lives in the server because only the server runs engines, and raw messages never go over the wire. (Changed after the M1 architecture review: a per-session handle instead of one global listener, and fork folded into `resume`.)
 
 ```ts
-export type EngineId = 'claude-sdk' | 'claude-cli-stream' | 'claude-cli-pty';
-
-export interface SessionSpec {
-  sessionId: string;            // app id; adapters may use it as the engine id too
-  cwd: string;
-  additionalDirectories: string[];
-  permissionMode: PermissionMode;   // 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto'
-  model?: string;
-  systemPromptAppend?: string;
-  resume?: { engineSessionId: string; fork?: { upToMessageId?: string } };
+export interface EngineAdapter {
+  readonly id: string; // 'fake' | 'claude-sdk' | later CLI backends
+  start(spec: SessionSpec, onBatch: (batch: EngineBatch) => void): Promise<EngineSession>;
 }
 
-export type EngineInput =
-  | { kind: 'text'; text: string; clientMessageId: string }
-  | { kind: 'interrupt' };
+export interface EngineSession {
+  readonly engineSessionId: string;
+  send(text: string): Promise<void>;
+  interrupt(): Promise<void>;
+  answer(requestId: string, response: AnswerPayload): Promise<void>;
+  setPermissionMode(mode: PermissionMode): Promise<void>;
+  stop(): Promise<void>; // ends the process; resumable later
+}
+
+export type SessionSpec = {
+  sessionId: string;
+  cwd: string;
+  additionalDirectories: string[];
+  permissionMode: PermissionMode;
+  model?: string;
+  resume?: { engineSessionId: string; fork?: { upToMessageId?: string } }; // fork = branch session
+};
+
+/** One raw engine message (stored verbatim) and the 0..n events it normalizes to. */
+export type EngineBatch = { raw: unknown; bodies: EngineEventBody[] };
 
 export type AnswerPayload =
   | { kind: 'permission'; decision: 'allow' | 'deny'; message?: string; remember?: boolean }
-  | { kind: 'question'; answers: Record<string, string> };      // question text -> chosen label(s)
-
-export interface ForkOptions {
-  newSessionId: string;
-  upToMessageId?: string;       // fork from a specific point; default = latest
-  cwd?: string;                 // "started elsewhere"
-  additionalDirectories?: string[];
-}
-
-export interface EngineAdapter {
-  readonly id: EngineId;
-  start(spec: SessionSpec): Promise<{ engineSessionId: string }>;
-  send(sessionId: string, input: EngineInput): Promise<void>;
-  fork(sessionId: string, opts: ForkOptions): Promise<{ engineSessionId: string }>;
-  answer(requestId: string, response: AnswerPayload): Promise<void>;
-  setPermissionMode(sessionId: string, mode: PermissionMode): Promise<void>;
-  stop(sessionId: string): Promise<void>;          // ends the process; session can be resumed later
-  onEvent(listener: (e: EngineEvent) => void): () => void;
-}
-
-export type EngineEvent = {
-  sessionId: string;
-  turnId?: string;
-  raw: unknown;                  // stored verbatim in RawEvent
-} & (
-  | { type: 'status'; status: 'starting' | 'idle' | 'running' | 'requires_action' | 'stopped' }
-  | { type: 'text'; messageId: string; text: string; partial: boolean; fromSubagent: boolean }
-  | { type: 'thinking'; messageId: string; text: string }
-  | { type: 'tool_call'; toolUseId: string; name: string; input: unknown; fromSubagent: boolean }
-  | { type: 'tool_result'; toolUseId: string; output: unknown; isError: boolean }
-  | { type: 'question'; requestId: string; questions: Question[] }
-  | { type: 'permission'; requestId: string; toolName: string; input: unknown;
-      reason?: string; blockedPath?: string; suggestions?: unknown[] }
-  | { type: 'final'; messageId?: string; text?: string; result: 'success' | 'error' | 'interrupted';
-      costUsd?: number; durationMs?: number }
-  | { type: 'error'; code: string; message: string; retryable: boolean }
-  | { type: 'meta'; kind: 'init' | 'compact' | 'task' | 'retry' | 'notification'; data: unknown }
-);
+  | { kind: 'question'; answers: Record<string, string> };
 ```
 
-Notes:
-- `question` and `permission` are both answered through `answer()`, so the inbox never knows which engine raised them.
-- `final` marks turn end; the renderer still decides which text block is "the final answer" (§5), because that rule must also work when re-parsing old raw events.
+`EngineEventBody` types: `status`, `user_message`, `text`, `thinking`, `tool_call`, `tool_result`, `question`, `permission`, `final`, `error`, `meta`. See `packages/shared/src/events.ts`.
+
+Event pipeline: `adapter → SessionSupervisor.record → store.appendEvents (one transaction, assigns seq) → hub → UI`. A reconnecting UI subscribes with `afterSeq` and gets the rest replayed, then live, with no gap. Partial text deltas (M2) are broadcast live without a seq and not stored; only completed text is.
+
 - The two planned CLI backends fit: stream-json emits the same message shapes; the PTY backend would produce `tool_call`/`permission` from hooks and `text` from the transcript file.
 
 ## 3. SDK message → event normalization
 
 Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (current npm release, 2026-12-14).
 
-| SDK message (`type` / `subtype`) | Normalized event | Notes |
-|---|---|---|
-| `system` / `init` | `meta:init` + `status:idle` | Gives `session_id`, `cwd`, `tools`, `model`, `apiKeySource` (used to assert auth mode) |
-| `system` / `session_state_changed` (`idle`/`running`/`requires_action`) | `status` | Primary source of working/idle |
-| `stream_event` (partial deltas) | `text` with `partial: true` | Only with `includePartialMessages: true`; UI shows live typing |
-| `assistant` → content block `text` | `text` (`partial: false`) | `parent_tool_use_id != null` ⇒ `fromSubagent: true` |
-| `assistant` → `thinking` | `thinking` | Folded with working-out |
-| `assistant` → `tool_use` | `tool_call` | |
-| `assistant` with `error` set (`rate_limit`, `authentication_failed`, `billing_error`, …) | `error` | Auth errors also raise an inbox `error` item |
-| `user` → content block `tool_result` | `tool_result` | |
-| `user` (echo of our prompt / replay) | not emitted (stored raw only) | We already store the prompt we sent |
-| `result` / `success` | `final` (`result:'success'`, cost, duration) | Triggers review item |
-| `result` / `error_during_execution`, `error_max_turns`, `error_max_budget_usd`, … | `final` (`result:'error'`) + `error` | Raises inbox `error` |
-| `canUseTool('AskUserQuestion', input)` callback | `question` | Answer = `allow` with `updatedInput: {...input, answers}` |
-| `canUseTool(other, input, {decisionReason, blockedPath, suggestions})` callback | `permission` | Answer = `allow`/`deny`; "remember" returns `suggestions` as `updatedPermissions` |
-| `system` / `permission_denied` | `meta:notification` | Auto-denied by rule/mode; shown in working-out |
-| `system` / `compact_boundary` | `meta:compact` | |
-| `system` / `api_retry` | `meta:retry` | |
-| `system` / `task_started`, `task_progress`, `task_updated`, `task_notification` | `meta:task` | Subagents / background bash; drill-in list later |
-| `tool_progress`, `tool_use_summary` | `meta:notification` | |
-| anything else | stored in `RawEvent` only | Re-parse later if needed |
+| SDK message (`type` / `subtype`)                                                         | Normalized event                             | Notes                                                                                  |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `system` / `init`                                                                        | `meta:init` + `status:idle`                  | Gives `session_id`, `cwd`, `tools`, `model`, `apiKeySource` (used to assert auth mode) |
+| `system` / `session_state_changed` (`idle`/`running`/`requires_action`)                  | `status`                                     | Primary source of working/idle                                                         |
+| `stream_event` (partial deltas)                                                          | `text` with `partial: true`                  | Only with `includePartialMessages: true`; UI shows live typing                         |
+| `assistant` → content block `text`                                                       | `text` (`partial: false`)                    | `parent_tool_use_id != null` ⇒ `fromSubagent: true`                                    |
+| `assistant` → `thinking`                                                                 | `thinking`                                   | Folded with working-out                                                                |
+| `assistant` → `tool_use`                                                                 | `tool_call`                                  |                                                                                        |
+| `assistant` with `error` set (`rate_limit`, `authentication_failed`, `billing_error`, …) | `error`                                      | Auth errors also raise an inbox `error` item                                           |
+| `user` → content block `tool_result`                                                     | `tool_result`                                |                                                                                        |
+| `user` (echo of our prompt / replay)                                                     | not emitted (stored raw only)                | We already store the prompt we sent                                                    |
+| `result` / `success`                                                                     | `final` (`result:'success'`, cost, duration) | Triggers review item                                                                   |
+| `result` / `error_during_execution`, `error_max_turns`, `error_max_budget_usd`, …        | `final` (`result:'error'`) + `error`         | Raises inbox `error`                                                                   |
+| `canUseTool('AskUserQuestion', input)` callback                                          | `question`                                   | Answer = `allow` with `updatedInput: {...input, answers}`                              |
+| `canUseTool(other, input, {decisionReason, blockedPath, suggestions})` callback          | `permission`                                 | Answer = `allow`/`deny`; "remember" returns `suggestions` as `updatedPermissions`      |
+| `system` / `permission_denied`                                                           | `meta:notification`                          | Auto-denied by rule/mode; shown in working-out                                         |
+| `system` / `compact_boundary`                                                            | `meta:compact`                               |                                                                                        |
+| `system` / `api_retry`                                                                   | `meta:retry`                                 |                                                                                        |
+| `system` / `task_started`, `task_progress`, `task_updated`, `task_notification`          | `meta:task`                                  | Subagents / background bash; drill-in list later                                       |
+| `tool_progress`, `tool_use_summary`                                                      | `meta:notification`                          |                                                                                        |
+| anything else                                                                            | stored in `RawEvent` only                    | Re-parse later if needed                                                               |
 
 ## 4. How the SDK is driven (verified option names)
 
@@ -171,14 +145,14 @@ Per turn: **prompt → working-out (folded) → final answer card**. The final a
 
 Every path honours the XDG env var if set, otherwise the default below. One module, `server/src/paths.ts`, owns them all.
 
-| What | Path |
-|---|---|
-| Config (`config.toml`: auth mode, port, bearer token, servers) | `$XDG_CONFIG_HOME/initiative-workbench/` → `~/.config/initiative-workbench/` |
-| SQLite database, prompt templates, whisper models | `$XDG_DATA_HOME/initiative-workbench/` → `~/.local/share/initiative-workbench/` |
-| Per-initiative working folders (default session cwd) | `~/.local/share/initiative-workbench/initiatives/<slug>/` |
-| App-created worktrees (when the app creates one) | `~/.local/share/initiative-workbench/worktrees/<repo>/<branch>/` |
-| Logs, PID/lock file | `$XDG_STATE_HOME/initiative-workbench/` → `~/.local/state/initiative-workbench/` |
-| Temp audio, build caches | `$XDG_CACHE_HOME/initiative-workbench/` → `~/.cache/initiative-workbench/` |
+| What                                                           | Path                                                                             |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Config (`config.toml`: auth mode, port, bearer token, servers) | `$XDG_CONFIG_HOME/initiative-workbench/` → `~/.config/initiative-workbench/`     |
+| SQLite database, prompt templates, whisper models              | `$XDG_DATA_HOME/initiative-workbench/` → `~/.local/share/initiative-workbench/`  |
+| Per-initiative working folders (default session cwd)           | `~/.local/share/initiative-workbench/initiatives/<slug>/`                        |
+| App-created worktrees (when the app creates one)               | `~/.local/share/initiative-workbench/worktrees/<repo>/<branch>/`                 |
+| Logs, PID/lock file                                            | `$XDG_STATE_HOME/initiative-workbench/` → `~/.local/state/initiative-workbench/` |
+| Temp audio, build caches                                       | `$XDG_CACHE_HOME/initiative-workbench/` → `~/.cache/initiative-workbench/`       |
 
 Nothing is written anywhere else, apart from Claude Code's own `~/.claude/` (session transcripts), which the SDK manages.
 
@@ -228,15 +202,16 @@ One command, `pnpm verify`, is the definition of "done" for any change, for huma
 
 1. `pnpm typecheck`: `tsc -b` across all packages (strict mode).
 2. `pnpm lint`: Biome (lint + format check, one fast tool, no plugin tree).
+   (`pnpm verify:quick` runs only steps 1 to 3.)
 3. `pnpm test`: Vitest unit tests (supervisor, adapter normalization, inbox rules, render/turns).
 4. `pnpm build`: server bundle + Vite UI build.
 5. `pnpm smoke`: boots the real server on a temp SQLite file and a random port with the fake echo engine, checks `/health`, opens a WebSocket, creates a session, sends a message, and asserts the events arrive in order. Then loads the built UI in headless Chromium (Playwright) and checks the four panels render with no console errors.
 
 Supporting pieces:
+
 - **CLAUDE.md** in the repo root tells agents: run `pnpm verify` before saying work is done; paste the summary line; never skip or delete a failing test to get green; use the fake engine for tests (no tokens spent).
-- **Fake engine adapter** (`engines/fake/`) that replays scripted `EngineEvent` sequences, so every layer above the adapter is testable without Claude. Recorded raw SDK fixtures (`test/fixtures/*.jsonl`) test the real normalizer.
+- **Fake engine adapter** (`engines/fake.ts`) that replays scripted `EngineEvent` sequences, so every layer above the adapter is testable without Claude. Recorded raw SDK fixtures (`test/fixtures/*.jsonl`) test the real normalizer.
 - **GitHub Actions** runs `pnpm verify` on every push and PR (Ubuntu, Node LTS).
-- `pnpm verify --quick` (typecheck + lint + unit tests only) for fast inner loops.
 
 ## 9. Milestones (updated with the new requirements)
 

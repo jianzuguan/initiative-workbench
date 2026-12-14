@@ -1,0 +1,13 @@
+// The design system: every piece of UI the app draws comes from here.
+// Feature code imports from this file only; scripts/check-design-system.ts enforces it.
+export { AppFrame } from './AppFrame.tsx';
+export { Button } from './Button.tsx';
+export { ConnectionStatus } from './ConnectionStatus.tsx';
+export { EmptyState } from './EmptyState.tsx';
+export { List, ListItem } from './ListItem.tsx';
+export { Message, type MessageKind, Transcript } from './Message.tsx';
+export { Panel } from './Panel.tsx';
+export { ResizableGroup, ResizablePanel, ResizeHandle } from './Resizable.tsx';
+export { StatusDot } from './StatusDot.tsx';
+export { TextArea } from './TextArea.tsx';
+export { applyTokens, cssVar, statusColor, tokens } from './tokens.ts';

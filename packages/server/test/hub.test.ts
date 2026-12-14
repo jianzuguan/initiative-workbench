@@ -1,0 +1,61 @@
+import type { ServerMessage, StoredEvent } from '@iw/shared';
+import { describe, expect, it } from 'vitest';
+import { Hub, type Socket } from '../src/ws/hub.ts';
+
+function fakeSocket() {
+  const listeners: Record<string, (data?: unknown) => void> = {};
+  const received: ServerMessage[] = [];
+  const socket: Socket = {
+    send: (data) => received.push(JSON.parse(data)),
+    on: (event: string, listener: (data?: unknown) => void) => {
+      listeners[event] = listener;
+    },
+  };
+  return { socket, received, emit: (event: string, data?: unknown) => listeners[event]?.(data) };
+}
+
+const event = (seq: number): StoredEvent => ({
+  sessionId: 's1',
+  seq,
+  createdAt: 'now',
+  body: { type: 'user_message', text: String(seq) },
+});
+
+describe('Hub', () => {
+  it('replays history after afterSeq, then streams live events with no gap or duplicate', () => {
+    const history = [event(1), event(2), event(3)];
+    const hub = new Hub((_, afterSeq) => history.filter((e) => e.seq > afterSeq));
+    const client = fakeSocket();
+    hub.connect(client.socket);
+
+    client.emit('message', JSON.stringify({ type: 'subscribe', sessionId: 's1', afterSeq: 1 }));
+    hub.broadcastEvents([event(4)]);
+
+    const seqs = client.received.flatMap((m) => (m.type === 'event' ? [m.event.seq] : []));
+    expect(seqs).toEqual([2, 3, 4]);
+  });
+
+  it('only sends events to subscribers of that session, and stops after close', () => {
+    const hub = new Hub(() => []);
+    const subscribed = fakeSocket();
+    const other = fakeSocket();
+    hub.connect(subscribed.socket);
+    hub.connect(other.socket);
+    subscribed.emit('message', JSON.stringify({ type: 'subscribe', sessionId: 's1', afterSeq: 0 }));
+
+    hub.broadcastEvents([event(1)]);
+    subscribed.emit('close');
+    hub.broadcastEvents([event(2)]);
+
+    expect(subscribed.received).toHaveLength(1);
+    expect(other.received).toHaveLength(0);
+  });
+
+  it('answers invalid messages with an error', () => {
+    const hub = new Hub(() => []);
+    const client = fakeSocket();
+    hub.connect(client.socket);
+    client.emit('message', 'not json');
+    expect(client.received).toEqual([{ type: 'error', message: 'Invalid message' }]);
+  });
+});
