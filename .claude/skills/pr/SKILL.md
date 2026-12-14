@@ -88,7 +88,7 @@ Best to worst: a screenshot for a visual change (Playwright smoke test can captu
 
 ## Size
 
-Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and paste its table. It splits added/removed lines by category so the reviewer knows where the real reading is:
+Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and paste its output as-is. It's a ```diff block, so GitHub shows added lines in green and removed lines in red (Markdown can't colour table cells). It splits added/removed lines by category so the reviewer knows where the real reading is:
 
 | Category | What counts |
 |---|---|
