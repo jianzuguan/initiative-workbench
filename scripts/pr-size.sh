@@ -13,7 +13,7 @@ function category(path) {
   if (path ~ /\.md$/) return "Documentation"
   if (path ~ /^\.github\// || path ~ /^service\// || path ~ /\.(json|ya?ml|toml)$/ || path ~ /(^|\/)tsconfig[^\/]*$/ || path ~ /^\./) return "Config, build and CI"
   # Runtime: code that runs inside the app (server, UI, shared contract).
-  if (path ~ /^packages\/[^\/]+\/src\// || path ~ /^packages\/ui\/index\.html$/) return "Runtime code"
+  if (path ~ /^packages\/[^\/]+\/src\// || path ~ /^packages\/ui\/[^\/]+\.html$/) return "Runtime code"
   # Support: scripts and tool configs for dev, verification, CI/CD; never runs in the app.
   if (path ~ /^scripts\// || path ~ /\.config\.(ts|js|mjs)$/ || path ~ /\.(ts|tsx|js|mjs|sh)$/) return "Support code (scripts, tool config)"
   return "Other"
