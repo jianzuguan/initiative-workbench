@@ -88,7 +88,7 @@ Best to worst: a screenshot for a visual change (Playwright smoke test can captu
 
 ## Size
 
-Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and paste its output as-is. It's a table with one row per category; GitHub shows the added counts in green and removed counts in red. It splits added/removed lines by category so the reviewer knows where the real reading is:
+Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and paste its output as-is. It's a table with one row per category; added counts carry a 🟢 and removed counts a 🔴, which render the same on the web and in the GitHub mobile app. It splits added/removed lines by category so the reviewer knows where the real reading is:
 
 | Category | What counts |
 |---|---|

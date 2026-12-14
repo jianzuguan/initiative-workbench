@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints a Markdown table of lines added/removed per category for the current branch.
-# Added counts render green and removed counts red on GitHub (via its math rendering,
-# the only way Markdown can colour text). Paste it as-is into the PR body.
+# Added counts get a green dot and removed counts a red dot: plain emoji, so it renders
+# the same on github.com and in the GitHub mobile app. Paste it as-is into the PR body.
 # Usage: scripts/pr-size.sh [base]   (default base: origin/main)
 set -euo pipefail
 base="${1:-origin/main}"
@@ -26,8 +26,8 @@ function category(path) {
   tf++; tp += add; tm += del
 }
 function commas(n,   s) { s = sprintf("%d", n); while (s ~ /[0-9]{4}/) sub(/[0-9][0-9][0-9]($|,)/, ",&", s); return s }
-# GitHub renders $\color{...}{...}$ as coloured text; zero stays plain so real changes stand out.
-function colour(c, sign, n,   s) { if (!n) return "0"; s = commas(n); gsub(/,/, "{,}", s); return "$\\color{" c "}{" sign s "}$" }
+# Zero stays plain so real changes stand out.
+function colour(c, sign, n) { if (!n) return "0"; return (c == "green" ? "🟢 " : "🔴 ") sign commas(n) }
 END {
   n = split("Runtime code|Support code (scripts, tool config)|Tests|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
   print "| Category | Files | Lines added | Lines removed |"
