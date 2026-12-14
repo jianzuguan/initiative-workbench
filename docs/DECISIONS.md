@@ -77,3 +77,6 @@ Found by the smoke test: server shutdown stopped every engine and marked finishe
 ## 2026-12-14: Smoke test uses playwright-core with system or downloaded Chromium
 
 `CHROMIUM_PATH` for a local browser; CI installs Chromium via `playwright-core install`. No `@playwright/test` runner: the smoke test is one plain script so `pnpm verify` stays one command.
+
+## 2026-12-14: CI checks out with plain git
+The repository uses SHA-256 object IDs and `actions/checkout` fails to fetch them. The workflow runs `git init --object-format=sha256` + `git fetch` instead. Switch back to `actions/checkout` once it supports SHA-256 repos.
