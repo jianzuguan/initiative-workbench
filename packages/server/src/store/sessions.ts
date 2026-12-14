@@ -7,7 +7,12 @@ type Row = typeof sessions.$inferSelect;
 
 const toSession = (row: Row): Session => ({ ...row, status: row.status as SessionStatus });
 
-export function createSession(db: Db, values: { id: string; engine: string; title: string; cwd: string }): Session {
+export type Placement = Pick<Session, 'initiativeId' | 'groupId' | 'featureId'>;
+
+export function createSession(
+  db: Db,
+  values: { id: string; engine: string; title: string; cwd: string } & Partial<Placement & Pick<Session, 'order'>>,
+): Session {
   const row = db
     .insert(sessions)
     .values({ ...values, status: 'idle' })
@@ -28,7 +33,7 @@ export function listSessions(db: Db): Session[] {
 export function updateSession(
   db: Db,
   id: string,
-  values: Partial<Pick<Session, 'status' | 'engineSessionId' | 'closedAt'>>,
+  values: Partial<Pick<Session, 'status' | 'engineSessionId' | 'closedAt' | 'order'> & Placement>,
 ): Session {
   return toSession(db.update(sessions).set(values).where(eq(sessions.id, id)).returning().get());
 }
