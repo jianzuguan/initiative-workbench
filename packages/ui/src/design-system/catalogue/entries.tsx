@@ -4,6 +4,7 @@ import {
   Button,
   ConnectionStatus,
   EmptyState,
+  FinalAnswer,
   List,
   ListItem,
   Message,
@@ -13,7 +14,9 @@ import {
   ResizeHandle,
   StatusDot,
   TextArea,
+  ToolCall,
   Transcript,
+  WorkingOut,
 } from '../index.ts';
 
 export type Entry = { name: string; description: string; render(): ReactNode };
@@ -179,6 +182,46 @@ export const entries: Entry[] = [
           </Panel>
         </AppFrame>
       </div>
+    ),
+  },
+  {
+    name: 'FinalAnswer',
+    description: 'The answer to a turn: a highlighted card, rendered as Markdown (GFM).',
+    render: () => (
+      <FinalAnswer
+        markdown={
+          'Done. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
+        }
+      />
+    ),
+  },
+  {
+    name: 'WorkingOut',
+    description: 'Folded working-out between a prompt and its answer. Collapsed by default; click to expand.',
+    render: () => (
+      <>
+        <WorkingOut summary="Worked for 3.2s · 2 tool calls · 1 message">
+          <Message kind="assistant">Let me look at the file.</Message>
+        </WorkingOut>
+        <WorkingOut summary="Worked for 1.4s · 1 tool call · 1 message" defaultOpen>
+          <Message kind="assistant">Let me echo that back.</Message>
+          <ToolCall name="Echo" input={'{"text":"hello"}'} result="hello" />
+        </WorkingOut>
+        <WorkingOut summary="Working… · 1 tool call" running>
+          <ToolCall name="Bash" input={'{"command":"pnpm test"}'} />
+        </WorkingOut>
+      </>
+    ),
+  },
+  {
+    name: 'ToolCall',
+    description: 'A tool call inside the working-out: running, finished, or failed.',
+    render: () => (
+      <>
+        <ToolCall name="Bash" input={'{"command":"pnpm test"}'} />
+        <ToolCall name="Read" input={'{"file_path":"src/a.ts"}'} result="export const a = 1;" />
+        <ToolCall name="Edit" input={'{"file_path":"src/b.ts"}'} result="File not found" isError />
+      </>
     ),
   },
 ];
