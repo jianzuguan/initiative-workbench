@@ -1,0 +1,16 @@
+# Template: scripts/install-service.sh fills in @NODE@ and @REPO@ and installs it as a user unit.
+[Unit]
+Description=Initiative Workbench server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+ExecStart=@NODE@ @REPO@/packages/server/src/main.ts
+Restart=on-failure
+RestartSec=3
+# Secrets such as CLAUDE_CODE_OAUTH_TOKEN go in this file (chmod 600), not in the unit.
+EnvironmentFile=-%h/.config/initiative-workbench/env
+
+[Install]
+WantedBy=default.target
