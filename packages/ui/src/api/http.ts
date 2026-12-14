@@ -1,0 +1,19 @@
+import type { CreateSessionRequest, Health, SendMessageRequest, Session } from '@iw/shared';
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: { 'content-type': 'application/json', ...init?.headers },
+  });
+  if (!response.ok) throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
+export const api = {
+  health: () => request<Health>('/health'),
+  sessions: () => request<Session[]>('/sessions'),
+  createSession: (body: CreateSessionRequest) =>
+    request<Session>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
+  send: (sessionId: string, body: SendMessageRequest) =>
+    request<{ accepted: true }>(`/sessions/${sessionId}/messages`, { method: 'POST', body: JSON.stringify(body) }),
+};
