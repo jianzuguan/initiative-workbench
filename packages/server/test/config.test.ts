@@ -2,27 +2,43 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Config, checkAuth, loadConfig } from '../src/config.ts';
+import { Config, checkAuth, loadConfig, loadEnv } from '../src/config.ts';
 import { resolvePaths } from '../src/paths.ts';
 
 const oauth = Config.parse({});
 const apiKeyMode = Config.parse({ authMode: 'api-key' });
+const token = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' };
 
 describe('checkAuth', () => {
   it('refuses oauth mode when ANTHROPIC_API_KEY is set', () => {
-    expect(checkAuth(oauth, { ANTHROPIC_API_KEY: 'sk-x' })).toHaveLength(1);
+    expect(checkAuth(oauth, { ...token, ANTHROPIC_API_KEY: 'sk-x' })).toHaveLength(1);
   });
 
   it('treats an empty ANTHROPIC_API_KEY as unset', () => {
-    expect(checkAuth(oauth, { ANTHROPIC_API_KEY: '' })).toEqual([]);
+    expect(checkAuth(oauth, { ...token, ANTHROPIC_API_KEY: '' })).toEqual([]);
   });
 
   it('allows the key when api-key mode is chosen explicitly', () => {
     expect(checkAuth(apiKeyMode, { ANTHROPIC_API_KEY: 'sk-x' })).toEqual([]);
   });
 
-  it('passes with no key in oauth mode', () => {
-    expect(checkAuth(oauth, {})).toEqual([]);
+  it('passes with a token and no key in oauth mode', () => {
+    expect(checkAuth(oauth, token)).toEqual([]);
+  });
+
+  it('requires CLAUDE_CODE_OAUTH_TOKEN for the claude-sdk engine in oauth mode', () => {
+    const problems = checkAuth(oauth, {});
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('CLAUDE_CODE_OAUTH_TOKEN');
+    expect(checkAuth(oauth, { CLAUDE_CODE_OAUTH_TOKEN: '' })).toHaveLength(1);
+  });
+
+  it('requires ANTHROPIC_API_KEY for the claude-sdk engine in api-key mode', () => {
+    expect(checkAuth(apiKeyMode, {})).toHaveLength(1);
+  });
+
+  it('needs no credentials for the fake engine', () => {
+    expect(checkAuth(Config.parse({ engine: 'fake' }), {})).toEqual([]);
   });
 });
 
@@ -30,9 +46,20 @@ describe('loadConfig', () => {
   it('uses defaults when there is no config file, and reads one when there is', () => {
     const home = mkdtempSync(join(tmpdir(), 'iw-config-'));
     const paths = resolvePaths({}, home);
-    expect(loadConfig(paths)).toEqual({ host: '127.0.0.1', port: 4317, authMode: 'oauth', engine: 'fake' });
+    expect(loadConfig(paths)).toEqual({ host: '127.0.0.1', port: 4317, authMode: 'oauth', engine: 'claude-sdk' });
     mkdirSync(paths.config, { recursive: true });
     writeFileSync(join(paths.config, 'config.json'), JSON.stringify({ port: 5000 }));
     expect(loadConfig(paths).port).toBe(5000);
+  });
+});
+
+describe('loadEnv', () => {
+  it('reads <config>/env, with the process environment taking precedence', () => {
+    const home = mkdtempSync(join(tmpdir(), 'iw-env-'));
+    const paths = resolvePaths({}, home);
+    expect(loadEnv(paths, { A: '1' })).toEqual({ A: '1' });
+    mkdirSync(paths.config, { recursive: true });
+    writeFileSync(join(paths.config, 'env'), 'CLAUDE_CODE_OAUTH_TOKEN=from-file\nA=file\n');
+    expect(loadEnv(paths, { A: '1' })).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'from-file', A: '1' });
   });
 });

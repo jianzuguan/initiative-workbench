@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import type { Paths } from './paths.ts';
 
@@ -8,7 +9,8 @@ export const Config = z.object({
   port: z.number().int().min(0).max(65535).default(4317),
   /** `oauth` uses CLAUDE_CODE_OAUTH_TOKEN (your subscription); `api-key` uses ANTHROPIC_API_KEY. */
   authMode: z.enum(['oauth', 'api-key']).default('oauth'),
-  engine: z.enum(['fake']).default('fake'),
+  /** `claude-sdk` runs real Claude Code sessions; `fake` is a scripted engine for tests and UI work. */
+  engine: z.enum(['fake', 'claude-sdk']).default('claude-sdk'),
 });
 export type Config = z.infer<typeof Config>;
 
@@ -24,6 +26,20 @@ export function loadConfig(paths: Paths): Config {
 }
 
 /**
+ * The process environment plus `<config dir>/env` (KEY=value lines, where secrets such as
+ * CLAUDE_CODE_OAUTH_TOKEN live). Variables already set in the process win over the file.
+ */
+export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  let file: Record<string, string> = {};
+  try {
+    file = parseEnv(readFileSync(join(paths.config, 'env'), 'utf8')) as Record<string, string>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  return { ...file, ...env };
+}
+
+/**
  * Refuses to run when an API key would silently override the subscription token.
  * Returns a list of problems; empty means OK.
  */
@@ -34,6 +50,15 @@ export function checkAuth(config: Config, env: NodeJS.ProcessEnv): string[] {
       'ANTHROPIC_API_KEY is set, which would override your subscription token. ' +
         'Unset it, or set "authMode": "api-key" in config.json if you really want API billing.',
     );
+  }
+  if (config.engine === 'claude-sdk' && config.authMode === 'oauth' && !env.CLAUDE_CODE_OAUTH_TOKEN) {
+    problems.push(
+      'CLAUDE_CODE_OAUTH_TOKEN is not set. Run `claude setup-token` and put the token in ' +
+        '~/.config/initiative-workbench/env (see docs/running.md), or set "engine": "fake" in config.json.',
+    );
+  }
+  if (config.engine === 'claude-sdk' && config.authMode === 'api-key' && !env.ANTHROPIC_API_KEY) {
+    problems.push('"authMode" is "api-key" but ANTHROPIC_API_KEY is not set.');
   }
   return problems;
 }

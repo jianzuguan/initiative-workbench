@@ -1,20 +1,21 @@
 import { join } from 'node:path';
 import { createApp } from './app.ts';
-import { checkAuth, loadConfig } from './config.ts';
+import { checkAuth, loadConfig, loadEnv } from './config.ts';
 import { openDb } from './db/open.ts';
-import { createFakeEngine } from './engines/fake.ts';
+import { pickEngine } from './engines/pick.ts';
 import { resolvePaths } from './paths.ts';
 
 const paths = resolvePaths();
 const config = loadConfig(paths);
-const problems = checkAuth(config, process.env);
+const env = loadEnv(paths, process.env);
+const problems = checkAuth(config, env);
 if (problems.length) {
   for (const problem of problems) console.error(`Refusing to start: ${problem}`);
   process.exit(1);
 }
 
 const db = openDb(paths.database);
-const engine = createFakeEngine({ delayMs: 300 });
+const engine = pickEngine(config, env);
 const { server, close } = createApp({
   config,
   paths,
