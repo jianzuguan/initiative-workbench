@@ -89,3 +89,12 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 
 ## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
 `scripts/check-design-system.ts` (run by `pnpm lint`) rejects raw elements, `className`/`style`, hex colours and stylesheets in feature code. A unit test requires a catalogue entry for every exported component. Simple regexes; refine if they produce false positives.
+
+## 2026-12-14: Staying on TypeScript 6
+Zo's choice ("let's stick with TypeScript 6 for now"), even though TypeScript 7 (the native compiler) type-checked this repo clean and was 3 to 5 times faster. Revisit when Zo wants to.
+
+## 2026-12-14: Claude Agent SDK adapter shape
+One long-lived `query()` per running session, fed by an input queue, so messages can be sent mid-turn and `interrupt()`/`setPermissionMode()` work. `canUseTool` never auto-allows: it emits a `permission` or `question` event and parks the SDK's promise in a map keyed by a request id until `answer()` (the SDK has no timeout; see PLAN risks). AskUserQuestion is answered as `allow` with `updatedInput: {...input, answers}`; "remember" returns the SDK's own `suggestions` as `updatedPermissions`. Interrupt and stop deny whatever is still parked. New sessions pass our session id as `sessionId`, so the engine id is known before Claude replies. The SDK is pinned exactly and only `engines/claude-sdk/` may import it (Biome `noRestrictedImports`).
+
+## 2026-12-14: Default engine is `claude-sdk`; secrets come from `<config>/env`
+Zo's tool is for real work, so a fresh install runs Claude, and refuses to start without `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY` in api-key mode) rather than failing at the first message. The server reads `~/.config/initiative-workbench/env` itself (the systemd unit already did), so `pnpm start` behaves the same; shell variables win. Tests and the smoke test pin `engine: 'fake'`.

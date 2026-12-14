@@ -130,7 +130,7 @@ Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (curr
 ## 4. How the SDK is driven (verified option names)
 
 - One long-lived `query({ prompt: AsyncIterable<SDKUserMessage>, options })` per running session, fed by an input queue (streaming input). This allows sending while a turn runs and `query.interrupt()` / `query.setPermissionMode()`.
-- Options used: `cwd`, `additionalDirectories`, `settingSources: ['user','project','local']`, `canUseTool`, `permissionMode`, `includePartialMessages: true`, `systemPrompt: { type:'preset', preset:'claude_code', append }`, `abortController`, `env`, `model`.
+- Options used: `cwd`, `additionalDirectories`, `settingSources: ['user','project','local']`, `canUseTool`, `permissionMode`, `includePartialMessages: false` (whole messages only until the UI streams text), `systemPrompt: { type:'preset', preset:'claude_code' }`, `env`, `model`; plus `sessionId`, `resume`, `forkSession`, `resumeSessionAt`. Checked against the 0.3.347 type definitions. Stopping uses `query.close()`, so no `abortController`.
 - New session: pass our own `sessionId` so the engine id is known before the first message.
 - Resume after server restart: `resume: engineSessionId`.
 - **Branch**: `resume: parentEngineId, forkSession: true, sessionId: newId` (plus optional `resumeSessionAt` for a fork point). The standalone `forkSession(id, { upToMessageId })` function is the fallback if we fork without starting a process.
@@ -227,10 +227,11 @@ Prompt templates and workspace cleanup could move earlier (after M4) if you want
 
 ## 10. Risks and unconfirmed capabilities
 
-1. **AskUserQuestion answer shape.** Types show `AskUserQuestionInput.answers` and an output keyed by question text; I'm inferring that returning `allow` + `updatedInput.answers` is the supported way to answer from `canUseTool`. Will confirm with a live test in M2/M5 before building the inbox UI on it.
-2. **Fork point.** `resumeSessionAt` and `forkSession(..., { upToMessageId })` exist; which message ids are valid (assistant uuid vs user uuid) needs a live test.
+1. **AskUserQuestion answer shape.** Implemented in M2 as `allow` + `updatedInput: {...input, answers}` (answers keyed by question text, multi-select comma-joined). Confirmed against the 0.3.347 types: `AskUserQuestionInput` has an optional `answers` field documented as "User answers collected by the permission component". **Not yet confirmed live**: the M2 adapter is tested only against a fake `query()`, because CI has no token. First live run should ask a question and check the answer reaches Claude.
+2. **Fork point.** `resumeSessionAt` and `forkSession(..., { upToMessageId })` exist; which message ids are valid (assistant uuid vs user uuid) needs a live test. The adapter passes `upToMessageId` straight through as `resumeSessionAt`.
 3. **Process per session.** Each running session spawns a Claude Code process. Many concurrent sessions = real memory use. Mitigation: idle shutdown + resume (§4).
-4. **SDK churn.** The SDK is on 0.3.x and moves weekly. Pin an exact version; all SDK-specific code lives in `engines/claude-sdk/` so upgrades touch one folder.
+4. **SDK churn.** The SDK is on 0.3.x and moves weekly. Pinned exactly (0.3.347 in M2); all SDK-specific code lives in `engines/claude-sdk/`, and a Biome `noRestrictedImports` rule rejects SDK imports anywhere else, so upgrades touch one folder.
+10. **Unverified live behaviour (M2).** Not exercised against a real session yet: that `init.apiKeySource` reads `none`/oauth with the token; that `session_state_changed` arrives (it may need a newer Claude Code); that `interrupt()` ends the turn with an `error_during_execution` result (the adapter maps the next result after an interrupt to `interrupted`); and that a new session's `sessionId` must be a UUID (ours are).
 5. **Subscription token + concurrency.** Many agents on one subscription will hit rate limits; surfaced as `error` with `retryable`, retry helper backs off. Not avoidable.
 6. **Permission prompts never time out** (documented). A forgotten inbox item blocks that agent forever; overview shows it as needs_input so it stays visible.
 7. **WSL2 systemd** requires `systemd=true` in `/etc/wsl.conf` and the distro to be running; documented in M1, Windows login task in M7.
