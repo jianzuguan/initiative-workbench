@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Prints lines added/removed per category for the current branch, as a ```diff block so
-# GitHub colours additions green and removals red. Paste it as-is into the PR body.
+# Prints a Markdown table of lines added/removed per category for the current branch.
+# Added counts render green and removed counts red on GitHub (via its math rendering,
+# the only way Markdown can colour text). Paste it as-is into the PR body.
 # Usage: scripts/pr-size.sh [base]   (default base: origin/main)
 set -euo pipefail
 base="${1:-origin/main}"
@@ -25,15 +26,15 @@ function category(path) {
   tf++; tp += add; tm += del
 }
 function commas(n,   s) { s = sprintf("%d", n); while (s ~ /[0-9]{4}/) sub(/[0-9][0-9][0-9]($|,)/, ",&", s); return s }
+# GitHub renders $\color{...}{...}$ as coloured text; zero stays plain so real changes stand out.
+function colour(c, sign, n,   s) { if (!n) return "0"; s = commas(n); gsub(/,/, "{,}", s); return "$\\color{" c "}{" sign s "}$" }
 END {
   n = split("Runtime code|Support code (scripts, tool config)|Tests|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
-  print "```diff"
-  printf "@@ %-40s %6s %9s @@\n", "Category", "Files", "Lines"
+  print "| Category | Files | Lines added | Lines removed |"
+  print "|---|---:|---:|---:|"
   for (i = 1; i <= n; i++) {
     c = order[i]; if (!files[c]) continue
-    if (plus[c] || !minus[c]) printf "+ %-40s %6d %9s\n", c, files[c], "+" commas(plus[c])
-    if (minus[c]) printf "- %-40s %6s %9s\n", c, plus[c] ? "" : files[c], "-" commas(minus[c])
+    printf "| %s | %d | %s | %s |\n", c, files[c], colour("green", "+", plus[c]), colour("red", "-", minus[c])
   }
-  printf "  %-40s %6d %9s %s\n", "Total", tf, "+" commas(tp), "-" commas(tm)
-  print "```"
+  printf "| **Total** | **%d** | %s | %s |\n", tf, colour("green", "+", tp), colour("red", "-", tm)
 }'
