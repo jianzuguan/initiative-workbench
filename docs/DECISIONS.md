@@ -89,3 +89,9 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 
 ## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
 `scripts/check-design-system.ts` (run by `pnpm lint`) rejects raw elements, `className`/`style`, hex colours and stylesheets in feature code. A unit test requires a catalogue entry for every exported component. Simple regexes; refine if they produce false positives.
+
+## 2026-12-14: Markdown only in the final answer, no syntax highlighting yet
+`FinalAnswer` renders Markdown with `react-markdown` + `remark-gfm` (tables, task lists). Nothing else in the UI imports them, so the dependency stays in one design-system component. Working-out text stays plain: it is folded and mostly short. Shiki is deferred: code blocks are monospace without colours until it's worth the bundle size.
+
+## 2026-12-14: A steered turn counts as interrupted
+When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
