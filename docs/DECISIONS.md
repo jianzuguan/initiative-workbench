@@ -30,7 +30,10 @@ One fast binary instead of ESLint + Prettier + plugins; keeps `pnpm verify` quic
 Everything above the adapter is tested with scripted events, so `pnpm verify` costs no tokens and runs in CI without credentials.
 
 ## 2026-12-14: Defaults taken for open questions
-Pending Zo's answers: WSL2 systemd first; settings-respecting permission policy with no timeout; one refreshed review item per session; research results attach to the inbox item with a "send to parent" button. See PLAN.md table.
+Pending Zo's answers: WSL2 systemd first; settings-respecting permission policy with no timeout; one refreshed review item per session; research results attach to the inbox item with a "send to parent" button. See docs/PLAN.md table.
 
 ## 2026-12-14: All app storage follows XDG
 Zo's rule. Config in `~/.config/initiative-workbench`, data (DB, initiative folders, app-created worktrees) in `~/.local/share/initiative-workbench`, logs in `~/.local/state/initiative-workbench`, cache in `~/.cache/initiative-workbench`; env overrides honoured. Same layout on macOS (not `~/Library`) so one rule everywhere. Initiative working folders moved from `~/initiatives/<slug>` to the data dir.
+
+## 2026-12-14: Documents live in `docs/`
+Zo's rule. PLAN.md, DECISIONS.md and any future documents go in `docs/`; only README.md and CLAUDE.md stay at the root, because tools look for them there.
