@@ -1,0 +1,21 @@
+.tool {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+.name {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.result {
+  padding-left: var(--space-4);
+}
+.pending {
+  padding-left: var(--space-4);
+  font-style: italic;
+}
+.error {
+  padding-left: var(--space-4);
+  color: var(--color-danger);
+}

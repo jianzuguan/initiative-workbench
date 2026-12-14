@@ -104,3 +104,9 @@ Beyond PLAN §1.1: `changes_requested` counts as in review; draft PRs count as n
 
 ## 2026-12-14: The `tree` WebSocket message carries no data
 `{type:'tree'}` only says "refetch `GET /api/tree`". The tree is small and one fetch keeps a single source of truth. Session status changes already send `session` messages, so the UI refetches the tree on those too instead of the server sending both.
+
+## 2026-12-14: Markdown only in the final answer, no syntax highlighting yet
+`FinalAnswer` renders Markdown with `react-markdown` + `remark-gfm` (tables, task lists). Nothing else in the UI imports them, so the dependency stays in one design-system component. Working-out text stays plain: it is folded and mostly short. Shiki is deferred: code blocks are monospace without colours until it's worth the bundle size.
+
+## 2026-12-14: A steered turn counts as interrupted
+When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
