@@ -18,6 +18,8 @@ export const tokens = {
     warning: '#f0b35e',
     success: '#7bd88f',
     danger: '#ff6b6b',
+    finalBackground: '#1f2a3a',
+    finalBorder: '#3d5a80',
   },
   space: { 1: '2px', 2: '4px', 3: '6px', 4: '8px', 5: '10px' },
   radius: { small: '4px', medium: '6px', round: '50%' },
