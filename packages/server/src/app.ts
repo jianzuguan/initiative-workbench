@@ -1,0 +1,63 @@
+import { existsSync } from 'node:fs';
+import { createServer as createHttpServer, type Server } from 'node:http';
+import { join, relative } from 'node:path';
+import { getRequestListener } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { Hono } from 'hono';
+import { WebSocketServer } from 'ws';
+import pkg from '../package.json' with { type: 'json' };
+import type { Config } from './config.ts';
+import type { Db } from './db/open.ts';
+import type { EngineAdapter } from './engines/types.ts';
+import { apiRoutes } from './http/routes.ts';
+import type { Paths } from './paths.ts';
+import { listEvents } from './store/events.ts';
+import { markInterruptedSessions } from './store/sessions.ts';
+import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
+import { Hub } from './ws/hub.ts';
+
+export type AppDeps = { config: Config; paths: Paths; db: Db; engine: EngineAdapter; uiDist?: string };
+
+/** Wires the HTTP API, WebSocket hub, supervisors and (if built) the UI into one Node server. */
+export function createApp(deps: AppDeps): { server: Server; close(): Promise<void> } {
+  markInterruptedSessions(deps.db);
+  const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq));
+  const registry = new SupervisorRegistry(deps.db, deps.engine, {
+    onEvents: (events) => hub.broadcastEvents(events),
+    onSession: (session) => hub.broadcastSession(session),
+  });
+
+  const app = new Hono();
+  app.route(
+    '/api',
+    apiRoutes({
+      db: deps.db,
+      registry,
+      health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
+      defaultCwd: join(deps.paths.initiatives, 'unsorted'),
+      onSessionCreated: (session) => hub.broadcastSession(session),
+    }),
+  );
+  if (deps.uiDist && existsSync(deps.uiDist)) {
+    const root = relative(process.cwd(), deps.uiDist) || '.';
+    app.use('/*', serveStatic({ root }));
+    app.get('/*', serveStatic({ root, path: 'index.html' }));
+  }
+
+  const server = createHttpServer(getRequestListener(app.fetch));
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (request, socket, head) => {
+    if (request.url !== '/ws') return socket.destroy();
+    wss.handleUpgrade(request, socket, head, (ws) => hub.connect(ws));
+  });
+
+  return {
+    server,
+    async close() {
+      await registry.stopAll();
+      for (const client of wss.clients) client.terminate();
+      wss.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

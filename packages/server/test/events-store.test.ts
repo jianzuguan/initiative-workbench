@@ -1,0 +1,64 @@
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { openDb } from '../src/db/open.ts';
+import { events, rawEvents } from '../src/db/schema.ts';
+import { appendEvents, listEvents } from '../src/store/events.ts';
+import { createSession } from '../src/store/sessions.ts';
+
+function setup() {
+  const db = openDb(':memory:');
+  createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+  createSession(db, { id: 's2', engine: 'fake', title: 'two', cwd: '/tmp' });
+  return db;
+}
+
+describe('event store', () => {
+  it('assigns gap-free sequence numbers per session', () => {
+    const db = setup();
+    appendEvents(db, 's1', { bodies: [{ type: 'user_message', text: 'a' }] });
+    appendEvents(db, 's2', { bodies: [{ type: 'user_message', text: 'x' }] });
+    const stored = appendEvents(db, 's1', {
+      bodies: [
+        { type: 'status', status: 'running' },
+        { type: 'status', status: 'idle' },
+      ],
+    });
+    expect(stored.map((e) => e.seq)).toEqual([2, 3]);
+    expect(listEvents(db, 's2').map((e) => e.seq)).toEqual([1]);
+  });
+
+  it('links normalized events to the raw message they came from', () => {
+    const db = setup();
+    appendEvents(db, 's1', {
+      raw: { engine: 'fake', json: { kind: 'assistant' } },
+      bodies: [
+        { type: 'text', messageId: 'm', text: 'hi', fromSubagent: false },
+        { type: 'tool_call', toolUseId: 't', name: 'Echo', input: {}, fromSubagent: false },
+      ],
+    });
+    const raw = db.select().from(rawEvents).all();
+    expect(raw).toHaveLength(1);
+    expect(JSON.parse(raw[0]?.rawJson ?? '')).toEqual({ kind: 'assistant' });
+    const linked = db
+      .select()
+      .from(events)
+      .where(eq(events.rawEventId, raw[0]?.id ?? -1))
+      .all();
+    expect(linked).toHaveLength(2);
+  });
+
+  it('keeps a raw message even when it normalizes to nothing', () => {
+    const db = setup();
+    expect(appendEvents(db, 's1', { raw: { engine: 'fake', json: { kind: 'unknown' } }, bodies: [] })).toEqual([]);
+    expect(db.select().from(rawEvents).all()).toHaveLength(1);
+  });
+
+  it('lists only events after the given seq', () => {
+    const db = setup();
+    for (const text of ['a', 'b', 'c']) appendEvents(db, 's1', { bodies: [{ type: 'user_message', text }] });
+    expect(listEvents(db, 's1', 1).map((e) => e.body)).toEqual([
+      { type: 'user_message', text: 'b' },
+      { type: 'user_message', text: 'c' },
+    ]);
+  });
+});

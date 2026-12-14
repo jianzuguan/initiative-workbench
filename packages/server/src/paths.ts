@@ -1,0 +1,27 @@
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+export type Paths = {
+  config: string;
+  data: string;
+  state: string;
+  cache: string;
+  database: string;
+  initiatives: string;
+};
+
+const APP = 'initiative-workbench';
+
+/** Every on-disk location the app uses, per the XDG Base Directory spec. Pure: no filesystem access. */
+export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): Paths {
+  const base = (name: string, fallback: string) => join(env[name] || join(home, fallback), APP);
+  const data = base('XDG_DATA_HOME', '.local/share');
+  return {
+    config: base('XDG_CONFIG_HOME', '.config'),
+    data,
+    state: base('XDG_STATE_HOME', '.local/state'),
+    cache: base('XDG_CACHE_HOME', '.cache'),
+    database: join(data, 'workbench.db'),
+    initiatives: join(data, 'initiatives'),
+  };
+}
