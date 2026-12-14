@@ -98,3 +98,9 @@ One long-lived `query()` per running session, fed by an input queue, so messages
 
 ## 2026-12-14: Default engine is `claude-sdk`; secrets come from `<config>/env`
 Zo's tool is for real work, so a fresh install runs Claude, and refuses to start without `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY` in api-key mode) rather than failing at the first message. The server reads `~/.config/initiative-workbench/env` itself (the systemd unit already did), so `pnpm start` behaves the same; shell variables win. Tests and the smoke test pin `engine: 'fake'`.
+
+## 2026-12-14: Markdown only in the final answer, no syntax highlighting yet
+`FinalAnswer` renders Markdown with `react-markdown` + `remark-gfm` (tables, task lists). Nothing else in the UI imports them, so the dependency stays in one design-system component. Working-out text stays plain: it is folded and mostly short. Shiki is deferred: code blocks are monospace without colours until it's worth the bundle size.
+
+## 2026-12-14: A steered turn counts as interrupted
+When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
