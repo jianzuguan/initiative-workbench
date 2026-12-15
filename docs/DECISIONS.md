@@ -105,6 +105,9 @@ Beyond PLAN §1.1: `changes_requested` counts as in review; draft PRs count as n
 ## 2026-12-14: The `tree` WebSocket message carries no data
 `{type:'tree'}` only says "refetch `GET /api/tree`". The tree is small and one fetch keeps a single source of truth. Session status changes already send `session` messages, so the UI refetches the tree on those too instead of the server sending both.
 
+## 2026-12-14: Coverage is reported, not enforced (yet)
+`pnpm test` prints a v8 text summary over `packages/*/src` (excluding migrations, the catalogue page and entry files). No thresholds: the React components are covered by the smoke test, which v8 coverage in Vitest doesn't see, so a threshold now would push toward low-value component tests. Revisit once the UI has logic worth unit testing.
+
 ## 2026-12-14: Markdown only in the final answer, no syntax highlighting yet
 `FinalAnswer` renders Markdown with `react-markdown` + `remark-gfm` (tables, task lists). Nothing else in the UI imports them, so the dependency stays in one design-system component. Working-out text stays plain: it is folded and mostly short. Shiki is deferred: code blocks are monospace without colours until it's worth the bundle size.
 
