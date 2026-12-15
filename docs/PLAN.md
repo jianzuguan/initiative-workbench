@@ -219,7 +219,7 @@ Supporting pieces:
 - **Which sessions appear**: only sessions the workbench creates (Claude sessions and terminal nodes). Sessions started in an ordinary terminal are out of scope for now.
 - **Agent teams**: out of scope until the Agent SDK supports them; use them in a terminal.
 - **Branching**: same worktree as the parent, shown as a child node (see M4).
-- **Layout**: left column split vertically, tree (initiatives and their nodes) on top and the inbox below; the selected session's history and input box in the middle. The inbox is a queue of cards, each saying what it needs: a Claude session waiting for input, or finished work waiting for review.
+- **Layout**: left column split vertically, tree (initiatives and their nodes) on top and the inbox below; the selected session's history and input box in the middle. The inbox is a queue of cards, each saying what it needs: a Claude session waiting for input, or finished work waiting for review. **Window layout reference: [Herdr](https://herdr.dev)**: a left sidebar with workspaces (our initiatives) on top and agents needing attention below, and the selected agent filling the rest. Use it for the window layout only; everything visual comes from our design system (shadcn/ui).
 
 ## 9. Milestones (updated with the new requirements)
 
