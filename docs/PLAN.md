@@ -47,6 +47,9 @@ InboxItem      id, session_id, event_id?, type (question|permission|error|review
                state (open|snoozed|done), snoozed_until?, created_at, resolved_at?,
                research_session_id?                                 -- child spawned by "research this"
 PromptTemplate id, name, body (markdown), hotkey?, show_in_composer, order
+Idea           id, text (the refined version kept), raw_transcript?, source (voice|typed),
+               state (new|picked_up|discarded), picked_up_by_session_id?,
+               created_at, reviewed_at?                             -- quick idea capture (M6)
 VocabularyTerm id, term, hint?
 Setting        key, value_json                                     -- auth mode, server token, layout etc.
 ```
@@ -221,6 +224,7 @@ Supporting pieces:
 4. **Branching**: fork (same or different directory), temp vs persistent, archive, parent links.
 5. **Inbox**: questions/permissions/errors/review items, answer/snooze/jump, keyboard flow, "research this".
 6. **Voice**: recording, whisper.cpp, vocabulary, three-version cleanup, confirm-before-send.
+   - **Quick idea capture** (Zo's request): one click or a global hotkey opens a small pop-up with the same voice input and cleanup, so a passing idea can be spoken, refined and saved without leaving the current work. First iteration only stores it safely (an `Idea` row in SQLite, so it survives restarts) and lists ideas for review later: new, picked up, discarded. How an idea gets picked up (start an agent in a new initiative, or land as an inbox item) is decided later.
 7. **Polish & actions**: **prompt-template buttons** (Wrap up etc., insert-then-confirm), **close & delete workspace** (removes only `created_by_app` worktrees, refuses dirty/unpushed unless forced, archives sessions), launchd + Windows login task, multi-server switching with bearer token, Tauri wrapper.
 
 Prompt templates and workspace cleanup could move earlier (after M4) if you want them sooner.
