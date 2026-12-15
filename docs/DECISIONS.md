@@ -98,3 +98,6 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 
 ## 2026-12-14: A steered turn counts as interrupted
 When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
+
+## 2026-12-15: Quick idea capture is part of the voice milestone, storage first
+Zo wants to capture random ideas in one click, by voice, without breaking focus, and review them later. It reuses M6's recording and cleanup, so it lives in M6. The first iteration only stores ideas (their own `Idea` table, not inbox items, so they don't add to the attention queue) and lists them; how an agent picks one up is left open on purpose.
