@@ -254,7 +254,7 @@ export const entries: Entry[] = [
     render: () => (
       <FinalAnswer
         markdown={
-          'Done. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
+          '## Summary\n\nDone. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n1. first step\n2. second step\n\n> a quoted note\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
         }
       />
     ),

@@ -5,6 +5,9 @@
  */
 @import "tailwindcss";
 
+/* Dark only: make shadcn's `dark:` classes always apply, whatever the OS colour scheme. */
+@custom-variant dark (&);
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
