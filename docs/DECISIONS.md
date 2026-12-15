@@ -90,6 +90,9 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 ## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
 `scripts/check-design-system.ts` (run by `pnpm lint`) rejects raw elements, `className`/`style`, hex colours and stylesheets in feature code. A unit test requires a catalogue entry for every exported component. Simple regexes; refine if they produce false positives.
 
+## 2026-12-14: Coverage is reported, not enforced (yet)
+`pnpm test` prints a v8 text summary over `packages/*/src` (excluding migrations, the catalogue page and entry files). No thresholds: the React components are covered by the smoke test, which v8 coverage in Vitest doesn't see, so a threshold now would push toward low-value component tests. Revisit once the UI has logic worth unit testing.
+
 ## 2026-12-14: Markdown only in the final answer, no syntax highlighting yet
 `FinalAnswer` renders Markdown with `react-markdown` + `remark-gfm` (tables, task lists). Nothing else in the UI imports them, so the dependency stays in one design-system component. Working-out text stays plain: it is folded and mostly short. Shiki is deferred: code blocks are monospace without colours until it's worth the bundle size.
 

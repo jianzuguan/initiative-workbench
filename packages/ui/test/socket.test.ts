@@ -1,0 +1,122 @@
+import type { ServerMessage, StoredEvent } from '@iw/shared';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectSocket } from '../src/api/socket.ts';
+
+/** Minimal stand-in for the browser WebSocket; tests drive it by hand. */
+class FakeWebSocket {
+  static readonly OPEN = 1;
+  static instances: FakeWebSocket[] = [];
+  readyState = 0;
+  sent: unknown[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((message: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  readonly url: string;
+
+  constructor(url: URL) {
+    this.url = String(url);
+    FakeWebSocket.instances.push(this);
+  }
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+  open() {
+    this.readyState = FakeWebSocket.OPEN;
+    this.onopen?.();
+  }
+  receive(message: ServerMessage) {
+    this.onmessage?.({ data: JSON.stringify(message) });
+  }
+  drop() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+}
+
+const event = (sessionId: string, seq: number): ServerMessage => ({
+  type: 'event',
+  event: { sessionId, seq, createdAt: 'now', body: { type: 'user_message', text: String(seq) } },
+});
+
+const latest = () => FakeWebSocket.instances.at(-1) as FakeWebSocket;
+
+function connect() {
+  const events: StoredEvent[] = [];
+  const connection: boolean[] = [];
+  const socket = connectSocket({
+    onEvent: (e) => events.push(e),
+    onSession: () => {},
+    onConnectionChange: (c) => connection.push(c),
+  });
+  return { socket, events, connection };
+}
+
+describe('connectSocket', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeWebSocket);
+    vi.stubGlobal('window', { location: { href: 'https://workbench.test/app' } });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('connects to /ws on the same host, upgrading https to wss', () => {
+    connect();
+    expect(latest().url).toBe('wss://workbench.test/ws');
+  });
+
+  it('drops duplicate and old events, and ignores sessions it did not subscribe to', () => {
+    const { socket, events } = connect();
+    latest().open();
+    socket.subscribe('s1');
+    for (const message of [event('s1', 1), event('s1', 2), event('s1', 2), event('s1', 1), event('s2', 1)]) {
+      latest().receive(message);
+    }
+    expect(events.map((e) => `${e.sessionId}:${e.seq}`)).toEqual(['s1:1', 's1:2']);
+  });
+
+  it('reconnects with backoff and resubscribes from the last seq seen', () => {
+    const { socket, events, connection } = connect();
+    latest().open();
+    socket.subscribe('s1');
+    latest().receive(event('s1', 1));
+    latest().receive(event('s1', 2));
+
+    latest().drop();
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(500);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+
+    // Second drop before opening: backoff doubles.
+    latest().drop();
+    vi.advanceTimersByTime(999);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(1);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    latest().open();
+    expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 's1', afterSeq: 2 }]);
+    latest().receive(event('s1', 2));
+    latest().receive(event('s1', 3));
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
+    expect(connection).toEqual([true, false, false, true]);
+  });
+
+  it('subscribes once per session and stops reconnecting after close', () => {
+    const { socket } = connect();
+    latest().open();
+    socket.subscribe('s1');
+    socket.subscribe('s1');
+    expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 's1', afterSeq: 0 }]);
+    socket.close();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+});
