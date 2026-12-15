@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ClientMessage, EngineEventBody, ServerMessage } from '../src/index.ts';
+import {
+  ClientMessage,
+  CreateSessionRequest,
+  EngineEventBody,
+  Health,
+  SendMessageRequest,
+  ServerMessage,
+  Session,
+  SessionStatus,
+  StoredEvent,
+} from '../src/index.ts';
 
 describe('shared contract', () => {
   it('round-trips every engine event type through JSON', () => {
@@ -23,5 +33,44 @@ describe('shared contract', () => {
     expect(EngineEventBody.safeParse({ type: 'nope' }).success).toBe(false);
     expect(ClientMessage.safeParse({ type: 'subscribe', sessionId: 's', afterSeq: -1 }).success).toBe(false);
     expect(ServerMessage.safeParse({ type: 'error', message: 'x' }).success).toBe(true);
+  });
+
+  it('accepts exactly the agreed status, result and message names', () => {
+    for (const status of ['idle', 'working', 'needs_input', 'ready_for_review', 'done', 'failed', 'stopped']) {
+      expect(SessionStatus.parse(status)).toBe(status);
+    }
+    expect(SessionStatus.safeParse('').success).toBe(false);
+    for (const status of ['starting', 'idle', 'running', 'requires_action', 'stopped'] as const) {
+      expect(EngineEventBody.parse({ type: 'status', status })).toEqual({ type: 'status', status });
+    }
+    for (const result of ['success', 'error', 'interrupted'] as const) {
+      expect(EngineEventBody.parse({ type: 'final', result })).toEqual({ type: 'final', result });
+    }
+    expect(ClientMessage.parse({ type: 'subscribe', sessionId: 's', afterSeq: 0 }).type).toBe('subscribe');
+    expect(ClientMessage.parse({ type: 'unsubscribe', sessionId: 's' }).type).toBe('unsubscribe');
+    const event = { sessionId: 's', seq: 1, createdAt: 'now', body: { type: 'user_message', text: 'hi' } };
+    expect(ServerMessage.parse({ type: 'event', event })).toEqual({ type: 'event', event });
+    const session = {
+      id: 's',
+      title: 't',
+      engine: 'fake',
+      engineSessionId: null,
+      cwd: '/tmp',
+      status: 'idle',
+      createdAt: 'now',
+      closedAt: null,
+    };
+    expect(ServerMessage.parse({ type: 'session', session })).toEqual({ type: 'session', session });
+    expect(StoredEvent.safeParse({ ...event, seq: undefined }).success).toBe(false);
+  });
+
+  it('validates API requests and the session shape', () => {
+    expect(CreateSessionRequest.safeParse({ title: 'x'.repeat(200) }).success).toBe(true);
+    expect(CreateSessionRequest.safeParse({ title: 'x'.repeat(201) }).success).toBe(false);
+    expect(CreateSessionRequest.safeParse({ title: '' }).success).toBe(false);
+    expect(SendMessageRequest.safeParse({ text: 'hello there' }).success).toBe(true);
+    expect(SendMessageRequest.safeParse({ text: '' }).success).toBe(false);
+    expect(Health.safeParse({ ok: false, version: '1', engine: 'fake', authMode: 'oauth' }).success).toBe(false);
+    expect(Session.safeParse({ id: 's' }).success).toBe(false);
   });
 });

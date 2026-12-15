@@ -116,7 +116,44 @@ describe('connectSocket', () => {
     socket.subscribe('s1');
     expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 's1', afterSeq: 0 }]);
     socket.close();
+    expect(latest().readyState).toBe(3);
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('connects with ws: on plain http', () => {
+    vi.stubGlobal('window', { location: { href: 'http://127.0.0.1:4317/' } });
+    connect();
+    expect(latest().url).toBe('ws://127.0.0.1:4317/ws');
+  });
+
+  it('passes session updates on, and ignores messages that do not match the contract', () => {
+    const sessions: unknown[] = [];
+    const events: unknown[] = [];
+    connectSocket({ onEvent: (e) => events.push(e), onSession: (s) => sessions.push(s), onConnectionChange: () => {} });
+    latest().open();
+    const session = {
+      id: 's1',
+      title: 't',
+      engine: 'fake',
+      engineSessionId: null,
+      cwd: '/tmp',
+      status: 'idle',
+      createdAt: 'now',
+      closedAt: null,
+    };
+    latest().receive({ type: 'session', session } as ServerMessage);
+    latest().onmessage?.({ data: JSON.stringify({ type: 'session' }) });
+    latest().receive({ type: 'error', message: 'nope' });
+    expect(sessions).toEqual([session]);
+    expect(events).toEqual([]);
+  });
+
+  it('waits for the socket to open before subscribing', () => {
+    const { socket } = connect();
+    socket.subscribe('s1');
+    expect(latest().sent).toEqual([]);
+    latest().open();
+    expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 's1', afterSeq: 0 }]);
   });
 });

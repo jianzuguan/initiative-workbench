@@ -19,4 +19,17 @@ describe('resolvePaths', () => {
     expect(paths.data).toBe('/data/initiative-workbench');
     expect(paths.config).toBe('/home/zo/.config/initiative-workbench');
   });
+
+  it('reads each XDG variable for its own directory', () => {
+    const paths = resolvePaths(
+      { XDG_CONFIG_HOME: '/c', XDG_DATA_HOME: '/d', XDG_STATE_HOME: '/s', XDG_CACHE_HOME: '/k' },
+      '/home/zo',
+    );
+    expect([paths.config, paths.data, paths.state, paths.cache]).toEqual([
+      '/c/initiative-workbench',
+      '/d/initiative-workbench',
+      '/s/initiative-workbench',
+      '/k/initiative-workbench',
+    ]);
+  });
 });

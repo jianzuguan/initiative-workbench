@@ -8,6 +8,7 @@ Run `pnpm verify` before you say any work is done, and paste its last line (`ver
 
 - It runs typecheck, lint (Biome), unit tests (Vitest), the UI build, and a smoke test that boots the real server and drives the UI in headless Chromium.
 - `pnpm verify:quick` (typecheck, lint, tests) is for the inner loop only.
+- `pnpm test:mutation` (Stryker, about a minute) checks the tests catch small bugs; CI fails below a 90% mutation score. When you add logic, run it and add tests for any surviving mutant that is a real gap. The HTML report is `test-results/mutation/index.html`.
 - Never skip, delete or weaken a test to get green. Fix the cause.
 - If the smoke test can't find Chromium locally, set `CHROMIUM_PATH` to an installed Chrome/Chromium, or run `pnpm exec playwright-core install chromium`.
 - `pnpm format` applies Biome's formatting and import ordering.
