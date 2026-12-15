@@ -10,5 +10,11 @@ export const Session = z.object({
   status: SessionStatus,
   createdAt: z.string(),
   closedAt: z.string().nullable(),
+  /** Where the session sits in the tree. All null = Unsorted. */
+  initiativeId: z.string().nullable(),
+  groupId: z.string().nullable(),
+  featureId: z.string().nullable(),
+  workItemId: z.string().nullable(),
+  order: z.number().int(),
 });
 export type Session = z.infer<typeof Session>;

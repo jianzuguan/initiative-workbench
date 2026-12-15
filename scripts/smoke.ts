@@ -19,7 +19,10 @@ const xdg = {
   XDG_CACHE_HOME: join(home, 'cache'),
 };
 mkdirSync(join(xdg.XDG_CONFIG_HOME, 'initiative-workbench'), { recursive: true });
-writeFileSync(join(xdg.XDG_CONFIG_HOME, 'initiative-workbench', 'config.json'), JSON.stringify({ port: 0 }));
+writeFileSync(
+  join(xdg.XDG_CONFIG_HOME, 'initiative-workbench', 'config.json'),
+  JSON.stringify({ port: 0, engine: 'fake' }),
+);
 
 function startServer(extraEnv: Record<string, string> = {}): { child: ChildProcess; url: Promise<string> } {
   const { ANTHROPIC_API_KEY: _, ...env } = process.env;

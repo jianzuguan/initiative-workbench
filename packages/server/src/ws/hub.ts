@@ -40,6 +40,11 @@ export class Hub {
     for (const socket of this.clients) send(socket, { type: 'session', session });
   }
 
+  /** Tells every client the organization changed. Clients refetch `GET /api/tree`. */
+  broadcastTree(): void {
+    for (const socket of this.clients) send(socket, { type: 'tree' });
+  }
+
   private receive(socket: Socket, data: unknown): void {
     const parsed = ClientMessage.safeParse(safeJson(String(data)));
     if (!parsed.success) {

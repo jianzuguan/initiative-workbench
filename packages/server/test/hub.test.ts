@@ -58,4 +58,16 @@ describe('Hub', () => {
     client.emit('message', 'not json');
     expect(client.received).toEqual([{ type: 'error', message: 'Invalid message' }]);
   });
+
+  it('tells every connected client when the tree changes', () => {
+    const hub = new Hub(() => []);
+    const a = fakeSocket();
+    const b = fakeSocket();
+    hub.connect(a.socket);
+    hub.connect(b.socket);
+    b.emit('close');
+    hub.broadcastTree();
+    expect(a.received).toEqual([{ type: 'tree' }]);
+    expect(b.received).toEqual([]);
+  });
 });
