@@ -99,6 +99,9 @@ One long-lived `query()` per running session, fed by an input queue, so messages
 ## 2026-12-14: Default engine is `claude-sdk`; secrets come from `<config>/env`
 Zo's tool is for real work, so a fresh install runs Claude, and refuses to start without `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY` in api-key mode) rather than failing at the first message. The server reads `~/.config/initiative-workbench/env` itself (the systemd unit already did), so `pnpm start` behaves the same; shell variables win. Tests and the smoke test pin `engine: 'fake'`.
 
+## 2026-12-14: Coverage is reported, not enforced (yet)
+`pnpm test` prints a v8 text summary over `packages/*/src` (excluding migrations, the catalogue page and entry files). No thresholds: the React components are covered by the smoke test, which v8 coverage in Vitest doesn't see, so a threshold now would push toward low-value component tests. Revisit once the UI has logic worth unit testing.
+
 ## 2026-12-14: Markdown only in the final answer, no syntax highlighting yet
 `FinalAnswer` renders Markdown with `react-markdown` + `remark-gfm` (tables, task lists). Nothing else in the UI imports them, so the dependency stays in one design-system component. Working-out text stays plain: it is folded and mostly short. Shiki is deferred: code blocks are monospace without colours until it's worth the bundle size.
 
