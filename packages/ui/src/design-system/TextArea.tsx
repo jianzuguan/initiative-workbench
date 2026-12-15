@@ -1,6 +1,7 @@
-import type { TextareaHTMLAttributes } from 'react';
-import styles from './TextArea.module.css';
+import type { ComponentProps } from 'react';
+import { Textarea } from './ui/textarea.tsx';
 
-export function TextArea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={[styles.textarea, className].join(' ')} {...rest} />;
+/** Multi-line input (shadcn/ui Textarea). Fills the row it sits in. */
+export function TextArea(props: Omit<ComponentProps<'textarea'>, 'className'>) {
+  return <Textarea className="min-h-0 flex-1 resize-none" {...props} />;
 }

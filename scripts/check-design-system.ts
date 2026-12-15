@@ -13,6 +13,10 @@ const rules: { pattern: RegExp; message: string }[] = [
   },
   { pattern: /\b(className|style)=/, message: 'styling belongs in the design system' },
   { pattern: /#[0-9a-fA-F]{3,8}\b/, message: 'colours come from design-system tokens' },
+  {
+    pattern: /from '(@radix-ui\/|radix-ui|lucide-react|class-variance-authority|tailwind-merge)/,
+    message: 'use the design-system wrapper (or Icons) instead of the library',
+  },
 ];
 
 function* files(dir: string): Generator<string> {

@@ -5,6 +5,7 @@ import {
   ConnectionStatus,
   EmptyState,
   FinalAnswer,
+  Icons,
   List,
   ListItem,
   Message,
@@ -12,8 +13,10 @@ import {
   ResizableGroup,
   ResizablePanel,
   ResizeHandle,
+  StatusBadge,
   StatusDot,
   TextArea,
+  ThemeRoot,
   ToolCall,
   Transcript,
   WorkingOut,
@@ -30,10 +33,24 @@ const noop = () => {};
 export const entries: Entry[] = [
   {
     name: 'Button',
-    description: 'Actions. `primary` for the main action in a group.',
+    description:
+      'shadcn/ui Button. `primary` for the main action, `danger` for stop/delete, `ghost` for quiet actions; sizes sm, xs, icon.',
     render: () => (
       <>
-        <Button>Default</Button> <Button variant="primary">Primary</Button> <Button disabled>Disabled</Button>
+        <Button>Default</Button>{' '}
+        <Button variant="primary">
+          <Icons.Send size={14} />
+          Primary
+        </Button>{' '}
+        <Button variant="danger">
+          <Icons.Stop size={12} />
+          Danger
+        </Button>{' '}
+        <Button variant="ghost">Ghost</Button> <Button size="xs">Extra small</Button>{' '}
+        <Button size="icon" aria-label="Voice">
+          <Icons.Mic />
+        </Button>{' '}
+        <Button disabled>Disabled</Button>
       </>
     ),
   },
@@ -48,6 +65,53 @@ export const entries: Entry[] = [
           </span>
         ))}
       </>
+    ),
+  },
+  {
+    name: 'StatusBadge',
+    description: 'Labelled status, for headers and feature rows.',
+    render: () => (
+      <>
+        {(['idle', 'working', 'needs_input', 'ready_for_review', 'done', 'failed', 'stopped'] as const).map((s) => (
+          <span key={s} style={{ marginRight: 8 }}>
+            <StatusBadge status={s} />
+          </span>
+        ))}
+      </>
+    ),
+  },
+  {
+    name: 'Icons',
+    description: 'Lucide icons the app uses, under our names. Size with `size`; they take the text colour.',
+    render: () => (
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+        {Object.entries(Icons).map(([name, Icon]) => (
+          <span
+            key={name}
+            style={{
+              display: 'inline-flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 4,
+              width: 72,
+              fontSize: 11,
+            }}
+          >
+            <Icon size={20} />
+            {name}
+          </span>
+        ))}
+      </div>
+    ),
+  },
+  {
+    name: 'ThemeRoot',
+    description:
+      'Wraps the app: loads theme.css (Tailwind 4 + shadcn/ui neutral dark palette) and sets background and type.',
+    render: () => (
+      <ThemeRoot>
+        <EmptyState>A nested ThemeRoot. The whole catalogue (and the app) is rendered inside one.</EmptyState>
+      </ThemeRoot>
     ),
   },
   {
