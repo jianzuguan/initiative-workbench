@@ -7,7 +7,7 @@ import { getFeature } from './features.ts';
 import { getGroup } from './groups.ts';
 import { getInitiative } from './initiatives.ts';
 import { resolvePlacement } from './placement.ts';
-import { getSession } from './sessions.ts';
+import { getSession, siblingSessions } from './sessions.ts';
 
 export type MoveResult = { ok: true } | { ok: false; status: 400 | 404; error: string };
 
@@ -51,7 +51,7 @@ function moveGroup(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
     parentGroupId = parentId === group.initiativeId || parentId === null ? null : parentId;
     if (parentGroupId) {
       const parent = getGroup(db, parentGroupId);
-      if (!parent || parent.initiativeId !== group.initiativeId)
+      if (!parent || parent.initiativeId !== group.initiativeId || parent.archivedAt)
         return bad('Parent must be a group in the same initiative');
       if (isDescendantOrSelf(db, parentGroupId, id)) return bad('A group cannot move inside itself');
     }
@@ -94,18 +94,13 @@ function moveSession(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
     if (!resolved.ok) return bad(resolved.error);
     placement = resolved.placement;
   }
-  // Same rule as the tree: a session sits under its feature, else its group, else its initiative.
-  const where = placement.featureId
-    ? eq(sessions.featureId, placement.featureId)
-    : placement.groupId
-      ? and(eq(sessions.groupId, placement.groupId), isNull(sessions.featureId))
-      : and(
-          placement.initiativeId ? eq(sessions.initiativeId, placement.initiativeId) : isNull(sessions.initiativeId),
-          isNull(sessions.groupId),
-          isNull(sessions.featureId),
-        );
-  const siblings = db.select({ id: sessions.id, order: sessions.order }).from(sessions).where(where).all();
-  db.update(sessions).set(placement).where(eq(sessions.id, id)).run();
+  const siblings = siblingSessions(db, placement);
+  // A work item belongs to one feature: leaving the feature drops it.
+  const workItem = placement.featureId === session.featureId ? {} : { workItemId: null };
+  db.update(sessions)
+    .set({ ...placement, ...workItem })
+    .where(eq(sessions.id, id))
+    .run();
   apply(reorder(siblings, id, index), (o) => db.update(sessions).set({ order: o.order }).where(eq(sessions.id, o.id)));
   return { ok: true };
 }

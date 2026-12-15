@@ -27,7 +27,7 @@ import {
 import { moveNode } from '../store/move.ts';
 import { createRepo, createWorktree, getRepo, getRepoByPath, getWorktree, getWorktreeByPath } from '../store/repos.ts';
 import { linkWorktree, listSessionWorktrees, unlinkWorktree } from '../store/session-worktrees.ts';
-import { getSession, listSessions } from '../store/sessions.ts';
+import { getSession, listSessions, nextOrder } from '../store/sessions.ts';
 import { listWorkItems } from '../store/work-items.ts';
 
 export type OrganizationDeps = {
@@ -43,7 +43,6 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
   const { db } = deps;
   const api = new Hono();
   const now = () => new Date().toISOString();
-  const nextOrder = (rows: { order: number }[]) => Math.max(-1, ...rows.map((r) => r.order)) + 1;
   const changed = <T>(c: Context, body: T, status: 200 | 201 = 200) => {
     deps.onTreeChanged();
     return c.json(body, status);
@@ -96,9 +95,11 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     const body = await parse(c, CreateGroupRequest);
     if (!body.ok) return body.response;
     const { initiativeId, parentGroupId = null, name } = body.data;
-    if (!getInitiative(db, initiativeId)) return c.json({ error: 'Unknown initiative' }, 400);
-    if (parentGroupId && getGroup(db, parentGroupId)?.initiativeId !== initiativeId) {
-      return c.json({ error: 'Parent must be a group in the same initiative' }, 400);
+    const initiative = getInitiative(db, initiativeId);
+    if (!initiative || initiative.archivedAt) return c.json({ error: 'Unknown or archived initiative' }, 400);
+    const parent = parentGroupId ? getGroup(db, parentGroupId) : undefined;
+    if (parentGroupId && (parent?.initiativeId !== initiativeId || parent.archivedAt)) {
+      return c.json({ error: 'Parent must be an active group in the same initiative' }, 400);
     }
     const siblings = listGroups(db).filter((g) => g.initiativeId === initiativeId && g.parentGroupId === parentGroupId);
     const group = createGroup(db, { id: randomUUID(), initiativeId, parentGroupId, name, order: nextOrder(siblings) });
@@ -121,7 +122,8 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     const body = await parse(c, CreateFeatureRequest);
     if (!body.ok) return body.response;
     const { initiativeId, name, description = '' } = body.data;
-    if (!getInitiative(db, initiativeId)) return c.json({ error: 'Unknown initiative' }, 400);
+    const initiative = getInitiative(db, initiativeId);
+    if (!initiative || initiative.archivedAt) return c.json({ error: 'Unknown or archived initiative' }, 400);
     const order = nextOrder(listFeatures(db).filter((f) => f.initiativeId === initiativeId));
     return changed(c, createFeature(db, { id: randomUUID(), initiativeId, name, description, order }), 201);
   });

@@ -2,6 +2,7 @@ import type { Initiative } from '@iw/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { initiatives } from '../db/schema.ts';
+import { hasValues } from './has-values.ts';
 
 type Insert = Pick<Initiative, 'id' | 'slug' | 'name' | 'description' | 'cwd' | 'order'>;
 
@@ -26,5 +27,6 @@ export function updateInitiative(
   id: string,
   values: Partial<Pick<Initiative, 'name' | 'description' | 'cwd' | 'order' | 'archivedAt'>>,
 ): Initiative | undefined {
+  if (!hasValues(values)) return getInitiative(db, id);
   return db.update(initiatives).set(values).where(eq(initiatives.id, id)).returning().get();
 }

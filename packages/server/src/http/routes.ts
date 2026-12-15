@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
 import { listEvents } from '../store/events.ts';
 import { resolvePlacement } from '../store/placement.ts';
-import { createSession, getSession, listSessions } from '../store/sessions.ts';
+import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type RouteDeps = {
@@ -38,6 +38,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
       title,
       cwd,
       ...resolved.placement,
+      order: nextOrder(siblingSessions(deps.db, resolved.placement)),
     });
     deps.onSessionCreated(session);
     return c.json(session, 201);

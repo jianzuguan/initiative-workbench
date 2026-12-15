@@ -2,6 +2,7 @@ import type { Feature, FeatureStatus } from '@iw/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { features } from '../db/schema.ts';
+import { hasValues } from './has-values.ts';
 
 type Row = typeof features.$inferSelect;
 
@@ -28,6 +29,7 @@ export function updateFeature(
   id: string,
   values: Partial<Pick<Feature, 'name' | 'description' | 'statusOverride' | 'order' | 'closedAt'>>,
 ): Feature | undefined {
+  if (!hasValues(values)) return getFeature(db, id);
   const row = db.update(features).set(values).where(eq(features.id, id)).returning().get();
   return row && toFeature(row);
 }

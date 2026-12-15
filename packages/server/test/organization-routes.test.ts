@@ -2,13 +2,15 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Feature, Group, Initiative, Session, Tree, Worktree } from '@iw/shared';
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
+import { sessions } from '../src/db/schema.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
 import { organizationRoutes } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
-import { createSession } from '../src/store/sessions.ts';
+import { createSession, getSession } from '../src/store/sessions.ts';
 import { createWorkItem } from '../src/store/work-items.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
@@ -232,5 +234,58 @@ describe('repos and worktrees', () => {
     expect((await call<Worktree[]>('DELETE', `/sessions/${s.id}/worktrees/${wt.id}`)).json).toEqual([]);
     expect((await call('DELETE', `/sessions/${s.id}/worktrees/${wt.id}`)).status).toBe(404);
     expect((await call('POST', `/sessions/nope/worktrees/${wt.id}`)).status).toBe(404);
+  });
+});
+
+describe('review fixes', () => {
+  it('treats an empty PATCH as a no-op that returns the row, and still 404s unknown ids', async () => {
+    const a = await newInitiative('a');
+    const g = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g' })).json;
+    expect(await call('PATCH', `/initiatives/${a.id}`, {})).toMatchObject({ status: 200, json: { id: a.id } });
+    expect(await call('PATCH', `/groups/${g.id}`, {})).toMatchObject({ status: 200, json: { name: 'g' } });
+    expect((await call('PATCH', '/groups/nope', {})).status).toBe(404);
+    expect((await call('PATCH', '/initiatives/nope', {})).status).toBe(404);
+  });
+
+  it('refuses to put anything into an archived initiative or group', async () => {
+    const a = await newInitiative('a');
+    const g = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g' })).json;
+    const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
+    await call('DELETE', `/groups/${g.id}`);
+    expect((await call('POST', '/sessions', { title: 's', groupId: g.id })).status).toBe(400);
+    expect((await call('POST', '/groups', { initiativeId: a.id, parentGroupId: g.id, name: 'child' })).status).toBe(
+      400,
+    );
+    expect((await call('POST', '/move', { kind: 'session', id: s.id, parentId: g.id, index: 0 })).status).toBe(400);
+    await call('DELETE', `/initiatives/${a.id}`);
+    expect((await call('POST', '/sessions', { title: 's', initiativeId: a.id })).status).toBe(400);
+    expect((await call('POST', '/groups', { initiativeId: a.id, name: 'g2' })).status).toBe(400);
+    expect((await call('POST', '/features', { initiativeId: a.id, name: 'f' })).status).toBe(400);
+  });
+
+  it('appends new sessions after their siblings', async () => {
+    const a = await newInitiative('a');
+    for (const title of ['one', 'two', 'three']) await call('POST', '/sessions', { title, initiativeId: a.id });
+    expect((await tree()).initiatives[0]?.sessions.map((s) => s.title)).toEqual(['one', 'two', 'three']);
+    expect((await tree()).initiatives[0]?.sessions.map((s) => s.order)).toEqual([0, 1, 2]);
+  });
+
+  it('drops the work item when a session leaves its feature', async () => {
+    const a = await newInitiative('a');
+    const f = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f' })).json;
+    db.run(`insert into repos (id, path, default_branch, label) values ('r', '/r', 'main', 'r')`);
+    createWorkItem(db, { id: 'w', featureId: f.id, repoId: 'r', branch: 'b' });
+    const s = (await call<Session>('POST', '/sessions', { title: 's', featureId: f.id })).json;
+    db.update(sessions).set({ workItemId: 'w' }).where(eq(sessions.id, s.id)).run();
+    await call('POST', '/move', { kind: 'session', id: s.id, parentId: f.id, index: 0 });
+    expect(getSession(db, s.id)?.workItemId).toBe('w');
+    await call('POST', '/move', { kind: 'session', id: s.id, parentId: a.id, index: 0 });
+    expect(getSession(db, s.id)).toMatchObject({ featureId: null, workItemId: null });
+  });
+
+  it('requires an absolute initiative folder', async () => {
+    expect((await call('POST', '/initiatives', { name: 'x', cwd: 'relative/dir' })).status).toBe(400);
+    const a = await newInitiative('a');
+    expect((await call('PATCH', `/initiatives/${a.id}`, { cwd: 'foo' })).status).toBe(400);
   });
 });

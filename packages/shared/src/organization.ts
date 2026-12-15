@@ -139,15 +139,15 @@ export const CreateInitiativeRequest = z.object({
     .max(80)
     .optional(),
   description: Description.optional(),
-  /** Defaults to `<data>/initiatives/<slug>`. */
-  cwd: z.string().min(1).optional(),
+  /** Absolute path. Defaults to `<data>/initiatives/<slug>`. */
+  cwd: z.string().startsWith('/').optional(),
 });
 export type CreateInitiativeRequest = z.infer<typeof CreateInitiativeRequest>;
 
 export const UpdateInitiativeRequest = z.object({
   name: Name.optional(),
   description: Description.optional(),
-  cwd: z.string().min(1).optional(),
+  cwd: z.string().startsWith('/').optional(),
 });
 export type UpdateInitiativeRequest = z.infer<typeof UpdateInitiativeRequest>;
 

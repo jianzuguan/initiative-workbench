@@ -17,6 +17,7 @@ export function resolvePlacement(
 ): Resolved {
   const group = ids.groupId ? getGroup(db, ids.groupId) : undefined;
   if (ids.groupId && !group) return { ok: false, error: 'Unknown group' };
+  if (group?.archivedAt) return { ok: false, error: 'Group is archived' };
   const feature = ids.featureId ? getFeature(db, ids.featureId) : undefined;
   if (ids.featureId && !feature) return { ok: false, error: 'Unknown feature' };
   const owners = new Set([ids.initiativeId, group?.initiativeId, feature?.initiativeId].filter((id) => id));
@@ -26,6 +27,7 @@ export function resolvePlacement(
     return { ok: true, placement: { initiativeId: null, groupId: null, featureId: null }, initiative: null };
   const initiative = getInitiative(db, initiativeId);
   if (!initiative) return { ok: false, error: 'Unknown initiative' };
+  if (initiative.archivedAt) return { ok: false, error: 'Initiative is archived' };
   return {
     ok: true,
     placement: { initiativeId, groupId: group?.id ?? null, featureId: feature?.id ?? null },
