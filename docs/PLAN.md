@@ -35,7 +35,7 @@ WorkItem       id, feature_id, worktree_id?, repo_id, branch,
 Session        id, engine, engine_session_id, initiative_id,
                group_id?, feature_id?, work_item_id?,               -- where it lives in the tree
                parent_session_id?, fork_point_message_id?,
-               kind (main|branch|temp), title, cwd,
+               kind (main|branch|temp|terminal), title, cwd,    -- terminal: a shell node (see §9, M4)
                permission_mode, model?,
                status (idle|working|needs_input|ready_for_review|done|failed|stopped),
                order, created_at, closed_at, archived_at
@@ -213,12 +213,20 @@ Supporting pieces:
 - **Fake engine adapter** (`engines/fake.ts`) that replays scripted `EngineEvent` sequences, so every layer above the adapter is testable without Claude. Recorded raw SDK fixtures (`test/fixtures/*.jsonl`) test the real normalizer.
 - **GitHub Actions** runs `pnpm verify` on every push and PR (Ubuntu, Node LTS).
 
+## 8a. Scope decisions (Zo, 2026-12-15)
+
+- **Storage**: the initiative tree lives on the server, in the same SQLite database as sessions and events. Clients read and change it only through the server API. No sync.
+- **Which sessions appear**: only sessions the workbench creates (Claude sessions and terminal nodes). Sessions started in an ordinary terminal are out of scope for now.
+- **Agent teams**: out of scope until the Agent SDK supports them; use them in a terminal.
+- **Branching**: same worktree as the parent, shown as a child node (see M4).
+- **Layout**: left column split vertically, tree (initiatives and their nodes) on top and the inbox below; the selected session's history and input box in the middle. The inbox is a queue of cards, each saying what it needs: a Claude session waiting for input, or finished work waiting for review.
+
 ## 9. Milestones (updated with the new requirements)
 
 1. **Skeleton**: monorepo, **`pnpm verify` + CI + CLAUDE.md (§8)**, shared contract, Hono + ws server, SQLite + migrations, WebSocket event stream (with a fake "echo" adapter to prove the pipe), UI shell with the 4 panels and saved layout, systemd user unit + instructions, auth-mode startup check.
 2. **Sessions**: Claude SDK adapter, create/start/send/stop/interrupt, live streaming, final-answer card + folded working-out, survive server and UI restart.
 3. **Organization**: initiatives, groups, **features + work items**, drag ordering, expand/collapse/collapse-others, repos + worktrees attached to sessions, PR state via `gh`, feature status badges and roll-ups.
-4. **Branching**: fork (same or different directory), temp vs persistent, archive, parent links.
+4. **Branching**: fork, temp vs persistent, archive, parent links. A branch **stays in the parent's worktree** by default (same directory and context, Zo's choice) and appears as a **child node** under its parent in the tree; moving a branch to a new worktree is an explicit later option. **Terminal nodes**: a tree node can be a shell (xterm.js in the UI, a pseudo-terminal on the server) as well as a Claude session; it counts as a workbench-created session.
 5. **Inbox**: questions/permissions/errors/review items, answer/snooze/jump, keyboard flow, "research this".
 6. **Voice**: recording, whisper.cpp, vocabulary, three-version cleanup, confirm-before-send.
 7. **Polish & actions**: **prompt-template buttons** (Wrap up etc., insert-then-confirm), **close & delete workspace** (removes only `created_by_app` worktrees, refuses dirty/unpushed unless forced, archives sessions), launchd + Windows login task, multi-server switching with bearer token, Tauri wrapper.
