@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ClientMessage, EngineEventBody, ServerMessage } from '../src/index.ts';
+import {
+  ClientMessage,
+  CreateSessionRequest,
+  EngineEventBody,
+  MoveRequest,
+  ServerMessage,
+  SessionStatus,
+  Tree,
+} from '../src/index.ts';
 
 describe('shared contract', () => {
   it('round-trips every engine event type through JSON', () => {
@@ -23,5 +31,47 @@ describe('shared contract', () => {
     expect(EngineEventBody.safeParse({ type: 'nope' }).success).toBe(false);
     expect(ClientMessage.safeParse({ type: 'subscribe', sessionId: 's', afterSeq: -1 }).success).toBe(false);
     expect(ServerMessage.safeParse({ type: 'error', message: 'x' }).success).toBe(true);
+  });
+
+  it('accepts the tree message and a nested tree', () => {
+    expect(ServerMessage.parse({ type: 'tree' })).toEqual({ type: 'tree' });
+    const counts = Object.fromEntries(SessionStatus.options.map((s) => [s, 0]));
+    const group = { id: 'g', initiativeId: 'i', parentGroupId: null, name: 'g', order: 0, archivedAt: null };
+    const tree = {
+      initiatives: [
+        {
+          initiative: {
+            id: 'i',
+            slug: 'i',
+            name: 'i',
+            description: '',
+            order: 0,
+            cwd: '/',
+            createdAt: 't',
+            archivedAt: null,
+          },
+          counts,
+          groups: [
+            {
+              group,
+              counts,
+              groups: [{ group: { ...group, id: 'g2', parentGroupId: 'g' }, counts, groups: [], sessions: [] }],
+              sessions: [],
+            },
+          ],
+          features: [],
+          sessions: [],
+        },
+      ],
+      unsorted: { counts, sessions: [] },
+    };
+    expect(Tree.parse(JSON.parse(JSON.stringify(tree)))).toEqual(tree);
+    expect(Tree.safeParse({ ...tree, unsorted: { counts: {}, sessions: [] } }).success).toBe(false);
+  });
+
+  it('validates move requests and create-session placement', () => {
+    expect(MoveRequest.safeParse({ kind: 'session', id: 's', parentId: null, index: 0 }).success).toBe(true);
+    expect(MoveRequest.safeParse({ kind: 'repo', id: 's', index: 0 }).success).toBe(false);
+    expect(CreateSessionRequest.parse({ title: 't', featureId: 'f' })).toEqual({ title: 't', featureId: 'f' });
   });
 });

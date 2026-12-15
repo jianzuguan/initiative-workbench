@@ -9,6 +9,7 @@ import pkg from '../package.json' with { type: 'json' };
 import type { Config } from './config.ts';
 import type { Db } from './db/open.ts';
 import type { EngineAdapter } from './engines/types.ts';
+import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
 import type { Paths } from './paths.ts';
 import { listEvents } from './store/events.ts';
@@ -35,7 +36,18 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       registry,
       health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
-      onSessionCreated: (session) => hub.broadcastSession(session),
+      onSessionCreated: (session) => {
+        hub.broadcastSession(session);
+        hub.broadcastTree();
+      },
+    }),
+  );
+  app.route(
+    '/api',
+    organizationRoutes({
+      db: deps.db,
+      initiativesRoot: deps.paths.initiatives,
+      onTreeChanged: () => hub.broadcastTree(),
     }),
   );
   if (deps.uiDist && existsSync(deps.uiDist)) {
