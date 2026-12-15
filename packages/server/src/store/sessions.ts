@@ -28,7 +28,7 @@ export function listSessions(db: Db): Session[] {
 export function updateSession(
   db: Db,
   id: string,
-  values: Partial<Pick<Session, 'status' | 'engineSessionId' | 'closedAt'>>,
+  values: Partial<Pick<Session, 'status' | 'engine' | 'engineSessionId' | 'closedAt'>>,
 ): Session {
   return toSession(db.update(sessions).set(values).where(eq(sessions.id, id)).returning().get());
 }
