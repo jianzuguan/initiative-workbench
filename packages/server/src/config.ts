@@ -36,14 +36,16 @@ export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  return { ...file, ...env };
+  // An empty variable in the shell (e.g. `export CLAUDE_CODE_OAUTH_TOKEN=`) must not hide the file's value.
+  const set = Object.fromEntries(Object.entries(env).filter(([, value]) => value));
+  return { ...file, ...set };
 }
 
 /**
  * Refuses to run when an API key would silently override the subscription token.
  * Returns a list of problems; empty means OK.
  */
-export function checkAuth(config: Config, env: NodeJS.ProcessEnv): string[] {
+export function checkAuth(config: Config, env: NodeJS.ProcessEnv, envFile = '<config dir>/env'): string[] {
   const problems: string[] = [];
   if (config.authMode === 'oauth' && env.ANTHROPIC_API_KEY) {
     problems.push(
@@ -54,7 +56,7 @@ export function checkAuth(config: Config, env: NodeJS.ProcessEnv): string[] {
   if (config.engine === 'claude-sdk' && config.authMode === 'oauth' && !env.CLAUDE_CODE_OAUTH_TOKEN) {
     problems.push(
       'CLAUDE_CODE_OAUTH_TOKEN is not set. Run `claude setup-token` and put the token in ' +
-        '~/.config/initiative-workbench/env (see docs/running.md), or set "engine": "fake" in config.json.',
+        `${envFile} (see docs/running.md), or set "engine": "fake" in config.json.`,
     );
   }
   if (config.engine === 'claude-sdk' && config.authMode === 'api-key' && !env.ANTHROPIC_API_KEY) {

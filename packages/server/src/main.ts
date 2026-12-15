@@ -8,7 +8,7 @@ import { resolvePaths } from './paths.ts';
 const paths = resolvePaths();
 const config = loadConfig(paths);
 const env = loadEnv(paths, process.env);
-const problems = checkAuth(config, env);
+const problems = checkAuth(config, env, join(paths.config, 'env'));
 if (problems.length) {
   for (const problem of problems) console.error(`Refusing to start: ${problem}`);
   process.exit(1);

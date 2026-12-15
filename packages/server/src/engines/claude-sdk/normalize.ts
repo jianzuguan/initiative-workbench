@@ -23,7 +23,9 @@ export function normalize(message: SDKMessage): EngineEventBody[] {
           retryable: RETRYABLE.has(message.error),
         });
       }
-      (message.message.content as unknown as Block[]).forEach((block, index) => {
+      // On an API error the content is only a placeholder ("API Error: …"); the error body says it.
+      const content = message.error ? [] : (message.message.content as unknown as Block[]);
+      content.forEach((block, index) => {
         const messageId = `${message.uuid}:${index}`;
         if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
           bodies.push({ type: 'text', messageId, text: block.text, fromSubagent });

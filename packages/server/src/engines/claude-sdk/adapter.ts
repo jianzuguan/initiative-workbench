@@ -44,7 +44,18 @@ export function createClaudeSdkEngine(opts: {
       const pending = new Map<string, Pending>();
       const queue = createInputQueue();
       const emit = (raw: unknown, bodies: EngineEventBody[]) => onBatch({ raw, bodies });
+      // A turn is in flight from send() until its result; an interrupt only rewrites that turn's result.
+      let turnActive = false;
       let interrupting = false;
+      let ended = false;
+      // After a request is answered or cancelled: still waiting on others, or back to work?
+      const afterRequest = (): EngineEventBody =>
+        ({ type: 'status', status: pending.size ? 'requires_action' : 'running' }) as const;
+      const cancelled = (requestId: string, reason: string): EngineEventBody => ({
+        type: 'meta',
+        kind: 'request_cancelled',
+        data: { requestId, reason },
+      });
 
       const canUseTool: CanUseTool = (toolName, input, { signal, suggestions, decisionReason }) => {
         const requestId = randomUUID();
@@ -53,8 +64,11 @@ export function createClaudeSdkEngine(opts: {
           pending.set(requestId, { kind: isQuestion ? 'question' : 'permission', input, suggestions, resolve });
         });
         signal.addEventListener('abort', () => {
-          pending.get(requestId)?.resolve({ behavior: 'deny', message: 'Request cancelled' });
+          const entry = pending.get(requestId);
+          if (!entry) return;
           pending.delete(requestId);
+          entry.resolve({ behavior: 'deny', message: 'Request cancelled' });
+          emit({ aborted: requestId }, [cancelled(requestId, 'Cancelled by Claude'), afterRequest()]);
         });
         const body: EngineEventBody = isQuestion
           ? {
@@ -100,6 +114,7 @@ export function createClaudeSdkEngine(opts: {
         try {
           for await (const message of q) {
             let bodies = normalize(message);
+            if (message.type === 'result') turnActive = false;
             if (interrupting && message.type === 'result') {
               interrupting = false;
               bodies = bodies
@@ -112,25 +127,41 @@ export function createClaudeSdkEngine(opts: {
           const text = error instanceof Error ? error.message : String(error);
           emit({ error: text }, [{ type: 'error', code: 'engine_failed', message: text, retryable: false }]);
         } finally {
+          ended = true;
+          queue.end();
           emit({ ended: true }, [{ type: 'status', status: 'stopped' }]);
         }
       })();
 
       const denyAll = (message: string) => {
+        if (!pending.size) return;
+        const ids = [...pending.keys()];
         for (const entry of pending.values()) entry.resolve({ behavior: 'deny', message });
         pending.clear();
+        emit(
+          { denyAll: ids },
+          ids.map((id) => cancelled(id, message)),
+        );
       };
 
       return {
         engineSessionId,
         async send(text) {
+          if (ended) throw new Error('Engine session has ended');
+          turnActive = true;
           queue.push({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null });
           emit({ send: text }, [{ type: 'status', status: 'running' }]);
         },
         async interrupt() {
-          interrupting = true;
           denyAll('Interrupted by user');
-          await q.interrupt();
+          if (!turnActive || ended) return;
+          interrupting = true;
+          try {
+            await q.interrupt();
+          } catch (error) {
+            interrupting = false;
+            throw error;
+          }
         },
         async answer(requestId, response: AnswerPayload) {
           const entry = pending.get(requestId);
@@ -148,7 +179,7 @@ export function createClaudeSdkEngine(opts: {
           } else {
             entry.resolve({ behavior: 'deny', message: response.message ?? 'Denied by user' });
           }
-          emit({ answer: { requestId, response } }, [{ type: 'status', status: 'running' }]);
+          emit({ answer: { requestId, response } }, [afterRequest()]);
         },
         async setPermissionMode(mode) {
           await q.setPermissionMode(mode);

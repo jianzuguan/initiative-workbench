@@ -48,15 +48,15 @@ export class SessionSupervisor {
           cwd: this.session.cwd,
           additionalDirectories: [],
           permissionMode: 'default',
-          ...(this.session.engineSessionId ? { resume: { engineSessionId: this.session.engineSessionId } } : {}),
+          // Resume only a conversation this engine wrote (not, say, a fake-engine id after switching engines).
+          ...(this.session.engineSessionId && this.session.engine === this.engine.id
+            ? { resume: { engineSessionId: this.session.engineSessionId } }
+            : {}),
         },
         (batch) => this.record(batch.raw, batch.bodies),
       )
       .then((engineSession) => {
         this.engineSession = engineSession;
-        if (this.session.engineSessionId !== engineSession.engineSessionId) {
-          this.setSession(updateSession(this.db, this.session.id, { engineSessionId: engineSession.engineSessionId }));
-        }
         return engineSession;
       })
       .finally(() => {
@@ -66,6 +66,20 @@ export class SessionSupervisor {
   }
 
   private record(raw: EngineBatch['raw'] | undefined, bodies: EngineBatch['bodies']): void {
+    // Save the engine's conversation id only once a turn has finished, so the transcript exists:
+    // resuming an id whose first run failed before writing anything would fail forever.
+    const id = this.engineSession?.engineSessionId;
+    if (
+      id &&
+      bodies.some((b) => b.type === 'final') &&
+      (this.session.engineSessionId !== id || this.session.engine !== this.engine.id)
+    ) {
+      this.setSession(updateSession(this.db, this.session.id, { engineSessionId: id, engine: this.engine.id }));
+    }
+    // The engine process ended (crash, exit or stop): drop it so the next send starts or resumes a new one.
+    if (raw !== undefined && bodies.some((b) => b.type === 'status' && b.status === 'stopped')) {
+      this.engineSession = undefined;
+    }
     const stored = appendEvents(this.db, this.session.id, {
       ...(raw === undefined ? {} : { raw: { engine: this.engine.id, json: raw } }),
       bodies,

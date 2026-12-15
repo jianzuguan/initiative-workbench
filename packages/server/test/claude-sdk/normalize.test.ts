@@ -64,12 +64,10 @@ describe('normalize', () => {
 
   it('maps API errors, error results and system notices; ignores the rest', () => {
     const [apiError, result, denied, compact, task, partial] = fixture('error-turn');
-    expect(apiError?.[0]).toEqual({
-      type: 'error',
-      code: 'rate_limit',
-      message: 'Claude API error: rate_limit',
-      retryable: true,
-    });
+    // Only the error: the placeholder text ("API Error: …") would show the error twice.
+    expect(apiError).toEqual([
+      { type: 'error', code: 'rate_limit', message: 'Claude API error: rate_limit', retryable: true },
+    ]);
     expect(result).toEqual([
       { type: 'final', result: 'error', costUsd: 0.5, durationMs: 5000 },
       { type: 'error', code: 'error_max_turns', message: 'Reached maximum number of turns (10)', retryable: false },

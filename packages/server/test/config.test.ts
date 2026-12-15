@@ -10,6 +10,10 @@ const apiKeyMode = Config.parse({ authMode: 'api-key' });
 const token = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' };
 
 describe('checkAuth', () => {
+  it('names the env file it actually reads when the token is missing', () => {
+    expect(checkAuth(oauth, {}, '/xdg/cfg/initiative-workbench/env')[0]).toContain('/xdg/cfg/initiative-workbench/env');
+  });
+
   it('refuses oauth mode when ANTHROPIC_API_KEY is set', () => {
     expect(checkAuth(oauth, { ...token, ANTHROPIC_API_KEY: 'sk-x' })).toHaveLength(1);
   });
@@ -61,5 +65,7 @@ describe('loadEnv', () => {
     mkdirSync(paths.config, { recursive: true });
     writeFileSync(join(paths.config, 'env'), 'CLAUDE_CODE_OAUTH_TOKEN=from-file\nA=file\n');
     expect(loadEnv(paths, { A: '1' })).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'from-file', A: '1' });
+    // An empty shell variable doesn't hide the file's value.
+    expect(loadEnv(paths, { CLAUDE_CODE_OAUTH_TOKEN: '' }).CLAUDE_CODE_OAUTH_TOKEN).toBe('from-file');
   });
 });

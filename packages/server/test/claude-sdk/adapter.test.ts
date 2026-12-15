@@ -52,6 +52,11 @@ function fakeQuery() {
       outbox.push(message as SDKMessage);
       wake?.();
     },
+    /** The process exits: the message stream ends. */
+    close() {
+      closed = true;
+      wake?.();
+    },
   };
 }
 
@@ -200,6 +205,7 @@ describe('claude-sdk adapter', () => {
 
   it('interrupts the query, denies open requests and reports the turn as interrupted', async () => {
     const { fake, bodies, session } = await start();
+    await session.send('run it');
     const decision = fake.options.canUseTool?.('Bash', { command: 'sleep 99' }, { signal: signal() } as never);
     await session.interrupt();
     expect(fake.calls.interrupt).toHaveBeenCalledOnce();
@@ -217,6 +223,91 @@ describe('claude-sdk adapter', () => {
     expect(bodies()).toContainEqual({ type: 'final', result: 'interrupted', costUsd: 0.01, durationMs: 10 });
     expect(bodies().some((body) => body.type === 'error')).toBe(false);
     await session.stop();
+  });
+
+  it('ignores an interrupt while idle, so the next turn keeps its real result', async () => {
+    const { fake, bodies, session } = await start();
+    await session.interrupt();
+    expect(fake.calls.interrupt).not.toHaveBeenCalled();
+    await session.send('run tests');
+    fake.emit({
+      type: 'result',
+      subtype: 'error_max_turns',
+      duration_ms: 5,
+      total_cost_usd: 0,
+      errors: ['max turns'],
+      uuid: 'r',
+      session_id: 's',
+    });
+    await tick();
+    expect(bodies().some((body) => body.type === 'final' && body.result === 'interrupted')).toBe(false);
+    expect(bodies().some((body) => body.type === 'error')).toBe(true);
+    await session.stop();
+  });
+
+  it('clears the interrupt flag when interrupt() throws', async () => {
+    const { fake, bodies, session } = await start();
+    await session.send('go');
+    fake.calls.interrupt.mockRejectedValueOnce(new Error('transport closed'));
+    await expect(session.interrupt()).rejects.toThrow('transport closed');
+    fake.emit({
+      type: 'result',
+      subtype: 'success',
+      result: 'done',
+      duration_ms: 1,
+      total_cost_usd: 0,
+      uuid: 'r',
+      session_id: 's',
+    });
+    await tick();
+    expect(bodies()).toContainEqual(expect.objectContaining({ type: 'final', result: 'success' }));
+    await session.stop();
+  });
+
+  it('keeps waiting for input until every open request is answered', async () => {
+    const { fake, bodies, session } = await start();
+    fake.options.canUseTool?.('Bash', { command: 'a' }, { signal: signal() } as never);
+    fake.options.canUseTool?.('Bash', { command: 'b' }, { signal: signal() } as never);
+    const [first, second] = bodies().flatMap((body) => (body.type === 'permission' ? [body.requestId] : []));
+    await session.answer(first as string, { kind: 'permission', decision: 'allow' });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'requires_action' });
+    await session.answer(second as string, { kind: 'permission', decision: 'deny' });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'running' });
+    await session.stop();
+  });
+
+  it('reports a request Claude cancels, and refuses a late answer to it', async () => {
+    const { fake, bodies, session } = await start();
+    const controller = new AbortController();
+    const decision = fake.options.canUseTool?.('Bash', { command: 'a' }, { signal: controller.signal } as never);
+    const requestId = bodies().flatMap((body) => (body.type === 'permission' ? [body.requestId] : []))[0] as string;
+    controller.abort();
+    expect(await decision).toMatchObject({ behavior: 'deny' });
+    expect(bodies()).toContainEqual({
+      type: 'meta',
+      kind: 'request_cancelled',
+      data: { requestId, reason: 'Cancelled by Claude' },
+    });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'running' });
+    await expect(session.answer(requestId, { kind: 'permission', decision: 'allow' })).rejects.toThrow(
+      'No pending request',
+    );
+    await session.stop();
+  });
+
+  it('reports each request it denies on stop', async () => {
+    const { fake, bodies, session } = await start();
+    fake.options.canUseTool?.('Bash', { command: 'a' }, { signal: signal() } as never);
+    await session.stop();
+    expect(bodies()).toContainEqual(expect.objectContaining({ type: 'meta', kind: 'request_cancelled' }));
+  });
+
+  it('refuses to send once the Claude Code process has ended', async () => {
+    const { fake, bodies, session } = await start();
+    fake.close();
+    await tick();
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'stopped' });
+    await expect(session.send('hello?')).rejects.toThrow('ended');
   });
 
   it('forwards permission mode changes', async () => {
