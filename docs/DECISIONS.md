@@ -105,6 +105,15 @@ Beyond PLAN §1.1: `changes_requested` counts as in review; draft PRs count as n
 ## 2026-12-14: The `tree` WebSocket message carries no data
 `{type:'tree'}` only says "refetch `GET /api/tree`". The tree is small and one fetch keeps a single source of truth. Session status changes already send `session` messages, so the UI refetches the tree on those too instead of the server sending both.
 
+## 2026-12-14: Staying on TypeScript 6
+Zo's choice ("let's stick with TypeScript 6 for now"), even though TypeScript 7 (the native compiler) type-checked this repo clean and was 3 to 5 times faster. Revisit when Zo wants to.
+
+## 2026-12-14: Claude Agent SDK adapter shape
+One long-lived `query()` per running session, fed by an input queue, so messages can be sent mid-turn and `interrupt()`/`setPermissionMode()` work. `canUseTool` never auto-allows: it emits a `permission` or `question` event and parks the SDK's promise in a map keyed by a request id until `answer()` (the SDK has no timeout; see PLAN risks). AskUserQuestion is answered as `allow` with `updatedInput: {...input, answers}`; "remember" returns the SDK's own `suggestions` as `updatedPermissions`. Interrupt and stop deny whatever is still parked. New sessions pass our session id as `sessionId`, so the engine id is known before Claude replies. The SDK is pinned exactly and only `engines/claude-sdk/` may import it (Biome `noRestrictedImports`).
+
+## 2026-12-14: Default engine is `claude-sdk`; secrets come from `<config>/env`
+Zo's tool is for real work, so a fresh install runs Claude, and refuses to start without `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY` in api-key mode) rather than failing at the first message. The server reads `~/.config/initiative-workbench/env` itself (the systemd unit already did), so `pnpm start` behaves the same; shell variables win. Tests and the smoke test pin `engine: 'fake'`.
+
 ## 2026-12-14: Coverage is reported, not enforced (yet)
 `pnpm test` prints a v8 text summary over `packages/*/src` (excluding migrations, the catalogue page and entry files). No thresholds: the React components are covered by the smoke test, which v8 coverage in Vitest doesn't see, so a threshold now would push toward low-value component tests. Revisit once the UI has logic worth unit testing.
 
@@ -113,3 +122,6 @@ Beyond PLAN §1.1: `changes_requested` counts as in review; draft PRs count as n
 
 ## 2026-12-14: A steered turn counts as interrupted
 When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
+
+## 2026-12-15: Quick idea capture is part of the voice milestone, storage first
+Zo wants to capture random ideas in one click, by voice, without breaking focus, and review them later. It reuses M6's recording and cleanup, so it lives in M6. The first iteration only stores ideas (their own `Idea` table, not inbox items, so they don't add to the attention queue) and lists them; how an agent picks one up is left open on purpose.
