@@ -13,7 +13,29 @@ pnpm build          # builds the UI into packages/ui/dist
 pnpm start          # http://127.0.0.1:4317
 ```
 
-Open http://127.0.0.1:4317, press **New**, type a message and press Ctrl+Enter. Milestone 1 uses a fake engine that echoes your message (with a pretend tool call), so it costs nothing. Close the tab, reopen it: the session and its history are still there. Restart the server: same.
+Open http://127.0.0.1:4317, press **New**, type a message and press Ctrl+Enter. Close the tab, reopen it: the session and its history are still there. Restart the server: same.
+
+## Connect your Claude subscription
+
+The default engine (`claude-sdk`) runs real Claude Code sessions through the Claude Agent SDK, billed to your Claude subscription. It needs a long-lived token:
+
+```sh
+claude setup-token        # opens a browser; prints a token starting with sk-ant-oat
+mkdir -p ~/.config/initiative-workbench
+echo 'CLAUDE_CODE_OAUTH_TOKEN=<paste the token>' >> ~/.config/initiative-workbench/env
+chmod 600 ~/.config/initiative-workbench/env
+```
+
+The server reads that `env` file on start (`pnpm start` and the systemd service alike); a variable already set in your shell wins over the file. Without a token the server refuses to start and says why.
+
+The server also refuses to start if `ANTHROPIC_API_KEY` is set while `authMode` is `oauth`, because the key would silently override your subscription token, and it strips that key from the agents' environment. To pay per token instead, set `"authMode": "api-key"` and put `ANTHROPIC_API_KEY` in the `env` file.
+
+## Choosing the engine
+
+`"engine"` in `config.json`:
+
+- `"claude-sdk"` (default): real Claude Code sessions. Each session's agents see your user, project and local Claude settings (`~/.claude`, `.claude/` in the repo), including CLAUDE.md, MCP servers and permission rules. Tool permissions the rules don't settle, and AskUserQuestion, wait for your answer in the app; nothing is auto-approved.
+- `"fake"`: a scripted engine that echoes your message with a pretend tool call. Costs nothing and needs no token; good for UI work. Tests and the smoke test always use it.
 
 The design system catalogue (every colour and component) is at http://127.0.0.1:4317/design-system.html.
 
@@ -31,10 +53,10 @@ For UI development with hot reload: `pnpm dev` (server with `--watch`, Vite on h
 `config.json` (all optional):
 
 ```json
-{ "host": "127.0.0.1", "port": 4317, "authMode": "oauth", "engine": "fake" }
+{ "host": "127.0.0.1", "port": 4317, "authMode": "oauth", "engine": "claude-sdk" }
 ```
 
-The server refuses to start if `ANTHROPIC_API_KEY` is set while `authMode` is `oauth`, because the key would silently override your subscription token.
+Secrets go in `env` (KEY=value lines), never in `config.json`.
 
 ## Background service (Linux / WSL2)
 
