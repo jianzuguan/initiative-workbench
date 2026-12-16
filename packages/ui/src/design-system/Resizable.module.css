@@ -1,8 +1,0 @@
-.group {
-  flex: 1;
-}
-.handle {
-  background: var(--color-border);
-  width: 3px;
-  height: 3px;
-}

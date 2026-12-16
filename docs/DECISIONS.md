@@ -84,7 +84,7 @@ The repository uses SHA-256 object IDs and `actions/checkout` fails to fetch the
 ## 2026-12-14: "Design system" with an in-app catalogue instead of Storybook
 Zo asked for one place for all reusable UI, tested and browsable. The folder is `packages/ui/src/design-system/` (the common name for tokens + components + usage docs); the browsable page is its **catalogue** at `/design-system.html`. A second Vite entry instead of Storybook: no extra dependency tree, same build and tokens as the app, works in Tauri later, and the smoke test checks it. Revisit (Storybook or Ladle) if we want per-component interaction tests or visual diffs.
 
-## 2026-12-14: Tokens are a TypeScript object applied as CSS variables
+## 2026-12-14: Tokens are a TypeScript object applied as CSS variables (superseded below by shadcn/ui)
 `tokens.ts` is the single source; `applyTokens()` writes `--color-*`, `--space-*` etc. on `:root`. Component styles are CSS modules that use only these variables, and the catalogue renders the same object, so it can't drift.
 
 ## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
@@ -122,6 +122,9 @@ Zo's tool is for real work, so a fresh install runs Claude, and refuses to start
 
 ## 2026-12-14: A steered turn counts as interrupted
 When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
+
+## 2026-12-15: Design system on shadcn/ui, Tailwind 4 and Lucide
+Zo compared the same workbench screen built in Radix Themes, Mantine and shadcn/ui (screenshots in the project files) and picked shadcn/ui. The design system now copies shadcn's new-york-v4 sources into `design-system/ui/` (Button, Badge, Card, Textarea; fetched from the shadcn-ui/ui GitHub repo because the registry host isn't reachable from the build sandbox) and our components wrap them. Styling is Tailwind 4 classes inside the design system only; the hand-written CSS modules and `applyTokens()` are gone. Colours are shadcn's neutral dark palette in `theme.css`, plus four status colours of our own; `tokens.ts` lists the variables for the catalogue. Icons are Lucide, the set shadcn's own components use, re-exported under our names from `icons.ts` (`Icons.Send`, `Icons.Branch`, …) so the set stays small. `check-design-system.ts` now also rejects imports of `radix-ui`, `lucide-react`, `class-variance-authority` and `tailwind-merge` outside the design system, and `className` was already banned there, so Tailwind can't leak into feature code. Biome parses Tailwind directives (`css.parser.tailwindDirectives`).
 
 ## 2026-12-15: Scope decisions from Zo's grilling session
 Four open questions were answered one at a time (PLAN §8a):
