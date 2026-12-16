@@ -116,9 +116,20 @@ describe('TerminalManager', () => {
       { onOutput: (_, data) => output.push(data) },
     );
     expect(manager.attach('t')).toBe('\r\n[Could not start a shell: ENOENT /gone]\r\n');
+    manager.write('t', 'still failing');
+    expect(output).toHaveLength(2);
     fail = false;
     manager.write('t', 'x');
-    expect(output).toHaveLength(1);
+    expect(output).toHaveLength(2);
+  });
+
+  it('kills a terminal whose shell has already exited', () => {
+    const { manager, ptys } = setup();
+    manager.attach('t');
+    ptys[0]?.exit(0);
+    manager.kill('t');
+    expect(ptys[0]?.calls).toEqual([]);
+    expect(manager.attach('t')).toBe('');
   });
 
   it('drops what a killed shell says on its way out', () => {
