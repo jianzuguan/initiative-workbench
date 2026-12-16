@@ -5,17 +5,19 @@ import { api } from '../api/http.ts';
 import { upsertSession } from '../api/live.tsx';
 import {
   Button,
+  type DropPosition,
   EmptyState,
   FeatureStatusBadge,
   Icons,
   Panel,
+  type RowDrag,
   StatusCounts,
   StatusDot,
   Tree,
   TreeField,
   TreeRow,
 } from '../design-system/index.ts';
-import { collapseOthers, type Row, toRows } from './rows.ts';
+import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
@@ -30,6 +32,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
   const [collapsed, setCollapsed] = useCollapsed();
   const [adding, setAdding] = useState<Adding>();
+  const [dragging, setDragging] = useState<string>();
   const rows = useMemo(() => (tree.data ? toRows(tree.data, collapsed) : []), [tree.data, collapsed]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['tree'] });
@@ -55,6 +58,27 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       refresh();
     },
   });
+
+  const move = useMutation({
+    mutationFn: api.move,
+    onSettled: refresh,
+  });
+  const dragFor = (row: Row): RowDrag => ({
+    ...(row.kind === 'unsorted' ? {} : { onStart: () => setDragging(row.key) }),
+    onEnd: () => setDragging(undefined),
+    accepts: accepts(row),
+    onDrop: dropOn(row),
+  });
+  function accepts(row: Row) {
+    return (position: DropPosition) => !!(tree.data && dragging && dropMove(tree.data, dragging, row.key, position));
+  }
+  function dropOn(row: Row) {
+    return (position: DropPosition) => {
+      const request = tree.data && dragging && dropMove(tree.data, dragging, row.key, position);
+      setDragging(undefined);
+      if (request) move.mutate(request);
+    };
+  }
 
   const toggle = (key: string) =>
     setCollapsed((all) => {
@@ -134,6 +158,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
               selected={row.kind === 'session' && row.id === selectedId}
               onSelect={row.kind === 'session' ? () => onSelect(row.id) : undefined}
               muted={row.kind === 'unsorted'}
+              drag={dragFor(row)}
               trailing={
                 row.featureStatus ? (
                   <FeatureStatusBadge status={row.featureStatus} />
@@ -160,6 +185,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
         })}
       </Tree>
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
+      {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
         <EmptyState>No initiatives yet. Add one, or start a session.</EmptyState>
       )}

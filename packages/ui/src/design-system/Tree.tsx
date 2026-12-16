@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import { type ComponentProps, type DragEvent, type ReactNode, useState } from 'react';
 import { cn } from './cn.ts';
 import { ChevronDown, ChevronRight } from './icons.ts';
 import { TextInput } from './TextInput.tsx';
@@ -11,6 +11,32 @@ export function Tree({ label, children }: { label: string; children: ReactNode }
     </div>
   );
 }
+
+export type DropPosition = 'before' | 'after' | 'inside';
+
+/** Drag and drop for a row. The row works out the position from the pointer and draws the drop marker. */
+export type RowDrag = {
+  /** Leave out for a row that takes drops but can't be dragged itself. */
+  onStart?(): void;
+  onEnd(): void;
+  /** Whether the node being dragged may land here, at this position. */
+  accepts(position: DropPosition): boolean;
+  onDrop(position: DropPosition): void;
+};
+
+/** Top quarter: before; bottom quarter: after; the middle: inside, when nesting here is allowed (else halves). */
+function positionAt(event: DragEvent<HTMLElement>, canNest: boolean): DropPosition {
+  const box = event.currentTarget.getBoundingClientRect();
+  const y = (event.clientY - box.top) / (box.height || 1);
+  if (canNest && y > 0.25 && y < 0.75) return 'inside';
+  return y < 0.5 ? 'before' : 'after';
+}
+
+const marker: Record<DropPosition, string> = {
+  before: 'shadow-[inset_0_2px_0_0_var(--primary)]',
+  after: 'shadow-[inset_0_-2px_0_0_var(--primary)]',
+  inside: 'bg-primary/15 hover:bg-primary/15',
+};
 
 type RowProps = {
   depth: number;
@@ -26,6 +52,7 @@ type RowProps = {
   /** Shown on hover or focus, e.g. add buttons. */
   actions?: ReactNode;
   muted?: boolean;
+  drag?: RowDrag;
 };
 
 /** One row of a Tree: chevron, icon, label, then trailing info and hover actions. */
@@ -40,8 +67,35 @@ export function TreeRow({
   trailing,
   actions,
   muted = false,
+  drag,
 }: RowProps) {
   const Chevron = expanded ? ChevronDown : ChevronRight;
+  const [over, setOver] = useState<DropPosition>();
+  const dragProps = drag && {
+    draggable: !!drag.onStart,
+    onDragStart: (e: DragEvent<HTMLElement>) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', '');
+      drag.onStart?.();
+    },
+    onDragEnd: () => drag.onEnd(),
+    onDragOver: (e: DragEvent<HTMLElement>) => {
+      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
+      if (!drag.accepts(position)) {
+        setOver(undefined);
+        return;
+      }
+      e.preventDefault();
+      setOver(position);
+    },
+    onDragLeave: () => setOver(undefined),
+    onDrop: (e: DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      setOver(undefined);
+      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
+      if (drag.accepts(position)) drag.onDrop(position);
+    },
+  };
   return (
     <div
       role="treeitem"
@@ -49,12 +103,15 @@ export function TreeRow({
       aria-expanded={expanded}
       aria-selected={selected}
       tabIndex={-1}
+      data-drop={over}
       className={cn(
         'group flex h-7 items-center gap-1 rounded-md pr-1 text-sm hover:bg-accent/50',
         selected && 'bg-accent hover:bg-accent',
         muted && 'text-muted-foreground',
+        over && marker[over],
       )}
       style={{ paddingLeft: `${depth * 14 + 4}px` }}
+      {...dragProps}
     >
       {expanded === undefined ? (
         <span className="size-4 flex-none" />
