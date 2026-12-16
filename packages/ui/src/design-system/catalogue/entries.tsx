@@ -24,6 +24,7 @@ import {
   ResizablePanel,
   ResizeHandle,
   Select,
+  SignInCard,
   StatusBadge,
   StatusCounts,
   StatusDot,
@@ -317,6 +318,20 @@ export const entries: Entry[] = [
           { value: 'b', label: 'dotfiles' },
         ]}
       />
+    ),
+  },
+  {
+    name: 'SignInCard',
+    description:
+      'The whole page when the server needs its token. Holds the form fields and buttons, and shows why the last try failed.',
+    render: () => (
+      <SignInCard server="laptop.tail1234.ts.net:4317" problem="That token didn't work" onSubmit={() => {}}>
+        <TextInput aria-label="Server token" type="password" placeholder="Server token" />
+        <Button variant="primary" type="submit">
+          <Icons.SignIn size={14} />
+          Sign in
+        </Button>
+      </SignInCard>
     ),
   },
   {

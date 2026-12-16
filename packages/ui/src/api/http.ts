@@ -37,12 +37,14 @@ import type {
   Worktree,
   WorktreeClosePreview,
 } from '@iw/shared';
+import { authHeaders, SignInNeeded, savedToken } from './token.ts';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
     ...init,
-    headers: { 'content-type': 'application/json', ...init?.headers },
+    headers: { 'content-type': 'application/json', ...authHeaders(savedToken()), ...init?.headers },
   });
+  if (response.status === 401) throw new SignInNeeded();
   if (!response.ok) {
     // Our own errors are short sentences ("Unknown or archived initiative"); validation errors are long JSON.
     const body = (await response.json().catch(() => undefined)) as { error?: unknown } | undefined;

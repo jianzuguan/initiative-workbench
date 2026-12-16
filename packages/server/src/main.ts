@@ -15,14 +15,17 @@ if (problems.length) {
   process.exit(1);
 }
 
+// Sessions and shells don't need the server token, so they don't get it.
+const { IW_SERVER_TOKEN: token, ...childEnv } = env;
 const db = openDb(paths.database);
-const engine = pickEngine(config, env);
+const engine = pickEngine(config, childEnv);
 const { server, close } = createApp({
   config,
   paths,
   db,
   engine,
-  spawnPty: createPtySpawner(env),
+  spawnPty: createPtySpawner(childEnv),
+  token,
   uiDist: join(import.meta.dirname, '../../ui/dist'),
 });
 

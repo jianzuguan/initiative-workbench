@@ -59,14 +59,25 @@ export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
  * Refuses to run when an API key would silently override the subscription token.
  * Returns a list of problems; empty means OK.
  */
+/** A server token: long, and safe to carry in a WebSocket subprotocol (no spaces or separators). */
+const SERVER_TOKEN = /^[A-Za-z0-9_-]{32,}$/;
+
 export function checkAuth(config: Config, env: NodeJS.ProcessEnv, envFile = '<config dir>/env'): string[] {
   const problems: string[] = [];
-  // The API runs Claude sessions and shells. Until requests need a bearer token (milestone 7),
-  // only this machine may reach it.
-  if (!LOOPBACK.has(config.host)) {
+  // The API runs Claude sessions and shells: only this machine may reach it, unless every
+  // request must carry the server token.
+  const token = env.IW_SERVER_TOKEN;
+  if (token !== undefined && !SERVER_TOKEN.test(token)) {
+    problems.push(
+      `IW_SERVER_TOKEN in ${envFile} is too weak: use at least 32 letters, digits, "-" or "_". ` +
+        'Make one with `openssl rand -hex 32`.',
+    );
+  }
+  if (!LOOPBACK.has(config.host) && !token) {
     problems.push(
       `"host" is "${config.host}", which other machines could reach. ` +
-        'Use 127.0.0.1 (or localhost / ::1) until the server supports a bearer token.',
+        `Set IW_SERVER_TOKEN in ${envFile} first (see docs/running.md, Remote access), ` +
+        'or use 127.0.0.1 (or localhost / ::1).',
     );
   }
   if (config.authMode === 'oauth' && env.ANTHROPIC_API_KEY) {

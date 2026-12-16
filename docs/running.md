@@ -79,6 +79,20 @@ The microphone button in the composer and the Ideas pop-up records in the browse
 
 If `whisper-cli` is missing, the button says so instead of failing silently. **Vocabulary** in the top bar holds the names and jargon you use: they are passed to whisper as a hint and their spelling is enforced in the tidied version. Audio is written to a temporary file in `~/.cache/initiative-workbench/voice/` and deleted straight after transcribing. With the fake engine, transcription returns a fixed sentence so tests need no microphone or model.
 
+## Remote access
+
+By default the server listens on 127.0.0.1 and only this machine can use it. To reach it from your phone or another computer, give it a token first:
+
+```sh
+echo "IW_SERVER_TOKEN=$(openssl rand -hex 32)" >> ~/.config/initiative-workbench/env
+```
+
+Then set `"host"` in `config.json` to the address other machines should use (for example your Tailscale IP, or `0.0.0.0`) and restart. The server refuses a non-loopback host without a token, and a token shorter than 32 letters, digits, `-` or `_`.
+
+With a token set, every API request and the WebSocket must carry it, from this machine too. The first time you open the app in a browser it asks for the token and keeps it in that browser (per server address); the sign-out button in the top bar forgets it. Scripts send `Authorization: Bearer <token>`. Sessions and terminal shells don't get the token in their environment.
+
+The server speaks plain HTTP, so the token is only as private as the network. Use it over Tailscale (or another WireGuard VPN) or an SSH tunnel (`ssh -L 4317:127.0.0.1:4317 <host>`, which needs no token at all), never across the open internet.
+
 ## Terminal nodes
 
 The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.

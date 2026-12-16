@@ -1,4 +1,5 @@
 import { type ClientMessage, ServerMessage, type Session, type StoredEvent } from '@iw/shared';
+import { savedToken, socketProtocols } from './token.ts';
 
 type Handlers = {
   onEvent(event: StoredEvent): void;
@@ -33,7 +34,7 @@ export function connectSocket(handlers: Handlers) {
   const open = () => {
     const url = new URL('/ws', window.location.href);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    socket = new WebSocket(url);
+    socket = new WebSocket(url, socketProtocols(savedToken()));
     socket.onopen = () => {
       retryMs = 500;
       handlers.onConnectionChange(true);

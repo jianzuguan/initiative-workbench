@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import {
+  authHeaders,
+  forgetToken,
+  SignInNeeded,
+  savedToken,
+  saveToken,
+  socketProtocols,
+  tokenProblem,
+} from '../src/api/token.ts';
+import { memoryStorage } from './memory-storage.ts';
+
+describe('server token in the browser', () => {
+  it('is saved, read back and forgotten', () => {
+    const store = memoryStorage();
+    expect(savedToken(store)).toBeUndefined();
+    saveToken('abc', store);
+    expect(savedToken(store)).toBe('abc');
+    expect(store.getItem('iw.serverToken')).toBe('abc');
+    forgetToken(store);
+    expect(savedToken(store)).toBeUndefined();
+  });
+
+  it('goes in a bearer header, only when there is one', () => {
+    expect(authHeaders('abc')).toEqual({ authorization: 'Bearer abc' });
+    expect(authHeaders(undefined)).toEqual({});
+    expect(authHeaders('')).toEqual({});
+  });
+
+  it('rides in a WebSocket subprotocol next to the one the server answers', () => {
+    expect(socketProtocols('abc')).toEqual(['iw', 'iw-token.abc']);
+    expect(socketProtocols(undefined)).toEqual([]);
+    expect(socketProtocols('')).toEqual([]);
+  });
+
+  it('says why pasted text is not a token', () => {
+    expect(tokenProblem('')).toBe('Paste the token first');
+    expect(tokenProblem('   ')).toBe('Paste the token first');
+    const rule = 'A server token is at least 32 letters, digits, "-" or "_"';
+    expect(tokenProblem('a'.repeat(31))).toBe(rule);
+    expect(tokenProblem(`${'a'.repeat(32)} b`)).toBe(rule);
+    expect(tokenProblem(`${'a'.repeat(32)}=`)).toBe(rule);
+    expect(tokenProblem(`=${'a'.repeat(32)}`)).toBe(rule);
+    expect(tokenProblem('aB3_-'.repeat(7))).toBeUndefined();
+    expect(tokenProblem(`  ${'a'.repeat(32)}\n`)).toBeUndefined();
+  });
+
+  it('has a refusal error with a plain message', () => {
+    expect(new SignInNeeded()).toBeInstanceOf(Error);
+    expect(new SignInNeeded().message).toBe('Sign in with the server token');
+  });
+});
