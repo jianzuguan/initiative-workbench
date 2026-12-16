@@ -1,4 +1,4 @@
-import type { FeatureStatus, Session, StatusCounts, Tree, TreeGroup } from '@iw/shared';
+import type { FeatureStatus, MoveRequest, Session, StatusCounts, Tree, TreeGroup } from '@iw/shared';
 
 export type NodeKind = 'initiative' | 'group' | 'feature' | 'session' | 'unsorted';
 
@@ -17,6 +17,8 @@ export type Row = {
   featureStatus?: FeatureStatus;
   /** The initiative this row belongs to (null for Unsorted), for creating things under it. */
   initiativeId: string | null;
+  /** The key of the row this one sits under; null at the top level. */
+  parentKey: string | null;
 };
 
 export const UNSORTED_KEY = 'unsorted:';
@@ -29,44 +31,40 @@ export const UNSORTED_KEY = 'unsorted:';
 export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   const open = (key: string) => !collapsed.has(key);
-  const sessions = (list: Session[], depth: number, initiativeId: string | null) => {
+  const sessions = (list: Session[], depth: number, initiativeId: string | null, parentKey: string) => {
     for (const s of list) {
-      rows.push({
-        key: `session:${s.id}`,
-        kind: 'session',
-        id: s.id,
-        depth,
-        label: s.title,
-        status: s.status,
-        initiativeId,
-      });
+      const key = `session:${s.id}`;
+      rows.push({ key, kind: 'session', id: s.id, depth, label: s.title, status: s.status, initiativeId, parentKey });
     }
   };
-  const group = (node: TreeGroup, depth: number, initiativeId: string) => {
+  const group = (node: TreeGroup, depth: number, initiativeId: string, parentKey: string) => {
     const key = `group:${node.group.id}`;
     const expanded = open(key);
-    rows.push({
-      key,
-      kind: 'group',
-      id: node.group.id,
-      depth,
-      label: node.group.name,
-      expanded,
-      counts: node.counts,
-      initiativeId,
-    });
+    const { id, name } = node.group;
+    rows.push({ key, kind: 'group', id, depth, label: name, expanded, counts: node.counts, initiativeId, parentKey });
     if (!expanded) return;
-    for (const child of node.groups) group(child, depth + 1, initiativeId);
-    sessions(node.sessions, depth + 1, initiativeId);
+    for (const child of node.groups) group(child, depth + 1, initiativeId, key);
+    sessions(node.sessions, depth + 1, initiativeId, key);
   };
 
   for (const node of tree.initiatives) {
     const { id, name } = node.initiative;
     const key = `initiative:${id}`;
     const expanded = open(key);
-    rows.push({ key, kind: 'initiative', id, depth: 0, label: name, expanded, counts: node.counts, initiativeId: id });
+    const counts = node.counts;
+    rows.push({
+      key,
+      kind: 'initiative',
+      id,
+      depth: 0,
+      label: name,
+      expanded,
+      counts,
+      initiativeId: id,
+      parentKey: null,
+    });
     if (!expanded) continue;
-    for (const child of node.groups) group(child, 1, id);
+    for (const child of node.groups) group(child, 1, id, key);
     for (const f of node.features) {
       const fkey = `feature:${f.feature.id}`;
       const fexpanded = open(fkey);
@@ -80,25 +78,29 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
         counts: f.counts,
         featureStatus: f.status,
         initiativeId: id,
+        parentKey: key,
       });
-      if (fexpanded) sessions(f.sessions, 2, id);
+      if (fexpanded) sessions(f.sessions, 2, id, fkey);
     }
-    sessions(node.sessions, 1, id);
+    sessions(node.sessions, 1, id, key);
   }
 
   if (tree.unsorted.sessions.length) {
     const expanded = open(UNSORTED_KEY);
+    const counts = tree.unsorted.counts;
+    const label = 'Unsorted';
     rows.push({
       key: UNSORTED_KEY,
       kind: 'unsorted',
       id: '',
       depth: 0,
-      label: 'Unsorted',
+      label,
       expanded,
-      counts: tree.unsorted.counts,
+      counts,
       initiativeId: null,
+      parentKey: null,
     });
-    if (expanded) sessions(tree.unsorted.sessions, 1, null);
+    if (expanded) sessions(tree.unsorted.sessions, 1, null, UNSORTED_KEY);
   }
   return rows;
 }
@@ -128,4 +130,53 @@ export function collapseOthers(tree: Tree, key: string, collapsed: ReadonlySet<s
     }
   }
   return new Set(rows.filter((r) => r.expanded !== undefined && !keep.has(r.key)).map((r) => r.key));
+}
+
+export type DropPosition = 'before' | 'after' | 'inside';
+
+/**
+ * What dropping `draggedKey` on `targetKey` means, as a `POST /api/move`, or undefined when the drop isn't allowed.
+ * `before`/`after` put it next to a node of the same kind under the same parent; `inside` puts it last under the target.
+ * Follows the server's rules: initiatives only reorder; features stay in their initiative; groups stay in their
+ * initiative and never go inside themselves; sessions go under an initiative, group, feature or Unsorted. Pure.
+ */
+export function dropMove(
+  tree: Tree,
+  draggedKey: string,
+  targetKey: string,
+  position: DropPosition,
+): MoveRequest | undefined {
+  const rows = toRows(tree, new Set());
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const dragged = byKey.get(draggedKey);
+  const target = byKey.get(targetKey);
+  if (!dragged || !target || dragged.key === target.key || dragged.kind === 'unsorted') return undefined;
+  const kind = dragged.kind;
+  const under = (parentKey: string | null) =>
+    rows.filter((r) => r.parentKey === parentKey && r.kind === kind && r.key !== dragged.key);
+  const within = (row: Row | undefined, key: string): boolean =>
+    !!row && (row.key === key || within(row.parentKey ? byKey.get(row.parentKey) : undefined, key));
+  const parentId = (parent: Row | undefined) => (!parent || parent.kind === 'unsorted' ? null : parent.id);
+
+  if (position === 'inside') {
+    const allowed =
+      kind === 'session'
+        ? target.kind !== 'session'
+        : kind === 'group' &&
+          (target.kind === 'initiative' || target.kind === 'group') &&
+          target.initiativeId === dragged.initiativeId &&
+          !within(target, dragged.key);
+    if (!allowed) return undefined;
+    return { kind, id: dragged.id, parentId: parentId(target), index: under(target.key).length };
+  }
+
+  if (target.kind !== kind) return undefined;
+  if ((kind === 'group' || kind === 'feature') && target.initiativeId !== dragged.initiativeId) return undefined;
+  if (kind === 'group' && within(target, dragged.key)) return undefined;
+  const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);
+  const move: MoveRequest = { kind, id: dragged.id, index };
+  if (kind === 'group' || kind === 'session') {
+    move.parentId = parentId(target.parentKey ? byKey.get(target.parentKey) : undefined);
+  }
+  return move;
 }

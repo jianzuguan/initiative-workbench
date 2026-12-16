@@ -167,6 +167,11 @@ try {
       await initiative.hover();
       await page.getByRole('button', { name: 'New session in Smoke initiative' }).click();
       await page.getByRole('treeitem', { level: 2, selected: true }).waitFor();
+      // Drag the API-made session out of Unsorted into the initiative; Unsorted disappears once empty.
+      const loose = page.getByRole('treeitem').filter({ has: page.getByText('smoke', { exact: true }) });
+      await loose.dragTo(initiative);
+      await page.getByRole('treeitem', { name: 'Unsorted' }).waitFor({ state: 'detached', timeout: 10_000 });
+      assert.equal(await loose.getAttribute('aria-level'), '2');
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
       // The answer is typed live, then the finished answer replaces the draft.
