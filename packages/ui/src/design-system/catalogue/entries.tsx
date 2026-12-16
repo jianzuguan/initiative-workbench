@@ -24,6 +24,7 @@ import {
   ResizablePanel,
   ResizeHandle,
   Select,
+  ServerRow,
   SignInCard,
   StatusBadge,
   StatusCounts,
@@ -318,6 +319,25 @@ export const entries: Entry[] = [
           { value: 'b', label: 'dotfiles' },
         ]}
       />
+    ),
+  },
+  {
+    name: 'ServerRow',
+    description: 'One workbench server in the switcher: name, address, a mark on the one you are using, and actions.',
+    render: () => (
+      <>
+        <ServerRow name="This server" url="http://127.0.0.1:4317" current />
+        <ServerRow
+          name="Laptop"
+          url="http://laptop.tail1234.ts.net:4317"
+          actions={
+            <Button size="xs" variant="ghost">
+              <Icons.OpenElsewhere size={12} />
+              Open
+            </Button>
+          }
+        />
+      </>
     ),
   },
   {

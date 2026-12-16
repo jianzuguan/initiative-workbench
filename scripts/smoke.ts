@@ -450,6 +450,19 @@ try {
       await page.screenshot({ path: join(root, 'test-results/terminal.png') });
       assert.deepEqual(errors, []);
 
+      // The server switcher keeps other servers in this browser, across a reload.
+      await page.getByRole('button', { name: 'Servers' }).click();
+      await page.getByLabel('Server name').fill('Laptop');
+      await page.getByLabel('Server address').fill('laptop.example:4317');
+      await page.getByLabel('Server address').press('Enter');
+      await page.getByTestId('server').filter({ hasText: 'http://laptop.example:4317' }).waitFor();
+      await page.screenshot({ path: join(root, 'test-results/servers.png') });
+      await page.reload();
+      await page.getByRole('button', { name: 'Servers' }).click();
+      await page.getByRole('button', { name: 'Remove Laptop' }).click();
+      await page.getByText('No other servers yet.').waitFor();
+      await page.keyboard.press('Escape');
+
       // The design system catalogue renders every entry without errors.
       await page.goto(`${base}/design-system.html`);
       await page.getByTestId('catalogue').waitFor();
