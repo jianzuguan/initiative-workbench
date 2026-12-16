@@ -92,7 +92,7 @@ scripts/install-service.sh
 It installs the server so it starts at login and restarts if it crashes, using the Node binary on your PATH, and starts it now. Re-run it after changing Node versions or moving the checkout. `scripts/install-service.sh --print` shows the file it would install without installing anything.
 
 - **Linux and WSL2:** a systemd **user** unit, with lingering on so it keeps running without a login session. Status: `systemctl --user status initiative-workbench`; logs: `journalctl --user -u initiative-workbench -f`.
-- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`.
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH (and any `XDG_*` folders) you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`.
 
 ### WSL2 specifics
 

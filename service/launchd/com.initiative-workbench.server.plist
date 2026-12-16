@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Template: scripts/install-service.sh fills in @NODE@, @REPO@, @PATH@ and @LOG@ and installs it as a LaunchAgent. -->
+<!-- Template: scripts/install-service.sh fills in the placeholders and installs it as a LaunchAgent. -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -12,11 +12,12 @@
   </array>
   <key>WorkingDirectory</key>
   <string>@REPO@</string>
-  <!-- launchd starts with a bare PATH; sessions need git, gh, claude and whisper-cli from yours. -->
+  <!-- launchd starts with a bare environment: keep your PATH (git, gh, claude, whisper-cli) and any XDG folders. -->
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
     <string>@PATH@</string>
+@XDG@
   </dict>
   <!-- Start at login, and restart if it crashes (not after a clean stop). -->
   <key>RunAtLoad</key>

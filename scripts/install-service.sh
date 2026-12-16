@@ -16,12 +16,22 @@ xml_value() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/
 if [[ "$platform" == "Darwin" ]]; then
   label="com.initiative-workbench.server"
   log="$HOME/Library/Logs/initiative-workbench.log"
+  # XDG folders you have set decide where the app keeps its data, so the agent keeps them too.
+  xdg=""
+  for name in XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
+    if [[ -n "${!name:-}" ]]; then
+      xdg+="    <key>$name</key>"$'\n'"    <string>$(xml_value "${!name}")</string>"$'\n'
+    fi
+  done
   render() {
     sed -e "s#@NODE@#$(sed_value "$(xml_value "$node")")#g" \
       -e "s#@REPO@#$(sed_value "$(xml_value "$repo")")#g" \
       -e "s#@PATH@#$(sed_value "$(xml_value "$PATH")")#g" \
       -e "s#@LOG@#$(sed_value "$(xml_value "$log")")#g" \
-      "$repo/service/launchd/$label.plist"
+      "$repo/service/launchd/$label.plist" |
+      while IFS= read -r line; do
+        if [[ "$line" == "@XDG@" ]]; then printf '%s' "$xdg"; else printf '%s\n' "$line"; fi
+      done
   }
   if $print; then render; exit 0; fi
   agents="$HOME/Library/LaunchAgents"
@@ -29,7 +39,13 @@ if [[ "$platform" == "Darwin" ]]; then
   render > "$agents/$label.plist"
   domain="gui/$(id -u)"
   # Replace a running copy, then load and start the new one.
-  launchctl bootout "$domain/$label" 2>/dev/null || true
+  if launchctl bootout "$domain/$label" 2>/dev/null; then
+    # bootout returns before launchd has finished; bootstrapping too soon fails with error 5.
+    for _ in $(seq 1 50); do
+      launchctl print "$domain/$label" >/dev/null 2>&1 || break
+      sleep 0.2
+    done
+  fi
   launchctl bootstrap "$domain" "$agents/$label.plist"
   launchctl kickstart -k "$domain/$label"
   echo "Installed. Status: launchctl print $domain/$label"
