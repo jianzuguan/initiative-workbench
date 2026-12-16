@@ -37,6 +37,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           queryClient.invalidateQueries({ queryKey: ['sessions'] });
           queryClient.invalidateQueries({ queryKey: ['tree'] });
           queryClient.invalidateQueries({ queryKey: ['inbox'] });
+          queryClient.invalidateQueries({ queryKey: ['ideas'] });
         }
       },
       onEvent: (event) => setEvents((all) => ({ ...all, [event.sessionId]: [...(all[event.sessionId] ?? []), event] })),
@@ -47,6 +48,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       },
       onTree: () => queryClient.invalidateQueries({ queryKey: ['tree'] }),
       onInbox: () => queryClient.invalidateQueries({ queryKey: ['inbox'] }),
+      onIdeas: () => queryClient.invalidateQueries({ queryKey: ['ideas'] }),
       onDraft: (sessionId, text) => setDrafts((all) => ({ ...all, [sessionId]: text })),
       onTerminal: (sessionId, data, replay) => {
         for (const sink of sinks.current.get(sessionId) ?? []) {

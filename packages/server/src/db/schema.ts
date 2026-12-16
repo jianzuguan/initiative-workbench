@@ -186,3 +186,18 @@ export const inboxItems = sqliteTable(
   },
   (t) => [uniqueIndex('inbox_items_dedupe').on(t.dedupeKey)],
 );
+
+/** A passing idea, captured quickly and reviewed later (docs/PLAN.md §1, M6). */
+export const ideas = sqliteTable('ideas', {
+  id: text('id').primaryKey(),
+  /** The version kept (cleaned up, if it was spoken). */
+  text: text('text').notNull(),
+  rawTranscript: text('raw_transcript'),
+  /** voice or typed. */
+  source: text('source').notNull(),
+  /** new, picked_up or discarded. */
+  state: text('state').notNull().default('new'),
+  pickedUpBySessionId: text('picked_up_by_session_id').references((): AnySQLiteColumn => sessions.id),
+  createdAt: text('created_at').notNull().default(now),
+  reviewedAt: text('reviewed_at'),
+});

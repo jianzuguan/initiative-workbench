@@ -13,6 +13,7 @@ import {
   ResearchNote,
   TextArea,
 } from '../design-system/index.ts';
+import { useHotkey } from '../hotkeys.ts';
 import { canResearch, INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from './keys.ts';
 import { researchMessage } from './research.ts';
 import { inboxView } from './view.ts';
@@ -54,7 +55,8 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
     if (current !== selectedId) setSelectedId(current);
   });
   const selected = items.find((i) => i.id === current);
-  useJumpKey(() => {
+  // "i" jumps to the inbox from anywhere outside a text field.
+  useHotkey('i', () => {
     if (!current) setSelectedId(ids[0]);
     setFocusSignal((n) => n + 1);
   });
@@ -274,27 +276,6 @@ function detail(item: InboxItem, onOpen: (sessionId: string) => void) {
       )}
     </>
   );
-}
-
-/** Pressing "i" anywhere outside a text field jumps to the inbox. */
-function useJumpKey(jump: () => void) {
-  const latest = useRef(jump);
-  latest.current = jump;
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'i' || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
-      event.preventDefault();
-      latest.current();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-}
-
-/** Whether keys are going into something you type in: a field, a text area, or the terminal. */
-function typing(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });

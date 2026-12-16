@@ -309,6 +309,25 @@ try {
         .getByTestId('final-answer')
         .getByText('You said: Here is what a side session found out:', { exact: false })
         .waitFor({ timeout: 10_000 });
+      // Quick idea capture: "n" opens it from anywhere, Ctrl+Enter saves, and it waits for review.
+      await page.getByLabel('Message').blur();
+      await page.keyboard.press('n');
+      const ideaBox = page.getByLabel('New idea');
+      await ideaBox.waitFor();
+      await ideaBox.fill('Try a dark theme for the inbox');
+      await ideaBox.press('Control+Enter');
+      const dialog = page.getByRole('dialog', { name: 'Ideas' });
+      await dialog.getByTestId('idea').filter({ hasText: 'Try a dark theme for the inbox' }).waitFor();
+      assert.equal(await ideaBox.inputValue(), '');
+      await ideaBox.fill('Group ideas by initiative');
+      await dialog.getByRole('button', { name: 'Save idea' }).click();
+      await dialog.getByRole('button', { name: 'Pick up: Try a dark theme for the inbox' }).click();
+      await dialog.getByRole('button', { name: 'Show reviewed (1)' }).click();
+      await dialog.getByText('picked up').waitFor();
+      await dialog.screenshot({ path: join(root, 'test-results/ideas.png') });
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Ideas (1)' }).waitFor();
       assert.deepEqual(errors, []);
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });

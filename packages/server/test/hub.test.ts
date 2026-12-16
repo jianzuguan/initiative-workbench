@@ -78,7 +78,11 @@ describe('Hub', () => {
     hub.connect(a.socket);
     hub.connect(b.socket);
     hub.broadcastInbox();
-    expect([a.received, b.received]).toEqual([[{ type: 'inbox' }], [{ type: 'inbox' }]]);
+    hub.broadcastIdeas();
+    expect([a.received, b.received]).toEqual([
+      [{ type: 'inbox' }, { type: 'ideas' }],
+      [{ type: 'inbox' }, { type: 'ideas' }],
+    ]);
   });
 
   it('replays history after afterSeq, then streams live events with no gap or duplicate', () => {

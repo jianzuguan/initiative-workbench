@@ -5,6 +5,7 @@ import { LiveProvider, useLive } from './api/live.tsx';
 import { Composer } from './composer/Composer.tsx';
 import { ConversationPanel } from './conversation/ConversationPanel.tsx';
 import { AppFrame, ConnectionStatus } from './design-system/index.ts';
+import { IdeasButton } from './ideas/IdeasDialog.tsx';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
@@ -24,7 +25,7 @@ function Shell() {
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const selected = sessions.data?.find((s) => s.id === selectedId);
   return (
-    <AppFrame status={<ConnectionStatus connected={connected} />}>
+    <AppFrame status={<ConnectionStatus connected={connected} />} actions={<IdeasButton />}>
       <Workbench
         tree={<InitiativeTree selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel onOpen={setSelectedId} />}
