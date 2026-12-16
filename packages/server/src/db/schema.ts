@@ -201,3 +201,11 @@ export const ideas = sqliteTable('ideas', {
   createdAt: text('created_at').notNull().default(now),
   reviewedAt: text('reviewed_at'),
 });
+
+/** Words whisper should expect and the tidy-up should spell this way (names, jargon). */
+export const vocabularyTerms = sqliteTable('vocabulary_terms', {
+  id: text('id').primaryKey(),
+  term: text('term').notNull().unique(),
+  /** Optional note on how it sounds or what it means. */
+  hint: text('hint'),
+});

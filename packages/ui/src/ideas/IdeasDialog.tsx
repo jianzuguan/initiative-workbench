@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, Dialog, EmptyState, Icons, IdeaRow, TextArea } from '../design-system/index.ts';
 import { useHotkey } from '../hotkeys.ts';
+import { VoiceInput } from '../voice/VoiceInput.tsx';
+import { appendText } from '../voice/versions.ts';
 import { ideaNote, ideasView, savesIdea } from './view.ts';
 
 /**
@@ -36,11 +38,17 @@ export function IdeasButton() {
 function IdeasBody({ ideas }: { ideas: Idea[] }) {
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
+  // Set while the box holds what was spoken, so the idea keeps what was heard too.
+  const [heard, setHeard] = useState<string>();
   const [showReviewed, setShowReviewed] = useState(false);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['ideas'] });
   const save = useMutation({
-    mutationFn: (value: string) => api.createIdea({ text: value, source: 'typed' }),
-    onSuccess: () => setText(''),
+    mutationFn: (value: string) =>
+      api.createIdea(heard ? { text: value, source: 'voice', rawTranscript: heard } : { text: value, source: 'typed' }),
+    onSuccess: () => {
+      setText('');
+      setHeard(undefined);
+    },
     onSettled: refresh,
   });
   const review = useMutation({
@@ -106,7 +114,10 @@ function IdeasBody({ ideas }: { ideas: Idea[] }) {
         placeholder="What's the idea?"
         maxLength={10_000}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (!e.target.value.trim()) setHeard(undefined);
+        }}
         onKeyDown={(e) => {
           if (savesIdea(e)) {
             e.preventDefault();
@@ -115,6 +126,12 @@ function IdeasBody({ ideas }: { ideas: Idea[] }) {
         }}
       />
       <span>
+        <VoiceInput
+          onUse={(spoken, transcript) => {
+            setText((current) => appendText(current, spoken));
+            setHeard((before) => (before ? `${before}\n${transcript.raw}` : transcript.raw));
+          }}
+        />
         <Button size="xs" variant="primary" disabled={!text.trim() || save.isPending} onClick={submit}>
           <Icons.Idea size={12} />
           Save idea

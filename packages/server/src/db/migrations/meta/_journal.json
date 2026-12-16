@@ -50,6 +50,13 @@
       "when": 1797427754460,
       "tag": "0006_ideas",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797430009955,
+      "tag": "0007_vocabulary",
+      "breakpoints": true
     }
   ]
 }

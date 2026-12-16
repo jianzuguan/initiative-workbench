@@ -156,9 +156,11 @@ try {
   });
 
   await step('UI shell renders four panels and runs a turn; catalogue renders', async () => {
-    const browser = await chromium.launch(
-      process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
-    );
+    // A fake microphone, allowed without a prompt, so voice input can record.
+    const browser = await chromium.launch({
+      ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+      args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'],
+    });
     try {
       const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
       const errors: string[] = [];
@@ -324,10 +326,33 @@ try {
       await dialog.getByRole('button', { name: 'Pick up: Try a dark theme for the inbox' }).click();
       await dialog.getByRole('button', { name: 'Show reviewed (1)' }).click();
       await dialog.getByText('picked up').waitFor();
+      // Voice: record, stop, pick the tidied version, and it only fills the box until you save it.
+      await dialog.getByRole('button', { name: 'Record voice' }).click();
+      await dialog.getByRole('button', { name: 'Stop recording' }).click();
+      const transcript = dialog.getByTestId('transcript');
+      await transcript.getByText('So the idea is to add a dark theme for the inbox.').waitFor({ timeout: 10_000 });
+      await transcript.getByText('um so the idea is to add a dark theme uh for the inbox').waitFor();
+      await dialog.screenshot({ path: join(root, 'test-results/voice.png') });
+      await transcript.getByRole('button', { name: 'Use this' }).click();
+      assert.equal(await ideaBox.inputValue(), 'So the idea is to add a dark theme for the inbox.');
+      await dialog.getByRole('button', { name: 'Save idea' }).click();
+      await dialog
+        .getByTestId('idea')
+        .filter({ hasText: 'So the idea is to add a dark theme for the inbox.' })
+        .getByText('spoken', { exact: false })
+        .waitFor();
       await dialog.screenshot({ path: join(root, 'test-results/ideas.png') });
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
-      await page.getByRole('button', { name: 'Ideas (1)' }).waitFor();
+      await page.getByRole('button', { name: 'Ideas (2)' }).waitFor();
+      // Vocabulary: words voice input should spell your way.
+      await page.getByRole('button', { name: 'Vocabulary' }).click();
+      const vocabulary = page.getByRole('dialog', { name: 'Vocabulary' });
+      await vocabulary.getByLabel('New word').fill('TanStack');
+      await vocabulary.getByLabel('New word').press('Enter');
+      await vocabulary.getByRole('button', { name: 'Remove TanStack' }).waitFor();
+      await page.keyboard.press('Escape');
+      await vocabulary.waitFor({ state: 'detached' });
       assert.deepEqual(errors, []);
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });

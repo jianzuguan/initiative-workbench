@@ -64,6 +64,19 @@ Secrets go in `env` (KEY=value lines), never in `config.json`.
 
 `host` must be a loopback address (127.0.0.1, localhost or ::1): the server runs Claude sessions and terminal shells, so it refuses to start on an address other machines could reach until it supports a bearer token.
 
+## Voice input
+
+The microphone button in the composer and the Ideas pop-up records in the browser, transcribes on this machine with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), and shows two versions: **Tidied** (fillers like "um" removed, your vocabulary's spelling, sentences capitalised) and **As heard**. Pick one and press **Use this**: it only fills the box, you still read it and send or save it yourself.
+
+1. Install whisper.cpp so `whisper-cli` is on your `PATH` (Homebrew: `brew install whisper-cpp`; or build it from source, which puts it in `build/bin/`).
+2. Download a model, for example `ggml-base.en.bin` (`sh ./models/download-ggml-model.sh base.en` in the whisper.cpp checkout), and put it at `~/.local/share/initiative-workbench/whisper/ggml-base.en.bin`.
+3. Optional, in `config.json`:
+   ```json
+   { "voice": { "whisperBinary": "/path/to/whisper-cli", "model": "/path/to/ggml-small.en.bin", "language": "en" } }
+   ```
+
+If `whisper-cli` is missing, the button says so instead of failing silently. **Vocabulary** in the top bar holds the names and jargon you use: they are passed to whisper as a hint and their spelling is enforced in the tidied version. Audio is written to a temporary file in `~/.cache/initiative-workbench/voice/` and deleted straight after transcribing. With the fake engine, transcription returns a fixed sentence so tests need no microphone or model.
+
 ## Terminal nodes
 
 The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.

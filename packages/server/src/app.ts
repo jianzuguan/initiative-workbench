@@ -16,6 +16,7 @@ import { ideasRoutes } from './http/ideas.ts';
 import { inboxRoutes } from './http/inbox.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
+import { voiceRoutes } from './http/voice.ts';
 import { withoutResearchReview } from './inbox/research.ts';
 import { inboxChanges } from './inbox/rules.ts';
 import type { Paths } from './paths.ts';
@@ -25,6 +26,7 @@ import { getSession, markInterruptedSessions } from './store/sessions.ts';
 import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
 import { createPtySpawner } from './terminals/pty.ts';
 import { type SpawnPty, TerminalManager } from './terminals/terminal-manager.ts';
+import { createWhisperTranscriber, fakeTranscriber, type Transcriber } from './voice/whisper.ts';
 import { Hub } from './ws/hub.ts';
 
 export type AppDeps = {
@@ -34,6 +36,8 @@ export type AppDeps = {
   engine: EngineAdapter;
   uiDist?: string;
   gh?: GhRunner;
+  /** Speech to text; defaults to whisper.cpp from config.json (a fixed sentence with the fake engine). */
+  transcribe?: Transcriber;
   /** Starts terminal shells; defaults to real pseudo-terminals with this process's environment. */
   spawnPty?: SpawnPty;
 };
@@ -115,6 +119,10 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       },
     }),
   );
+  app.route(
+    '/api',
+    voiceRoutes({ db: deps.db, transcribe: deps.transcribe ?? transcriberFor(deps.config, deps.paths) }),
+  );
   app.route('/api', ideasRoutes({ db: deps.db, onIdeasChanged: () => hub.broadcastIdeas() }));
   if (deps.uiDist && existsSync(deps.uiDist)) {
     const root = relative(process.cwd(), deps.uiDist) || '.';
@@ -150,4 +158,15 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+}
+
+/** whisper.cpp as configured, or a fixed sentence with the fake engine (tests and UI work, no microphone needed). */
+function transcriberFor(config: Config, paths: Paths): Transcriber {
+  if (config.engine === 'fake') return fakeTranscriber;
+  return createWhisperTranscriber({
+    binary: config.voice.whisperBinary,
+    model: config.voice.model ?? join(paths.whisper, 'ggml-base.en.bin'),
+    language: config.voice.language,
+    tmpDir: paths.voiceTmp,
+  });
 }

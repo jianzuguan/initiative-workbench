@@ -34,15 +34,39 @@ import {
   ThemeRoot,
   ToolCall,
   Transcript,
+  TranscriptChoice,
   Tree,
   TreeField,
   TreeRow,
+  VoiceButton,
   WorkingOut,
 } from '../index.ts';
 
 export type Entry = { name: string; description: string; render(): ReactNode };
 
 const noop = () => {};
+
+function TranscriptDemo() {
+  const [chosen, setChosen] = useState('tidy');
+  return (
+    <TranscriptChoice
+      versions={[
+        { key: 'tidy', label: 'Tidied', text: 'So the idea is to add a dark theme for the inbox.' },
+        { key: 'raw', label: 'As heard', text: 'um so the idea is to add a dark theme uh for the inbox' },
+      ]}
+      chosen={chosen}
+      onChoose={setChosen}
+      actions={
+        <>
+          <Button size="xs">Use this</Button>
+          <Button size="xs" variant="ghost">
+            Discard
+          </Button>
+        </>
+      }
+    />
+  );
+}
 
 function DialogDemo() {
   const [open, setOpen] = useState(false);
@@ -515,6 +539,23 @@ export const entries: Entry[] = [
     name: 'Dialog',
     description: 'A centred pop-up over the workbench, such as quick idea capture. Escape or the cross closes it.',
     render: () => <DialogDemo />,
+  },
+  {
+    name: 'VoiceButton',
+    description: 'The microphone: record, stop (pulsing red while it records), then busy while it transcribes.',
+    render: () => (
+      <span className="flex gap-2">
+        <VoiceButton state="idle" onClick={noop} />
+        <VoiceButton state="recording" onClick={noop} />
+        <VoiceButton state="transcribing" onClick={noop} />
+      </span>
+    ),
+  },
+  {
+    name: 'TranscriptChoice',
+    description:
+      'What you said, tidied and as heard: pick one, then use it. Using it only fills the box; you still send it yourself.',
+    render: () => <TranscriptDemo />,
   },
   {
     name: 'IdeaRow',
