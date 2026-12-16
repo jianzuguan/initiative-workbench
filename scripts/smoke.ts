@@ -358,6 +358,28 @@ try {
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });
       assert.deepEqual(errors, []);
 
+      // Prompt templates: a click inserts the text after what is typed, and nothing is sent.
+      const message = page.getByLabel('Message');
+      const composer = page.getByTestId('panel-composer');
+      await message.fill('First this.');
+      await composer.getByRole('button', { name: 'Wrap up' }).click();
+      assert.match(await message.inputValue(), /^First this\.\nWrap up: make sure everything is committed/);
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Message');
+      // Add a template in the editor; it appears as a button straight away.
+      await composer.getByRole('button', { name: 'Edit templates' }).click();
+      const templates = page.getByRole('dialog', { name: 'Prompt templates' });
+      await templates.getByLabel('Template label').fill('Plan');
+      await templates.getByLabel('Template text').fill('Write a short plan before changing any code.');
+      await templates.getByRole('button', { name: 'Add template' }).click();
+      await templates.getByTestId('template').filter({ hasText: 'Plan' }).waitFor();
+      await templates.screenshot({ path: join(root, 'test-results/templates.png') });
+      await page.keyboard.press('Escape');
+      await templates.waitFor({ state: 'detached' });
+      await message.fill('');
+      await composer.getByRole('button', { name: 'Plan', exact: true }).click();
+      assert.equal(await message.inputValue(), 'Write a short plan before changing any code.');
+      assert.deepEqual(errors, []);
+
       // Stop ends a running turn: the button shows only while a turn runs, and the turn ends as stopped.
       await page.getByLabel('Message').fill('stop me');
       await page.getByLabel('Message').press('Control+Enter');
