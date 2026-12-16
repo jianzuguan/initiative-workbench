@@ -104,7 +104,12 @@ describe('directions', () => {
     const chosen = await call<Direction>('PATCH', `/directions/${d.id}`, { state: 'chosen', name: 'D' });
     expect(chosen).toMatchObject({ status: 200, json: { state: 'chosen', name: 'D' } });
     expect((await call('PATCH', `/directions/${d.id}`, { state: 'maybe' })).status).toBe(400);
-    expect((await call('PATCH', '/directions/nope', { state: 'dropped' })).status).toBe(404);
+    expect(await call('PATCH', '/directions/nope', { state: 'dropped' })).toEqual({
+      status: 404,
+      json: { error: 'Not found' },
+    });
+    // An empty change returns the row as it is.
+    expect((await call<Direction>('PATCH', `/directions/${d.id}`, {})).json).toMatchObject({ id: d.id, name: 'D' });
     const s = await newSession('s', { directionId: d.id });
     const archived = await call<Direction>('DELETE', `/directions/${d.id}`);
     expect(archived.json.archivedAt).toEqual(expect.any(String));
@@ -112,7 +117,7 @@ describe('directions', () => {
     expect(after.initiatives[0]?.directions).toEqual([]);
     // Its sessions stay reachable.
     expect(after.unsorted.sessions.map((x) => x.id)).toEqual([s.id]);
-    expect((await call('DELETE', '/directions/nope')).status).toBe(404);
+    expect(await call('DELETE', '/directions/nope')).toEqual({ status: 404, json: { error: 'Not found' } });
   });
 
   it('holds its own features and sessions, apart from the initiative’s, and rolls their counts up', async () => {
@@ -187,7 +192,10 @@ describe('moving with directions', () => {
     const d1 = await newDirection(a.id, 'd1');
     await newDirection(a.id, 'd2');
     await newDirection(b.id, 'elsewhere');
-    expect((await call('POST', '/move', { kind: 'direction', id: d1.id, index: 1 })).status).toBe(200);
+    expect(await call('POST', '/move', { kind: 'direction', id: d1.id, index: 1 })).toEqual({
+      status: 200,
+      json: { moved: true },
+    });
     expect((await call('POST', '/move', { kind: 'direction', id: d1.id, parentId: a.id, index: 1 })).status).toBe(200);
     expect((await tree()).initiatives[0]?.directions.map((d) => d.direction.name)).toEqual(['d2', 'd1']);
     expect(await call('POST', '/move', { kind: 'direction', id: d1.id, parentId: b.id, index: 0 })).toEqual({
