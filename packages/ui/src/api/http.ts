@@ -19,12 +19,9 @@ import type {
   InboxItem,
   Initiative,
   MoveRequest,
-<<<<<<< HEAD
-  PromptTemplate,
-=======
   Polished,
   PolishRequest,
->>>>>>> origin/main
+  PromptTemplate,
   Repo,
   SendMessageRequest,
   Session,
