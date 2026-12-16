@@ -10,6 +10,10 @@ const apiKeyMode = Config.parse({ authMode: 'api-key' });
 const token = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' };
 
 describe('checkAuth', () => {
+  it('explains how to fix a stray ANTHROPIC_API_KEY', () => {
+    expect(checkAuth(oauth, { ANTHROPIC_API_KEY: 'sk-x' })[0]).toMatch(/override your subscription token.*authMode/s);
+  });
+
   it('names the env file it actually reads when the token is missing', () => {
     expect(checkAuth(oauth, {}, '/xdg/cfg/initiative-workbench/env')[0]).toContain('/xdg/cfg/initiative-workbench/env');
   });
@@ -54,6 +58,24 @@ describe('loadConfig', () => {
     mkdirSync(paths.config, { recursive: true });
     writeFileSync(join(paths.config, 'config.json'), JSON.stringify({ port: 5000 }));
     expect(loadConfig(paths).port).toBe(5000);
+  });
+
+  it('reports a config file it cannot read or parse instead of using defaults', () => {
+    const home = mkdtempSync(join(tmpdir(), 'iw-config-'));
+    const paths = resolvePaths({}, home);
+    mkdirSync(join(paths.config, 'config.json'), { recursive: true });
+    expect(() => loadConfig(paths)).toThrow(/EISDIR/);
+    const other = resolvePaths({}, mkdtempSync(join(tmpdir(), 'iw-config-')));
+    mkdirSync(other.config, { recursive: true });
+    writeFileSync(join(other.config, 'config.json'), '{ nope');
+    expect(() => loadConfig(other)).toThrow(SyntaxError);
+  });
+
+  it('accepts only the known auth modes and engines', () => {
+    expect(Config.parse({ authMode: 'api-key' }).authMode).toBe('api-key');
+    expect(Config.safeParse({ authMode: '' }).success).toBe(false);
+    expect(Config.parse({ engine: 'fake' }).engine).toBe('fake');
+    expect(Config.safeParse({ engine: 'other' }).success).toBe(false);
   });
 });
 

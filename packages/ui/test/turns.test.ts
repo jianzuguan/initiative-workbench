@@ -215,4 +215,102 @@ describe('compact', () => {
     expect(compact(undefined)).toBe('');
     expect(compact('abcdef', 4)).toBe('abc…');
   });
+
+  it('builds exactly the turn shape, with no prompt key on a leading turn', () => {
+    const [leading, normal] = toTurns(
+      stored([say('resumed'), final('success', 5), prompt('hi'), say('done'), final('success', 7)]),
+    );
+    expect(leading).toStrictEqual({
+      key: '1',
+      working: [],
+      final: 'resumed',
+      state: 'done',
+      durationMs: 5,
+      toolCount: 0,
+    });
+    expect(normal).toStrictEqual({
+      key: '3',
+      prompt: 'hi',
+      working: [],
+      final: 'done',
+      state: 'done',
+      durationMs: 7,
+      toolCount: 0,
+    });
+  });
+
+  it('drops a turn that has nothing to show', () => {
+    expect(toTurns(stored([final('success', 1)]))).toEqual([]);
+  });
+
+  it('starts a fresh turn for events after a final', () => {
+    const turns = toTurns(stored([prompt('hi'), final('success', 1), say('late')]));
+    expect(turns).toHaveLength(2);
+    expect(turns[1]?.working.map((item) => item.kind)).toEqual(['text']);
+  });
+
+  it('ignores a tool result with no turn, and matches results only to tool calls', () => {
+    const turns = toTurns(
+      stored([
+        result('t0', 'orphan'),
+        prompt('go'),
+        say('first, some text'),
+        call('t1'),
+        result('t1', 'ok'),
+        final('error'),
+      ]),
+    );
+    expect(turns).toHaveLength(1);
+    const tool = turns[0]?.working.find((item) => item.kind === 'tool');
+    expect(tool).toMatchObject({ result: { output: 'ok', isError: false } });
+  });
+
+  it('words permission and error notices', () => {
+    const [turn] = toTurns(
+      stored([
+        prompt('go'),
+        { type: 'permission', requestId: 'p', toolName: 'Bash', input: {} },
+        { type: 'error', code: 'x', message: 'rate limited', retryable: true },
+        final('error'),
+      ]),
+    );
+    expect(turn?.working.map((item) => (item.kind === 'notice' ? item.text : item.kind))).toEqual([
+      'Asked permission to use Bash',
+      'Error: rate limited',
+    ]);
+  });
+
+  it('times a zero-length turn as 0s and ignores clocks that go backwards or make no sense', () => {
+    const at = (iso: string, body: EngineEventBody, seq: number): StoredEvent => ({
+      sessionId: 's',
+      seq,
+      createdAt: iso,
+      body,
+    });
+    const t = '2026-01-01T00:00:00.000Z';
+    expect(toTurns([at(t, prompt('a'), 1), at(t, final('success'), 2)])[0]?.durationMs).toBe(0);
+    expect(toTurns([at(t, prompt('a'), 1), at('2025-12-31T00:00:00.000Z', final('success'), 2)])[0]).not.toHaveProperty(
+      'durationMs',
+    );
+    expect(toTurns([at('garbage', prompt('a'), 1), at(t, final('success'), 2)])[0]).not.toHaveProperty('durationMs');
+  });
+
+  it('counts thinking as a message and notices separately', () => {
+    const [turn] = toTurns(
+      stored([
+        prompt('go'),
+        { type: 'thinking', messageId: 'th', text: 'hmm' },
+        say('one', true),
+        say('two', true),
+        { type: 'permission', requestId: 'p', toolName: 'Bash', input: {} },
+        final('error', 1000),
+      ]),
+    );
+    expect(summarize(turn as Turn)).toBe('Worked for 1.0s · 3 messages · 1 notice');
+  });
+
+  it('keeps text of exactly the maximum length whole', () => {
+    expect(compact('abcde', 5)).toBe('abcde');
+    expect(compact('abcdef', 5)).toBe('abcd…');
+  });
 });

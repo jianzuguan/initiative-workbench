@@ -30,4 +30,13 @@ describe('nextStatus', () => {
   it('ignores content events', () => {
     expect(nextStatus('working', { type: 'text', messageId: 'm', text: 'x', fromSubagent: false })).toBe('working');
   });
+
+  it('maps engine status events: requires_action needs input; idle ends a turn only mid-turn', () => {
+    expect(nextStatus('idle', { type: 'status', status: 'requires_action' })).toBe('needs_input');
+    expect(nextStatus('working', { type: 'status', status: 'idle' })).toBe('idle');
+    expect(nextStatus('needs_input', { type: 'status', status: 'idle' })).toBe('idle');
+    expect(nextStatus('needs_input', { type: 'status', status: 'stopped' })).toBe('stopped');
+    expect(nextStatus('failed', { type: 'status', status: 'idle' })).toBe('failed');
+    expect(nextStatus('idle', { type: 'status', status: 'stopped' })).toBe('idle');
+  });
 });
