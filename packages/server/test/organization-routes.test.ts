@@ -36,6 +36,7 @@ beforeEach(() => {
       defaultCwd: join(root, 'unsorted'),
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
+      killTerminal: () => {},
     }),
   );
   app.route(

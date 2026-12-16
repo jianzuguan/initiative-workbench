@@ -103,6 +103,24 @@ try {
     assert.deepEqual([health.ok, health.engine], [true, 'fake']);
   });
 
+  await step('refuses requests a web page could forge', async () => {
+    const forged = await fetch(`${base}/api/sessions`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: '{"title":"x","kind":"terminal"}',
+    });
+    assert.equal(forged.status, 403);
+    const crossSite = await fetch(`${base}/api/sessions`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(crossSite.status, 403);
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, {
+      headers: { origin: 'https://evil.example' },
+    } as never);
+    await new Promise<void>((resolve, reject) => {
+      socket.onerror = () => resolve();
+      socket.onopen = () => reject(new Error('a cross-site WebSocket was accepted'));
+    });
+  });
+
   await step('session turn streams over WebSocket in order', async () => {
     sessionId = (await json<Session>(`${base}/api/sessions`, { method: 'POST', body: '{"title":"smoke"}' })).id;
     const live = collect(base, sessionId, 0, turnDone);
@@ -228,6 +246,18 @@ try {
       await branchRow.hover();
       await page.getByRole('button', { name: 'Archive smoke (branch)' }).click();
       await branchRow.waitFor({ state: 'detached', timeout: 10_000 });
+      assert.deepEqual(errors, []);
+
+      // A terminal node runs a real shell in its folder: type a command and read the answer.
+      await page.getByRole('button', { name: 'New terminal' }).click();
+      const screen = page.getByTestId('terminal-screen');
+      await screen.waitFor({ timeout: 10_000 });
+      await page.getByRole('treeitem', { selected: true }).filter({ hasText: 'Terminal' }).waitFor();
+      await screen.click();
+      await page.keyboard.type('echo smoke-$((40+2))');
+      await page.keyboard.press('Enter');
+      await screen.getByText('smoke-42', { exact: false }).last().waitFor({ timeout: 10_000 });
+      await page.screenshot({ path: join(root, 'test-results/terminal.png') });
       assert.deepEqual(errors, []);
 
       // The design system catalogue renders every entry without errors.

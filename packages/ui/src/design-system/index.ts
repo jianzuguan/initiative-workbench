@@ -17,6 +17,7 @@ export { Select } from './Select.tsx';
 export { StatusCounts } from './StatusCounts.tsx';
 export { StatusBadge, StatusDot } from './StatusDot.tsx';
 export { Tag } from './Tag.tsx';
+export { TerminalScreen, type TerminalSource } from './TerminalScreen.tsx';
 export { TextArea } from './TextArea.tsx';
 export { TextInput } from './TextInput.tsx';
 export { ThemeRoot } from './ThemeRoot.tsx';

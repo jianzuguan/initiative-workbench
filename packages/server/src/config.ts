@@ -4,6 +4,8 @@ import { parseEnv } from 'node:util';
 import { z } from 'zod';
 import type { Paths } from './paths.ts';
 
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
+
 export const Config = z.object({
   host: z.string().default('127.0.0.1'),
   port: z.number().int().min(0).max(65535).default(4317),
@@ -49,6 +51,14 @@ export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
  */
 export function checkAuth(config: Config, env: NodeJS.ProcessEnv, envFile = '<config dir>/env'): string[] {
   const problems: string[] = [];
+  // The API runs Claude sessions and shells. Until requests need a bearer token (milestone 7),
+  // only this machine may reach it.
+  if (!LOOPBACK.has(config.host)) {
+    problems.push(
+      `"host" is "${config.host}", which other machines could reach. ` +
+        'Use 127.0.0.1 (or localhost / ::1) until the server supports a bearer token.',
+    );
+  }
   if (config.authMode === 'oauth' && env.ANTHROPIC_API_KEY) {
     problems.push(
       'ANTHROPIC_API_KEY is set, which would override your subscription token. ' +

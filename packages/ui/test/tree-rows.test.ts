@@ -388,3 +388,15 @@ describe('branch sessions', () => {
     expect(dropMove(withBranches, 'session:s-u', 'session:s-i', 'before')).toMatchObject({ parentId: 'i', index: 0 });
   });
 });
+
+describe('terminal rows', () => {
+  it('marks terminal sessions, and only those', () => {
+    const withTerminal: Tree = structuredClone(tree);
+    const node = withTerminal.initiatives[0];
+    if (node) node.sessions = [session('sh', 'idle', { kind: 'terminal' }), session('s-i')];
+    const rows = toRows(withTerminal, new Set());
+    expect(rows.find((r) => r.id === 'sh')).toMatchObject({ terminal: true, kind: 'session' });
+    expect(rows.find((r) => r.id === 'sh')?.branch).toBeUndefined();
+    expect(rows.find((r) => r.id === 's-i')?.terminal).toBeUndefined();
+  });
+});

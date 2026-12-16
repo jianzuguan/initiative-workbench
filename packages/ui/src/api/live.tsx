@@ -1,6 +1,7 @@
 import type { Session, StoredEvent } from '@iw/shared';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { TerminalSource } from '../design-system/index.ts';
 import { connectSocket } from './socket.ts';
 
 type Live = {
@@ -8,7 +9,11 @@ type Live = {
   eventsFor(sessionId: string): StoredEvent[];
   draftFor(sessionId: string): string;
   subscribe(sessionId: string): void;
+  /** A terminal session's screen, for `TerminalScreen`. */
+  terminal(sessionId: string): TerminalSource & { input(data: string): void; resize(cols: number, rows: number): void };
 };
+
+type Sink = Parameters<TerminalSource['subscribe']>[0];
 
 const LiveContext = createContext<Live | undefined>(undefined);
 
@@ -19,6 +24,8 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<Record<string, StoredEvent[]>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [socket, setSocket] = useState<ReturnType<typeof connectSocket>>();
+  // Terminal output goes straight to the open screens, not through React state.
+  const sinks = useRef(new Map<string, Set<Sink>>());
 
   useEffect(() => {
     const s = connectSocket({
@@ -39,10 +46,35 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       },
       onTree: () => queryClient.invalidateQueries({ queryKey: ['tree'] }),
       onDraft: (sessionId, text) => setDrafts((all) => ({ ...all, [sessionId]: text })),
+      onTerminal: (sessionId, data, replay) => {
+        for (const sink of sinks.current.get(sessionId) ?? []) {
+          if (replay) sink.reset();
+          sink.write(data);
+        }
+      },
     });
     setSocket(s);
     return () => s.close();
   }, [queryClient]);
+
+  // Changes only with the socket, so an open terminal screen isn't rebuilt on every event.
+  const terminal = useCallback<Live['terminal']>(
+    (sessionId) => ({
+      subscribe: (sink) => {
+        const set = sinks.current.get(sessionId) ?? new Set();
+        set.add(sink);
+        sinks.current.set(sessionId, set);
+        socket?.attachTerminal(sessionId);
+        return () => {
+          set.delete(sink);
+          if (!set.size) socket?.detachTerminal(sessionId);
+        };
+      },
+      input: (data) => socket?.terminalInput(sessionId, data),
+      resize: (cols, rows) => socket?.terminalResize(sessionId, cols, rows),
+    }),
+    [socket],
+  );
 
   const value = useMemo<Live>(
     () => ({
@@ -50,8 +82,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
       eventsFor: (sessionId) => events[sessionId] ?? [],
       draftFor: (sessionId) => drafts[sessionId] ?? '',
       subscribe: (sessionId) => socket?.subscribe(sessionId),
+      terminal,
     }),
-    [connected, events, drafts, socket],
+    [connected, events, drafts, socket, terminal],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }

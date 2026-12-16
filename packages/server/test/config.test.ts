@@ -10,6 +10,15 @@ const apiKeyMode = Config.parse({ authMode: 'api-key' });
 const token = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' };
 
 describe('checkAuth', () => {
+  it('refuses a host other machines could reach, until requests need a token', () => {
+    for (const host of ['127.0.0.1', 'localhost', '::1']) {
+      expect(checkAuth(Config.parse({ host, engine: 'fake' }), {})).toEqual([]);
+    }
+    expect(checkAuth(Config.parse({ host: '0.0.0.0', engine: 'fake' }), {})).toEqual([
+      '"host" is "0.0.0.0", which other machines could reach. Use 127.0.0.1 (or localhost / ::1) until the server supports a bearer token.',
+    ]);
+  });
+
   it('explains how to fix a stray ANTHROPIC_API_KEY', () => {
     expect(checkAuth(oauth, { ANTHROPIC_API_KEY: 'sk-x' })[0]).toMatch(/override your subscription token.*authMode/s);
   });

@@ -10,6 +10,7 @@ import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)) {
   const db = openDb(':memory:');
   const created: Session[] = [];
+  const killed: string[] = [];
   const registry = new SupervisorRegistry(db, createFakeEngine({ delayMs }), {
     onEvents: () => {},
     onSession: () => {},
@@ -21,10 +22,11 @@ function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)
     defaultCwd: '/tmp/iw-routes-test',
     onSessionCreated: (session) => created.push(session),
     fork,
+    killTerminal: (id) => killed.push(id),
   });
   const post = (path: string, body: string) =>
     app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-  return { app, db, post, created };
+  return { app, db, post, created, killed };
 }
 
 async function createSession(post: ReturnType<typeof setup>['post']): Promise<Session> {
@@ -139,6 +141,7 @@ describe('API routes', () => {
       defaultCwd: '/tmp/iw-routes-test',
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
+      killTerminal: () => {},
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const post = (path: string, body: string) =>
@@ -300,5 +303,40 @@ describe('branching routes', () => {
     const missing = await s.post('/sessions/nope/unarchive', '');
     expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
     expect((await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}')).status).toBe(202);
+  });
+});
+
+describe('terminal sessions', () => {
+  it('creates a terminal: a shell session, not an engine one', async () => {
+    const s = setup();
+    const response = await s.post('/sessions', '{"title":"shell","kind":"terminal"}');
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ kind: 'terminal', engine: 'shell', status: 'idle' });
+    expect(await (await s.post('/sessions', '{"title":"claude"}')).json()).toMatchObject({
+      kind: 'main',
+      engine: 'fake',
+    });
+    expect((await s.post('/sessions', '{"title":"x","kind":"branch"}')).status).toBe(400);
+  });
+
+  it('refuses messages and branching for a terminal', async () => {
+    const s = setup();
+    const terminal = (await (await s.post('/sessions', '{"title":"shell","kind":"terminal"}')).json()) as Session;
+    updateSession(s.db, terminal.id, { engineSessionId: 'x' });
+    const message = await s.post(`/sessions/${terminal.id}/messages`, '{"text":"ls"}');
+    expect([message.status, await message.json()]).toEqual([
+      400,
+      { error: 'This is a terminal: type into it instead' },
+    ]);
+    const branch = await s.post(`/sessions/${terminal.id}/branch`, '{}');
+    expect([branch.status, await branch.json()]).toEqual([409, { error: 'A terminal cannot be branched' }]);
+  });
+
+  it('ends the shell when a session is stopped or archived', async () => {
+    const s = setup();
+    const terminal = (await (await s.post('/sessions', '{"title":"shell","kind":"terminal"}')).json()) as Session;
+    await s.post(`/sessions/${terminal.id}/stop`, '');
+    await s.post(`/sessions/${terminal.id}/archive`, '');
+    expect(s.killed).toEqual([terminal.id, terminal.id]);
   });
 });

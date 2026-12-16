@@ -16,6 +16,7 @@ export default {
     '!packages/server/src/main.ts',
     '!packages/server/src/app.ts',
     '!packages/server/src/db/open.ts',
+    '!packages/server/src/terminals/pty.ts',
     '!packages/ui/src/api/http.ts',
     // The fake engine is test scaffolding, not app logic.
     '!packages/server/src/engines/fake.ts',

@@ -48,6 +48,7 @@ function connect() {
   const events: StoredEvent[] = [];
   const connection: boolean[] = [];
   const drafts: [string, string][] = [];
+  const terminal: [string, string, boolean][] = [];
   let trees = 0;
   const socket = connectSocket({
     onEvent: (e) => events.push(e),
@@ -57,8 +58,9 @@ function connect() {
       trees += 1;
     },
     onConnectionChange: (c) => connection.push(c),
+    onTerminal: (sessionId, data, replay) => terminal.push([sessionId, data, replay]),
   });
-  return { socket, events, connection, drafts, trees: () => trees };
+  return { socket, events, connection, drafts, terminal, trees: () => trees };
 }
 
 describe('connectSocket', () => {
@@ -193,5 +195,41 @@ describe('connectSocket', () => {
     expect(trees()).toBe(0);
     latest().receive({ type: 'tree' });
     expect(trees()).toBe(1);
+  });
+
+  it('attaches to a terminal every time, sends keystrokes and sizes, and passes output on', () => {
+    const { socket, terminal } = connect();
+    latest().open();
+    socket.terminalResize('t', 100, 30);
+    socket.attachTerminal('t');
+    socket.attachTerminal('t');
+    socket.terminalInput('t', 'ls\r');
+    expect(latest().sent).toEqual([
+      { type: 'terminal_resize', sessionId: 't', cols: 100, rows: 30 },
+      { type: 'subscribe', sessionId: 't', afterSeq: 0 },
+      { type: 'subscribe', sessionId: 't', afterSeq: 0 },
+      { type: 'terminal_input', sessionId: 't', data: 'ls\r' },
+    ]);
+    latest().receive({ type: 'terminal_output', sessionId: 't', data: 'screen', replay: true });
+    latest().receive({ type: 'terminal_output', sessionId: 't', data: 'more', replay: false });
+    expect(terminal).toEqual([
+      ['t', 'screen', true],
+      ['t', 'more', false],
+    ]);
+    // After a reconnect the terminal is subscribed again, so its screen is replayed.
+    latest().drop();
+    vi.advanceTimersByTime(500);
+    latest().open();
+    expect(latest().sent).toEqual([
+      { type: 'terminal_resize', sessionId: 't', cols: 100, rows: 30 },
+      { type: 'subscribe', sessionId: 't', afterSeq: 0 },
+    ]);
+    // Once its screen closes, it is unsubscribed and left alone after reconnects.
+    socket.detachTerminal('t');
+    expect(latest().sent.at(-1)).toEqual({ type: 'unsubscribe', sessionId: 't' });
+    latest().drop();
+    vi.advanceTimersByTime(1000);
+    latest().open();
+    expect(latest().sent).toEqual([]);
   });
 });

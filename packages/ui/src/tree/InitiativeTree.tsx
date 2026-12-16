@@ -51,7 +51,10 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['tree'] });
   const newSession = useMutation({
     mutationFn: (placement: Omit<CreateSessionRequest, 'title'>) =>
-      api.createSession({ title: `Session ${new Date().toLocaleTimeString()}`, ...placement }),
+      api.createSession({
+        title: `${placement.kind === 'terminal' ? 'Terminal' : 'Session'} ${new Date().toLocaleTimeString()}`,
+        ...placement,
+      }),
     onSuccess: (session) => {
       upsertSession(queryClient, session);
       refresh();
@@ -188,6 +191,15 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
           >
             <Icons.Plus size={14} />
           </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="New terminal"
+            disabled={newSession.isPending}
+            onClick={() => addSession({ kind: 'terminal' })}
+          >
+            <Icons.Terminal size={14} />
+          </Button>
         </span>
       }
     >
@@ -224,6 +236,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
                   <RowActions
                     row={row}
                     onNewSession={() => addSession(sessionIn(row))}
+                    onNewTerminal={() => addSession({ ...sessionIn(row), kind: 'terminal' })}
                     onAdd={(kind) => startAdding({ kind, under: row })}
                     onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
                   />
@@ -268,18 +281,20 @@ function icon(row: Row): ReactNode {
     case 'unsorted':
       return <Icons.Unsorted size={14} />;
     default:
-      return row.status && <StatusDot status={row.status} />;
+      return row.terminal ? <Icons.Terminal size={14} /> : row.status && <StatusDot status={row.status} />;
   }
 }
 
 function RowActions({
   row,
   onNewSession,
+  onNewTerminal,
   onAdd,
   onCollapseOthers,
 }: {
   row: Row;
   onNewSession(): void;
+  onNewTerminal(): void;
   onAdd(kind: UnderKind): void;
   onCollapseOthers(): void;
 }) {
@@ -287,6 +302,9 @@ function RowActions({
     <>
       <Button variant="ghost" size="icon" aria-label={`New session in ${row.label}`} onClick={onNewSession}>
         <Icons.Plus size={14} />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label={`New terminal in ${row.label}`} onClick={onNewTerminal}>
+        <Icons.Terminal size={14} />
       </Button>
       {(row.kind === 'initiative' || row.kind === 'group') && (
         <Button variant="ghost" size="icon" aria-label={`New group in ${row.label}`} onClick={() => onAdd('group')}>
@@ -330,8 +348,8 @@ function SessionActions({ row, busy, onAction }: { row: Row; busy: boolean; onAc
   );
   return (
     <>
-      {button('branch', `Branch ${row.label}`, <Icons.Fork size={14} />)}
-      {button('aside', `Ask aside from ${row.label}`, <Icons.Aside size={14} />)}
+      {!row.terminal && button('branch', `Branch ${row.label}`, <Icons.Fork size={14} />)}
+      {!row.terminal && button('aside', `Ask aside from ${row.label}`, <Icons.Aside size={14} />)}
       {row.branch === 'temp' && button('keep', `Keep ${row.label}`, <Icons.Keep size={14} />)}
       {button('archive', `Archive ${row.label}`, <Icons.Archive size={14} />)}
     </>

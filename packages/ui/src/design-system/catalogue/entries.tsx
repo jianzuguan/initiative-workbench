@@ -21,6 +21,7 @@ import {
   StatusCounts,
   StatusDot,
   Tag,
+  TerminalScreen,
   TextArea,
   TextInput,
   ThemeRoot,
@@ -125,6 +126,25 @@ export const entries: Entry[] = [
           <FeatureStatusBadge key={status} status={status} />
         ))}
       </span>
+    ),
+  },
+  {
+    name: 'TerminalScreen',
+    description: 'A terminal (xterm.js) that fills its parent; output comes from a source, keystrokes go to onInput.',
+    render: () => (
+      <div className="h-40">
+        <TerminalScreen
+          label="Example terminal"
+          source={{
+            subscribe: (sink) => {
+              sink.write('$ echo hello\r\nhello\r\n$ ');
+              return () => {};
+            },
+          }}
+          onInput={() => {}}
+          onResize={() => {}}
+        />
+      </div>
     ),
   },
   {
