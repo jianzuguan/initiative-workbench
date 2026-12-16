@@ -9,6 +9,7 @@ describe('server switcher list', () => {
     expect(serverOrigin('laptop:4317')).toEqual({ origin: 'http://laptop:4317' });
     expect(serverOrigin('  https://Box.example/some/page?x=1 ')).toEqual({ origin: 'https://box.example' });
     expect(serverOrigin('HTTP://box:80')).toEqual({ origin: 'http://box' });
+    expect(serverOrigin('box:4317/?next=http://elsewhere')).toEqual({ origin: 'http://box:4317' });
     expect(serverOrigin('')).toEqual({ problem: 'Type the server address' });
     expect(serverOrigin('  ')).toEqual({ problem: 'Type the server address' });
     expect(serverOrigin('http://')).toEqual({ problem: 'That is not an address' });
