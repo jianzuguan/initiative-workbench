@@ -5,7 +5,7 @@ import { ConversationPanel } from './conversation/ConversationPanel.tsx';
 import { AppFrame, ConnectionStatus } from './design-system/index.ts';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
-import { SessionTree } from './tree/SessionTree.tsx';
+import { InitiativeTree } from './tree/InitiativeTree.tsx';
 
 export function App() {
   return (
@@ -21,7 +21,7 @@ function Shell() {
   return (
     <AppFrame status={<ConnectionStatus connected={connected} />}>
       <Workbench
-        tree={<SessionTree selectedId={selectedId} onSelect={setSelectedId} />}
+        tree={<InitiativeTree selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel />}
         conversation={<ConversationPanel sessionId={selectedId} />}
         composer={<Composer sessionId={selectedId} />}

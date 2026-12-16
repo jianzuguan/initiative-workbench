@@ -4,6 +4,8 @@ type Handlers = {
   onEvent(event: StoredEvent): void;
   onSession(session: Session): void;
   onDraft(sessionId: string, text: string): void;
+  /** The organization changed: refetch the tree. */
+  onTree(): void;
   onConnectionChange(connected: boolean): void;
 };
 
@@ -36,6 +38,7 @@ export function connectSocket(handlers: Handlers) {
       const data = parsed.data;
       if (data.type === 'session') handlers.onSession(data.session);
       if (data.type === 'draft') handlers.onDraft(data.sessionId, data.text);
+      if (data.type === 'tree') handlers.onTree();
       if (data.type === 'event') {
         const seen = lastSeq.get(data.event.sessionId);
         if (seen === undefined || data.event.seq <= seen) return;

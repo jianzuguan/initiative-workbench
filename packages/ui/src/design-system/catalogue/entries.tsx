@@ -4,6 +4,7 @@ import {
   Button,
   ConnectionStatus,
   EmptyState,
+  FeatureStatusBadge,
   FinalAnswer,
   Icons,
   List,
@@ -15,11 +16,16 @@ import {
   ResizablePanel,
   ResizeHandle,
   StatusBadge,
+  StatusCounts,
   StatusDot,
   TextArea,
+  TextInput,
   ThemeRoot,
   ToolCall,
   Transcript,
+  Tree,
+  TreeField,
+  TreeRow,
   WorkingOut,
 } from '../index.ts';
 
@@ -32,6 +38,97 @@ const noop = () => {};
  * the design system without an entry here, so the catalogue can't fall behind.
  */
 export const entries: Entry[] = [
+  {
+    name: 'Tree',
+    description: 'The initiative tree. Rows are flat; depth sets the indent. Hover a row for its actions.',
+    render: () => (
+      <Tree label="Example tree">
+        <TreeRow
+          depth={0}
+          icon={<Icons.Initiative size={14} />}
+          label="Voice pipeline"
+          expanded
+          onToggle={noop}
+          trailing={<StatusCounts counts={{ needs_input: 1, working: 2 }} />}
+          actions={
+            <Button variant="ghost" size="icon" aria-label="New session">
+              <Icons.Plus size={14} />
+            </Button>
+          }
+        />
+        <TreeRow depth={1} icon={<Icons.Group size={14} />} label="Research" expanded={false} onToggle={noop} />
+        <TreeRow
+          depth={1}
+          icon={<Icons.Feature size={14} />}
+          label="Whisper on CUDA"
+          expanded
+          onToggle={noop}
+          trailing={<FeatureStatusBadge status="needs_input" />}
+        />
+        <TreeRow
+          depth={2}
+          icon={<StatusDot status="needs_input" />}
+          label="Build whisper.cpp"
+          selected
+          onSelect={noop}
+        />
+        <TreeRow depth={2} icon={<StatusDot status="working" />} label="Benchmark models" onSelect={noop} />
+        <TreeRow
+          depth={0}
+          icon={<Icons.Unsorted size={14} />}
+          label="Unsorted"
+          expanded={false}
+          onToggle={noop}
+          muted
+        />
+      </Tree>
+    ),
+  },
+  {
+    name: 'TreeRow',
+    description: 'One tree row: chevron (or none for a leaf), icon, label, trailing info, hover actions.',
+    render: () => (
+      <Tree label="Row example">
+        <TreeRow depth={0} icon={<StatusDot status="ready_for_review" />} label="A leaf session" onSelect={noop} />
+      </Tree>
+    ),
+  },
+  {
+    name: 'TreeField',
+    description: 'A tree row that is a text field, for naming a new initiative, group or feature in place.',
+    render: () => (
+      <Tree label="Field example">
+        <TreeField depth={1} aria-label="New group name" placeholder="New group name" />
+        <TreeField
+          depth={1}
+          aria-label="With an error"
+          defaultValue="Research"
+          error="Unknown or archived initiative"
+        />
+      </Tree>
+    ),
+  },
+  {
+    name: 'StatusCounts',
+    description: 'Counts of sessions that need a look under a node: needs input, failed, working, ready for review.',
+    render: () => <StatusCounts counts={{ needs_input: 2, failed: 1, working: 3, ready_for_review: 1, idle: 4 }} />,
+  },
+  {
+    name: 'FeatureStatusBadge',
+    description: "A feature's derived status, sized for tree rows.",
+    render: () => (
+      <span className="flex gap-2">
+        {(['needs_input', 'working', 'pr_ready', 'in_review', 'merged', 'planned'] as const).map((status) => (
+          <FeatureStatusBadge key={status} status={status} />
+        ))}
+      </span>
+    ),
+  },
+  {
+    name: 'TextInput',
+    description: 'shadcn/ui Input, one line. For naming things in place.',
+    render: () => <TextInput aria-label="Example" placeholder="New initiative name" />,
+  },
   {
     name: 'Button',
     description:

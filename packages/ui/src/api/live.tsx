@@ -26,10 +26,18 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         setConnected(isConnected);
         // Drafts aren't replayed: drop them rather than show stale text after a reconnect.
         setDrafts({});
-        if (isConnected) queryClient.invalidateQueries({ queryKey: ['sessions'] });
+        if (isConnected) {
+          queryClient.invalidateQueries({ queryKey: ['sessions'] });
+          queryClient.invalidateQueries({ queryKey: ['tree'] });
+        }
       },
       onEvent: (event) => setEvents((all) => ({ ...all, [event.sessionId]: [...(all[event.sessionId] ?? []), event] })),
-      onSession: (session) => upsertSession(queryClient, session),
+      onSession: (session) => {
+        upsertSession(queryClient, session);
+        // Status counts and titles in the tree come from sessions.
+        queryClient.invalidateQueries({ queryKey: ['tree'] });
+      },
+      onTree: () => queryClient.invalidateQueries({ queryKey: ['tree'] }),
       onDraft: (sessionId, text) => setDrafts((all) => ({ ...all, [sessionId]: text })),
     });
     setSocket(s);
