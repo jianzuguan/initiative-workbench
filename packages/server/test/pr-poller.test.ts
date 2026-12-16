@@ -91,8 +91,9 @@ describe('PrPoller', () => {
 
   it('refreshes one work item on demand', async () => {
     const { db, poller, changes } = setup({ 'pulls?head=': [{ ...open, state: 'closed', merged_at: 't' }] });
+    createWorkItem(db, { id: 'other', featureId: 'f', repoId: 'r', branch: 'other' });
     createWorkItem(db, { id: 'w', featureId: 'f', repoId: 'r', branch: 'b' });
-    expect(await poller.refresh('w')).toMatchObject({ prState: 'merged' });
+    expect(await poller.refresh('w')).toMatchObject({ id: 'w', prState: 'merged' });
     expect(changes()).toBe(1);
     expect(await poller.refresh('nope')).toBeUndefined();
   });
@@ -123,5 +124,36 @@ describe('PrPoller', () => {
     poller.stop();
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(calls).toHaveLength(2);
+  });
+
+  it('announces a change when only the review state, number or URL moved', async () => {
+    const responses: Record<string, unknown> = {
+      'pulls?head=': [open],
+      'pulls/7/reviews': [{ user: { login: 'a' }, state: 'APPROVED' }],
+    };
+    const { db, poller, changes } = setup(responses);
+    createWorkItem(db, { id: 'w', featureId: 'f', repoId: 'r', branch: 'b' });
+    await poller.pollAll();
+    expect(changes()).toBe(1);
+    responses['pulls/7/reviews'] = [{ user: { login: 'a' }, state: 'CHANGES_REQUESTED' }];
+    await poller.pollAll();
+    expect(changes()).toBe(2);
+    responses['pulls?head='] = [{ ...open, html_url: 'https://github.com/o/r/pull/7#moved' }];
+    await poller.pollAll();
+    expect(changes()).toBe(3);
+    responses['pulls?head='] = [{ ...open, number: 8 }];
+    responses['pulls/8/reviews'] = [{ user: { login: 'a' }, state: 'CHANGES_REQUESTED' }];
+    await poller.pollAll();
+    expect(changes()).toBe(4);
+    expect(getWorkItem(db, 'w')).toMatchObject({ prNumber: 8, prState: 'changes_requested' });
+  });
+
+  it('skips a work item whose repo is gone', async () => {
+    const { db, poller, calls } = setup({});
+    createWorkItem(db, { id: 'w', featureId: 'f', repoId: 'r', branch: 'b' });
+    db.run('pragma foreign_keys = off');
+    db.run(`delete from repos where id = 'r'`);
+    await poller.pollAll();
+    expect(calls).toEqual([]);
   });
 });
