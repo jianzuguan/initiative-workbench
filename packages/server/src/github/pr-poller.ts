@@ -2,15 +2,16 @@ import type { WorkItem } from '@iw/shared';
 import type { Db } from '../db/open.ts';
 import { getRepo } from '../store/repos.ts';
 import { listWorkItems, updateWorkItem } from '../store/work-items.ts';
-import { type GhPull, type GhReview, pickPull, prState } from './pr-state.ts';
+import { type GhPr, PR_FIELDS, pickPr, prState } from './pr-state.ts';
 
 /** Runs `gh` with these arguments in this folder and returns stdout. Injected so tests never call GitHub. */
 export type GhRunner = (args: string[], cwd: string) => Promise<string>;
 
 /**
  * Keeps each work item's PR number, URL and state in step with GitHub, through the `gh` CLI
- * (`gh api`, run in the repo's checkout so `{owner}/{repo}` come from its remote).
- * Merged and closed PRs are final and not checked again.
+ * (`gh pr list --head <branch>`, run in the repo's checkout so gh picks the repo from its remotes,
+ * and finds PRs from forks too). Merged PRs are final and not checked again; closed ones are,
+ * in case the branch gets a new PR.
  */
 export class PrPoller {
   private readonly db: Db;
@@ -18,6 +19,7 @@ export class PrPoller {
   private readonly onChanged: () => void;
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<void> | undefined;
+  private stopped = false;
 
   constructor(db: Db, gh: GhRunner, onChanged: () => void) {
     this.db = db;
@@ -28,24 +30,31 @@ export class PrPoller {
   /** Polls now and then every `minutes`. 0 turns polling off (refresh still works). */
   start(minutes: number): void {
     if (minutes <= 0) return;
-    void this.pollAll();
-    this.timer = setInterval(() => void this.pollAll(), minutes * 60_000);
+    this.stopped = false;
+    const poll = () => {
+      this.pollAll().catch((error: unknown) => console.error('PR polling failed:', error));
+    };
+    poll();
+    this.timer = setInterval(poll, minutes * 60_000);
     this.timer.unref();
   }
 
+  /** Stops polling. A check already waiting on gh drops its answer, so nothing is written after shutdown. */
   stop(): void {
+    this.stopped = true;
     clearInterval(this.timer);
   }
 
-  /** Checks every work item whose PR isn't merged or closed. One pass at a time. */
+  /** Checks every work item whose PR isn't merged. One pass at a time. */
   pollAll(): Promise<void> {
     this.running ??= (async () => {
       let changed = false;
       for (const item of listWorkItems(this.db)) {
-        if (item.prState === 'merged' || item.prState === 'closed') continue;
+        if (this.stopped) return;
+        if (item.prState === 'merged') continue;
         changed = (await this.check(item)) || changed;
       }
-      if (changed) this.onChanged();
+      if (changed && !this.stopped) this.onChanged();
     })().finally(() => {
       this.running = undefined;
     });
@@ -65,23 +74,18 @@ export class PrPoller {
     const repo = getRepo(this.db, item.repoId);
     if (!repo) return false;
     try {
-      const head = encodeURIComponent(`{owner}:${item.branch}`).replace('%7Bowner%7D', '{owner}');
-      const pulls = JSON.parse(
-        await this.gh(['api', `repos/{owner}/{repo}/pulls?head=${head}&state=all&per_page=100`], repo.path),
-      ) as GhPull[];
-      const pull = pickPull(pulls);
+      const out = await this.gh(
+        ['pr', 'list', '--head', item.branch, '--state', 'all', '--limit', '20', '--json', PR_FIELDS],
+        repo.path,
+      );
+      if (this.stopped) return false;
+      const pr = pickPr(JSON.parse(out) as GhPr[]);
       const checkedAt = new Date().toISOString();
-      if (!pull) {
+      if (!pr) {
         updateWorkItem(this.db, item.id, { prCheckedAt: checkedAt });
         return false;
       }
-      const reviews =
-        pull.state === 'open' && !pull.draft
-          ? (JSON.parse(
-              await this.gh(['api', `repos/{owner}/{repo}/pulls/${pull.number}/reviews?per_page=100`], repo.path),
-            ) as GhReview[])
-          : [];
-      const next = { prNumber: pull.number, prUrl: pull.html_url, prState: prState(pull, reviews) };
+      const next = { prNumber: pr.number, prUrl: pr.url, prState: prState(pr) };
       updateWorkItem(this.db, item.id, { ...next, prCheckedAt: checkedAt });
       return next.prNumber !== item.prNumber || next.prUrl !== item.prUrl || next.prState !== item.prState;
     } catch (error) {

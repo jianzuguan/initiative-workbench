@@ -1,45 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { type GhPull, pickPull, prState } from '../src/github/pr-state.ts';
+import { type GhPr, pickPr, prState } from '../src/github/pr-state.ts';
 
-const pull = (over: Partial<GhPull> = {}): GhPull => ({
+const pr = (over: Partial<GhPr> = {}): GhPr => ({
   number: 1,
-  html_url: 'https://github.com/o/r/pull/1',
-  state: 'open',
-  draft: false,
-  merged_at: null,
-  requested_reviewers: [],
-  requested_teams: [],
+  url: 'https://github.com/o/r/pull/1',
+  state: 'OPEN',
+  isDraft: false,
+  reviewDecision: '',
+  reviewRequests: [],
+  latestReviews: [],
   ...over,
 });
-const review = (login: string, state: string) => ({ user: { login }, state });
+const reviews = (...states: string[]) => states.map((state) => ({ state }));
 
 describe('prState', () => {
   it('reads merged, closed and draft first', () => {
-    expect(prState(pull({ state: 'closed', merged_at: 't' }), [])).toBe('merged');
-    expect(prState(pull({ state: 'closed' }), [review('a', 'APPROVED')])).toBe('closed');
-    expect(prState(pull({ draft: true }), [review('a', 'APPROVED')])).toBe('draft');
+    expect(prState(pr({ state: 'MERGED', latestReviews: reviews('CHANGES_REQUESTED') }))).toBe('merged');
+    expect(prState(pr({ state: 'CLOSED', reviewDecision: 'APPROVED' }))).toBe('closed');
+    expect(prState(pr({ isDraft: true, reviewDecision: 'APPROVED' }))).toBe('draft');
   });
 
-  it('uses each reviewer’s latest verdict, and changes requested beats approvals', () => {
-    expect(prState(pull(), [review('a', 'APPROVED')])).toBe('approved');
-    expect(prState(pull(), [review('a', 'APPROVED'), review('b', 'CHANGES_REQUESTED')])).toBe('changes_requested');
-    expect(prState(pull(), [review('a', 'CHANGES_REQUESTED'), review('a', 'APPROVED')])).toBe('approved');
-    expect(prState(pull(), [review('a', 'APPROVED'), review('a', 'COMMENTED')])).toBe('approved');
-    expect(prState(pull(), [{ user: null, state: 'APPROVED' }])).toBe('open');
+  it('uses GitHub’s review decision when the branch requires reviews', () => {
+    expect(prState(pr({ reviewDecision: 'APPROVED' }))).toBe('approved');
+    expect(prState(pr({ reviewDecision: 'CHANGES_REQUESTED' }))).toBe('changes_requested');
+    expect(prState(pr({ reviewDecision: 'REVIEW_REQUIRED', latestReviews: reviews('APPROVED') }))).toBe(
+      'review_requested',
+    );
+    expect(prState(pr({ reviewDecision: 'REVIEW_REQUIRED', latestReviews: reviews('CHANGES_REQUESTED') }))).toBe(
+      'changes_requested',
+    );
   });
 
-  it('is review_requested while reviewers or teams are asked and no verdict is in, else open', () => {
-    expect(prState(pull({ requested_reviewers: [{}] }), [])).toBe('review_requested');
-    expect(prState(pull({ requested_teams: [{}] }), [review('a', 'COMMENTED')])).toBe('review_requested');
-    expect(prState(pull({ requested_reviewers: undefined, requested_teams: undefined }), [])).toBe('open');
-    expect(prState(pull({ draft: undefined }), [])).toBe('open');
+  it('otherwise uses each reviewer’s latest review; changes requested beats approvals; dismissed and comments don’t count', () => {
+    expect(prState(pr({ latestReviews: reviews('APPROVED') }))).toBe('approved');
+    expect(prState(pr({ latestReviews: reviews('APPROVED', 'CHANGES_REQUESTED') }))).toBe('changes_requested');
+    expect(prState(pr({ reviewDecision: null, latestReviews: reviews('DISMISSED', 'COMMENTED') }))).toBe('open');
+  });
+
+  it('is review_requested while someone is asked and no verdict is in, else open', () => {
+    expect(prState(pr({ reviewRequests: [{}] }))).toBe('review_requested');
+    expect(prState(pr({ reviewRequests: [{}], latestReviews: reviews('APPROVED') }))).toBe('approved');
+    expect(prState(pr())).toBe('open');
   });
 });
 
-describe('pickPull', () => {
+describe('pickPr', () => {
   it('follows the open PR, else the newest', () => {
-    expect(pickPull([pull({ number: 3, state: 'closed' }), pull({ number: 2 })])?.number).toBe(2);
-    expect(pickPull([pull({ number: 2, state: 'closed' }), pull({ number: 5, state: 'closed' })])?.number).toBe(5);
-    expect(pickPull([])).toBeUndefined();
+    expect(pickPr([pr({ number: 3, state: 'CLOSED' }), pr({ number: 2 })])?.number).toBe(2);
+    expect(pickPr([pr({ number: 2, state: 'MERGED' }), pr({ number: 5, state: 'CLOSED' })])?.number).toBe(5);
+    expect(pickPr([])).toBeUndefined();
   });
 });

@@ -1,42 +1,38 @@
 import type { PrState } from '@iw/shared';
 
-/** The fields we read from GitHub's REST "list pull requests" response. */
-export type GhPull = {
+/** One PR as `gh pr list --json` gives it (the fields in PR_FIELDS). */
+export type GhPr = {
   number: number;
-  html_url: string;
-  state: 'open' | 'closed';
-  draft?: boolean;
-  merged_at: string | null;
-  requested_reviewers?: unknown[];
-  requested_teams?: unknown[];
+  url: string;
+  state: 'OPEN' | 'CLOSED' | 'MERGED';
+  isDraft: boolean;
+  /** Only set when the base branch requires reviews. */
+  reviewDecision: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | '' | null;
+  reviewRequests: unknown[];
+  /** Each reviewer's latest review (a dismissed one shows as DISMISSED). */
+  latestReviews: { state: string }[];
 };
 
-/** The fields we read from GitHub's REST "list reviews" response, oldest first. */
-export type GhReview = { user: { login: string } | null; state: string };
+export const PR_FIELDS = 'number,url,state,isDraft,reviewDecision,reviewRequests,latestReviews';
 
 /** The PR to follow for a branch: an open one if there is one, else the newest. */
-export function pickPull(pulls: GhPull[]): GhPull | undefined {
-  return pulls.find((p) => p.state === 'open') ?? [...pulls].sort((a, b) => b.number - a.number)[0];
+export function pickPr(prs: GhPr[]): GhPr | undefined {
+  return prs.find((p) => p.state === 'OPEN') ?? [...prs].sort((a, b) => b.number - a.number)[0];
 }
 
 /**
  * A PR's state for the feature roll-up (docs/PLAN.md §1.1). Pure.
- * Each reviewer's latest approving or blocking review counts; comments don't. Any outstanding
- * "changes requested" wins over approvals, as on GitHub.
+ * GitHub's review decision wins when the branch requires reviews; otherwise each reviewer's latest
+ * review counts, and an outstanding "changes requested" beats approvals.
  */
-export function prState(pull: GhPull, reviews: GhReview[]): PrState {
-  if (pull.merged_at) return 'merged';
-  if (pull.state === 'closed') return 'closed';
-  if (pull.draft) return 'draft';
-  const latest = new Map<string, string>();
-  for (const review of reviews) {
-    if (review.user && (review.state === 'APPROVED' || review.state === 'CHANGES_REQUESTED')) {
-      latest.set(review.user.login, review.state);
-    }
-  }
-  const verdicts = [...latest.values()];
-  if (verdicts.includes('CHANGES_REQUESTED')) return 'changes_requested';
-  if (verdicts.includes('APPROVED')) return 'approved';
-  if ((pull.requested_reviewers?.length ?? 0) + (pull.requested_teams?.length ?? 0) > 0) return 'review_requested';
+export function prState(pr: GhPr): PrState {
+  if (pr.state === 'MERGED') return 'merged';
+  if (pr.state === 'CLOSED') return 'closed';
+  if (pr.isDraft) return 'draft';
+  const verdicts = pr.latestReviews.map((r) => r.state);
+  if (pr.reviewDecision === 'CHANGES_REQUESTED' || verdicts.includes('CHANGES_REQUESTED')) return 'changes_requested';
+  if (pr.reviewDecision === 'REVIEW_REQUIRED') return 'review_requested';
+  if (pr.reviewDecision === 'APPROVED' || verdicts.includes('APPROVED')) return 'approved';
+  if (pr.reviewRequests.length > 0) return 'review_requested';
   return 'open';
 }
