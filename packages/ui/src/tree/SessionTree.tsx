@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/http.ts';
 import { upsertSession } from '../api/live.tsx';
-import { Button, List, ListItem, Panel, StatusDot } from '../design-system/index.ts';
+import { Button, Icons, List, ListItem, Panel, StatusDot } from '../design-system/index.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
@@ -23,6 +23,7 @@ export function SessionTree({ selectedId, onSelect }: Props) {
       testId="panel-tree"
       actions={
         <Button onClick={() => create.mutate()} disabled={create.isPending}>
+          <Icons.Plus size={14} />
           New
         </Button>
       }

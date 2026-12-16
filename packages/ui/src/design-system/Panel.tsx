@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import styles from './Panel.module.css';
+import { cn } from './cn.ts';
 
 type Props = {
   title?: string;
@@ -13,10 +13,13 @@ type Props = {
 /** A full-height surface with an optional title bar. Every workbench panel is one of these. */
 export function Panel({ title, actions, children, testId, row = false }: Props) {
   return (
-    <section className={[styles.panel, row ? styles.row : ''].join(' ')} data-testid={testId}>
+    <section
+      className={cn('flex h-full flex-col overflow-hidden bg-background', row && 'flex-row items-end gap-2 p-3')}
+      data-testid={testId}
+    >
       {title !== undefined && (
-        <header className={styles.header}>
-          <h2 className={styles.title}>{title}</h2>
+        <header className="flex h-12 flex-none items-center justify-between border-b px-4">
+          <h2 className="m-0 text-sm font-semibold">{title}</h2>
           {actions}
         </header>
       )}

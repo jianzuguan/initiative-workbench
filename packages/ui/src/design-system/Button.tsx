@@ -1,8 +1,16 @@
-import type { ButtonHTMLAttributes } from 'react';
-import styles from './Button.module.css';
+import type { ComponentProps } from 'react';
+import { Button as ShadcnButton } from './ui/button.tsx';
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'default' | 'primary' };
+type Props = Omit<ComponentProps<typeof ShadcnButton>, 'variant' | 'size' | 'className' | 'asChild'> & {
+  /** `primary` for the main action in a group, `danger` for stop/delete, `ghost` for quiet toolbar actions. */
+  variant?: 'default' | 'primary' | 'danger' | 'ghost';
+  size?: 'sm' | 'xs' | 'icon';
+};
 
-export function Button({ variant = 'default', className, type = 'button', ...rest }: Props) {
-  return <button type={type} className={[styles.button, styles[variant], className].join(' ')} {...rest} />;
+const shadcnVariant = { default: 'outline', primary: 'default', danger: 'destructive', ghost: 'ghost' } as const;
+const shadcnSize = { sm: 'sm', xs: 'xs', icon: 'icon-sm' } as const;
+
+/** Actions (shadcn/ui Button). Put an icon before the label: `<Button><Icons.Send />Send</Button>`. */
+export function Button({ variant = 'default', size = 'sm', type = 'button', ...rest }: Props) {
+  return <ShadcnButton type={type} variant={shadcnVariant[variant]} size={shadcnSize[size]} {...rest} />;
 }

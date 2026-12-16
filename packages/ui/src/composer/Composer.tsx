@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/http.ts';
-import { Button, Panel, TextArea } from '../design-system/index.ts';
+import { Button, Icons, Panel, TextArea } from '../design-system/index.ts';
 
 export function Composer({ sessionId }: { sessionId: string | undefined }) {
   const [text, setText] = useState('');
@@ -26,6 +26,7 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
         }}
       />
       <Button variant="primary" onClick={submit} disabled={!sessionId || !text.trim() || send.isPending}>
+        <Icons.Send size={14} />
         Send
       </Button>
     </Panel>
