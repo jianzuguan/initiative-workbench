@@ -10,6 +10,7 @@ import {
   Icons,
   InboxCard,
   InboxList,
+  KeyHints,
   List,
   ListItem,
   LiveDraft,
@@ -170,6 +171,7 @@ export const entries: Entry[] = [
           type="permission"
           session="Fix Safari export"
           summary="Bash: pnpm test"
+          selected
           actions={
             <>
               <Button variant="primary" size="xs">
@@ -212,6 +214,18 @@ export const entries: Entry[] = [
       <InboxList>
         <InboxCard type="review" session="Session" summary="Finished" actions={null} onOpen={() => {}} />
       </InboxList>
+    ),
+  },
+  {
+    name: 'KeyHints',
+    description: 'A quiet line of keyboard shortcuts, such as the ones under the inbox.',
+    render: () => (
+      <KeyHints
+        keys={[
+          ['j / k', 'next / previous'],
+          ['Enter', 'open'],
+        ]}
+      />
     ),
   },
   {

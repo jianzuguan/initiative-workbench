@@ -260,6 +260,25 @@ try {
         (n) => document.querySelectorAll('[data-testid="panel-inbox"] [data-testid="inbox-review"]').length === n - 1,
         before,
       );
+      // The same, from the keyboard: i jumps to the inbox, y allows, e marks the review done.
+      await page.getByLabel('Message').fill('again [ask]');
+      await page.getByLabel('Message').press('Control+Enter');
+      await request.waitFor({ timeout: 10_000 });
+      await page.getByLabel('Message').blur();
+      await page.keyboard.press('i');
+      await page.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'inbox-permission');
+      await inbox.screenshot({ path: join(root, 'test-results/inbox-keys.png') });
+      await page.keyboard.press('y');
+      await request.waitFor({ state: 'detached', timeout: 10_000 });
+      await page.getByTestId('final-answer').getByText('You said: again [ask]').waitFor({ timeout: 10_000 });
+      await reviews.first().waitFor({ timeout: 10_000 });
+      const waiting = await reviews.count();
+      await page.keyboard.press('i');
+      await page.keyboard.press('e');
+      await page.waitForFunction(
+        (n) => document.querySelectorAll('[data-testid="panel-inbox"] [data-testid="inbox-review"]').length === n - 1,
+        waiting,
+      );
       await page.screenshot({ path: join(root, 'test-results/inbox.png') });
       assert.deepEqual(errors, []);
       mkdirSync(join(root, 'test-results'), { recursive: true });

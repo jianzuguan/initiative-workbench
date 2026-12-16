@@ -1,8 +1,9 @@
 import type { AnswerRequest, InboxItem, Session } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
-import { Button, EmptyState, Icons, InboxCard, InboxList, Panel, TextInput } from '../design-system/index.ts';
+import { Button, EmptyState, Icons, InboxCard, InboxList, KeyHints, Panel, TextInput } from '../design-system/index.ts';
+import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection } from './keys.ts';
 import { inboxView } from './view.ts';
 
 type Action = { item: InboxItem } & (
@@ -26,6 +27,36 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['inbox'] }),
   });
   const { open, snoozed } = inboxView(inbox.data ?? []);
+  const items = [...open, ...snoozed];
+  const ids = items.map((i) => i.id);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [focusSignal, setFocusSignal] = useState(0);
+  // When the selected item goes (answered, done), the next one takes its place.
+  const previousIds = useRef<string[]>([]);
+  const current = keepSelection(ids, previousIds.current, selectedId);
+  useEffect(() => {
+    previousIds.current = ids;
+    if (current !== selectedId) setSelectedId(current);
+  });
+  const selected = items.find((i) => i.id === current);
+  useJumpKey(() => {
+    if (!current) setSelectedId(ids[0]);
+    setFocusSignal((n) => n + 1);
+  });
+
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    const command = inboxCommand(event, selected);
+    if (!command) return;
+    event.preventDefault();
+    if (command.kind === 'move') setSelectedId(moveSelection(ids, current, command.by));
+    else if (!selected) return;
+    else if (command.kind === 'open') onOpen(selected.sessionId);
+    else if (!act.isPending) {
+      if (command.kind === 'answer') act.mutate({ item: selected, kind: 'answer', answer: command.answer });
+      else if (command.kind === 'snooze') act.mutate({ item: selected, kind: 'snooze', minutes: 60 });
+      else act.mutate({ item: selected, kind: 'done' });
+    }
+  };
   const title = (id: string) => sessions.data?.find((s: Session) => s.id === id)?.title ?? 'Session';
 
   const card = (item: InboxItem) => (
@@ -36,6 +67,9 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
       summary={item.summary}
       detail={item.payload.type === 'permission' ? item.payload.reason : undefined}
       onOpen={() => onOpen(item.sessionId)}
+      selected={item.id === current}
+      onSelect={() => setSelectedId(item.id)}
+      focusSignal={focusSignal}
       snoozedNote={item.state === 'snoozed' && item.snoozedUntil ? `until ${time(item.snoozedUntil)}` : undefined}
       actions={
         <>
@@ -78,10 +112,10 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
       {open.length === 0 && snoozed.length === 0 ? (
         <EmptyState>Nothing waiting. Questions, permission requests, errors and finished work land here.</EmptyState>
       ) : (
-        <InboxList>
-          {open.map(card)}
-          {snoozed.map(card)}
-        </InboxList>
+        <>
+          <InboxList onKeyDown={onKeyDown}>{items.map(card)}</InboxList>
+          <KeyHints keys={INBOX_KEYS} />
+        </>
       )}
     </Panel>
   );
@@ -156,6 +190,27 @@ function Answers({ item, busy, onAnswer }: { item: InboxItem; busy: boolean; onA
       )}
     </>
   );
+}
+
+/** Pressing "i" anywhere outside a text field jumps to the inbox. */
+function useJumpKey(jump: () => void) {
+  const latest = useRef(jump);
+  latest.current = jump;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'i' || event.ctrlKey || event.metaKey || event.altKey || typing(event.target)) return;
+      event.preventDefault();
+      latest.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
+/** Whether keys are going into something you type in: a field, a text area, or the terminal. */
+function typing(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
 }
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
