@@ -3,6 +3,7 @@ import {
   AppFrame,
   Button,
   ConnectionStatus,
+  DirectionStateBadge,
   EmptyState,
   FeatureStatusBadge,
   FinalAnswer,
@@ -126,6 +127,17 @@ export const entries: Entry[] = [
       <span className="flex gap-2">
         {(['needs_input', 'working', 'pr_ready', 'in_review', 'merged', 'planned'] as const).map((status) => (
           <FeatureStatusBadge key={status} status={status} />
+        ))}
+      </span>
+    ),
+  },
+  {
+    name: 'DirectionStateBadge',
+    description: 'Whether a direction of an initiative is being explored, was chosen, or was dropped.',
+    render: () => (
+      <span className="flex gap-2">
+        {(['exploring', 'chosen', 'dropped'] as const).map((state) => (
+          <DirectionStateBadge key={state} state={state} />
         ))}
       </span>
     ),

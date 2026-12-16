@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CreateDirectionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
   CreateInitiativeRequest,
   CreateRepoRequest,
   CreateWorktreeRequest,
+  Direction,
+  DirectionState,
   Feature,
   FeatureStatus,
   MoveRequest,
   PrState,
   Repo,
+  UpdateDirectionRequest,
   UpdateFeatureRequest,
   UpdateGroupRequest,
   UpdateInitiativeRequest,
@@ -34,16 +38,39 @@ describe('organization contract', () => {
     ]);
   });
 
+  it('names the direction states and checks direction requests', () => {
+    expect(DirectionState.options).toEqual(['exploring', 'chosen', 'dropped']);
+    expect(CreateDirectionRequest.parse({ initiativeId: 'i', name: ' Try GraphQL ' }).name).toBe('Try GraphQL');
+    expect(ok(CreateDirectionRequest, { initiativeId: 'i', name: 'n', description: 'x'.repeat(5001) })).toBe(false);
+    expect(ok(CreateDirectionRequest, { name: 'n' })).toBe(false);
+    expect(ok(UpdateDirectionRequest, { state: 'dropped' })).toBe(true);
+    expect(ok(UpdateDirectionRequest, { state: 'maybe' })).toBe(false);
+    expect(ok(UpdateDirectionRequest, { name: '' })).toBe(false);
+    expect(ok(CreateFeatureRequest, { initiativeId: 'i', directionId: 'd', name: 'n' })).toBe(true);
+    expect(ok(MoveRequest, { kind: 'direction', id: 'd', index: 0 })).toBe(true);
+  });
+
   it('requires every field of the stored rows', () => {
     const feature = {
       id: 'f',
       initiativeId: 'i',
+      directionId: null,
       name: 'n',
       description: '',
       order: 0,
       statusOverride: null,
       createdAt: 't',
       closedAt: null,
+    };
+    const direction = {
+      id: 'd',
+      initiativeId: 'i',
+      name: 'n',
+      description: '',
+      state: 'chosen',
+      order: 0,
+      createdAt: 't',
+      archivedAt: null,
     };
     const repo = { id: 'r', path: '/r', remoteUrl: null, defaultBranch: 'main', label: 'r' };
     const worktree = {
@@ -71,6 +98,7 @@ describe('organization contract', () => {
     };
     for (const [schema, row] of [
       [Feature, feature],
+      [Direction, direction],
       [Repo, repo],
       [Worktree, worktree],
       [WorkItem, workItem],

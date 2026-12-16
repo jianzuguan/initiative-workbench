@@ -23,6 +23,7 @@ const group = (id: string, initiativeId: string, parentGroupId: string | null = 
 const feature = (id: string, initiativeId: string, statusOverride: Feature['statusOverride'] = null): Feature => ({
   id,
   initiativeId,
+  directionId: null,
   name: id,
   description: '',
   order: 0,
@@ -56,6 +57,7 @@ const session = (id: string, status: SessionStatus, place: Partial<Session> = {}
   groupId: null,
   featureId: null,
   workItemId: null,
+  directionId: null,
   kind: 'main',
   parentSessionId: null,
   archivedAt: null,
@@ -66,6 +68,7 @@ const session = (id: string, status: SessionStatus, place: Partial<Session> = {}
 describe('buildTree', () => {
   it('leaves out archived sessions and keeps branches beside their parent, uncounted if archived', () => {
     const tree = buildTree({
+      directions: [],
       initiatives: [initiative('i')],
       groups: [],
       features: [],
@@ -84,6 +87,7 @@ describe('buildTree', () => {
 
   it('puts sessions with no initiative in Unsorted', () => {
     const tree = buildTree({
+      directions: [],
       initiatives: [],
       groups: [],
       features: [],
@@ -97,6 +101,7 @@ describe('buildTree', () => {
 
   it('nests groups, places sessions under feature > group > initiative, and rolls counts up', () => {
     const tree = buildTree({
+      directions: [],
       initiatives: [initiative('i')],
       groups: [group('g1', 'i'), group('g2', 'i', 'g1')],
       features: [feature('f', 'i')],
@@ -122,6 +127,7 @@ describe('buildTree', () => {
 
   it('derives feature status from its sessions, unless overridden', () => {
     const tree = buildTree({
+      directions: [],
       initiatives: [initiative('i')],
       groups: [],
       features: [feature('f1', 'i'), feature('f2', 'i', 'merged')],
@@ -136,6 +142,7 @@ describe('buildTree', () => {
 
   it('sorts by order and leaves out archived initiatives and groups', () => {
     const tree = buildTree({
+      directions: [],
       initiatives: [initiative('b', 1), initiative('a', 0), initiative('gone', 2, 't')],
       groups: [group('g2', 'a', null, 1), group('g1', 'a', null, 0), { ...group('old', 'a'), archivedAt: 't' }],
       features: [],
@@ -149,6 +156,7 @@ describe('buildTree', () => {
 
   it('moves sessions whose place was archived to Unsorted, so they stay reachable', () => {
     const tree = buildTree({
+      directions: [],
       initiatives: [initiative('a'), initiative('gone', 1, 't')],
       groups: [{ ...group('old', 'a'), archivedAt: 't' }, group('inner', 'a', 'old'), group('kept', 'a')],
       features: [feature('f', 'gone')],

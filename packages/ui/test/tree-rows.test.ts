@@ -35,12 +35,14 @@ const tree: Tree = {
         archivedAt: null,
       },
       counts: counts({ needs_input: 1 }),
+      directions: [],
       groups: [group('g1', [group('g2', [], [session('s-g2')])])],
       features: [
         {
           feature: {
             id: 'f',
             initiativeId: 'i',
+            directionId: null,
             name: 'Feat',
             description: '',
             order: 0,
@@ -208,10 +210,12 @@ describe('dropMove', () => {
   });
 
   it('reorders features within their initiative', () => {
-    expect(drop('feature:f', 'feature:f2', 'after')).toEqual({ kind: 'feature', id: 'f', index: 1 });
-    expect(drop('feature:f2', 'feature:f', 'before')).toEqual({ kind: 'feature', id: 'f2', index: 0 });
-    expect(drop('feature:f', 'initiative:i', 'inside')).toBeUndefined();
+    expect(drop('feature:f', 'feature:f2', 'after')).toEqual({ kind: 'feature', id: 'f', parentId: 'i', index: 1 });
+    expect(drop('feature:f2', 'feature:f', 'before')).toEqual({ kind: 'feature', id: 'f2', parentId: 'i', index: 0 });
+    expect(drop('feature:f', 'initiative:i', 'inside')).toEqual({ kind: 'feature', id: 'f', parentId: 'i', index: 1 });
+    expect(drop('feature:f', 'initiative:j', 'inside')).toBeUndefined();
     expect(drop('feature:f', 'group:g1', 'after')).toBeUndefined();
+    expect(drop('feature:f', 'group:g1', 'inside')).toBeUndefined();
   });
 
   it('moves a group next to another group, or inside a group or its initiative', () => {
@@ -398,5 +402,136 @@ describe('terminal rows', () => {
     expect(rows.find((r) => r.id === 'sh')).toMatchObject({ terminal: true, kind: 'session' });
     expect(rows.find((r) => r.id === 'sh')?.branch).toBeUndefined();
     expect(rows.find((r) => r.id === 's-i')?.terminal).toBeUndefined();
+  });
+});
+
+describe('directions', () => {
+  const base = tree.initiatives[0] as Tree['initiatives'][number];
+  const baseFeature = base.features[0] as (typeof base.features)[number];
+  const direction = (id: string, state: 'exploring' | 'chosen' | 'dropped', more: object = {}) => ({
+    direction: {
+      id,
+      initiativeId: 'i',
+      name: `d-${id}`,
+      description: '',
+      state,
+      order: 0,
+      createdAt: 't',
+      archivedAt: null,
+    },
+    counts: counts({ working: 2 }),
+    features: [],
+    sessions: [],
+    ...more,
+  });
+  const withDirections: Tree = {
+    ...tree,
+    initiatives: [
+      {
+        ...base,
+        directions: [
+          direction('d1', 'chosen', {
+            features: [
+              {
+                ...baseFeature,
+                feature: { ...baseFeature.feature, id: 'fd', directionId: 'd1' },
+                workItems: [],
+                sessions: [session('s-fd')],
+              },
+            ],
+            sessions: [session('s-d1', 'idle', { directionId: 'd1' }), session('s-d1b', 'idle', { directionId: 'd1' })],
+          }),
+          direction('d2', 'dropped'),
+        ],
+      },
+      {
+        ...base,
+        initiative: { ...base.initiative, id: 'j', name: 'Other' },
+        directions: [
+          {
+            ...direction('dj', 'exploring'),
+            direction: { ...direction('dj', 'exploring').direction, initiativeId: 'j' },
+          },
+        ],
+        groups: [],
+        features: [],
+        sessions: [],
+      },
+    ],
+  };
+  const rows = toRows(withDirections, new Set());
+  const drop = (dragged: string, target: string, position: 'before' | 'after' | 'inside') =>
+    dropMove(withDirections, dragged, target, position);
+
+  it('lists directions first under their initiative, each with its features and then its sessions', () => {
+    const under = (key: string) => rows.filter((r) => r.parentKey === key).map((r) => `${r.depth}:${r.key}`);
+    expect(under('initiative:i')).toEqual([
+      '1:direction:d1',
+      '1:direction:d2',
+      '1:group:g1',
+      '1:feature:f',
+      '1:session:s-i',
+    ]);
+    expect(under('direction:d1')).toEqual(['2:feature:fd', '2:session:s-d1', '2:session:s-d1b']);
+    expect(under('feature:fd')).toEqual(['3:session:s-fd']);
+  });
+
+  it('carries a direction’s state and counts, and folds it away', () => {
+    expect(rows.find((r) => r.key === 'direction:d1')).toEqual({
+      key: 'direction:d1',
+      kind: 'direction',
+      id: 'd1',
+      depth: 1,
+      label: 'd-d1',
+      expanded: true,
+      counts: counts({ working: 2 }),
+      directionState: 'chosen',
+      initiativeId: 'i',
+      parentKey: 'initiative:i',
+    });
+    const folded = toRows(withDirections, new Set(['direction:d1'])).map((r) => r.key);
+    expect(folded).toContain('direction:d1');
+    expect(folded).not.toContain('feature:fd');
+    expect(folded).not.toContain('session:s-d1');
+    expect(folded).toContain('direction:d2');
+  });
+
+  it('marks a session left in Unsorted by an archived direction as orphaned', () => {
+    const orphan: Tree = {
+      ...tree,
+      unsorted: { counts: counts(), sessions: [session('o', 'idle', { directionId: 'gone' })] },
+    };
+    expect(toRows(orphan, new Set()).find((r) => r.key === 'session:o')?.orphaned).toBe(true);
+  });
+
+  it('reorders directions within their initiative, and nothing goes inside a direction but features and sessions', () => {
+    expect(drop('direction:d1', 'direction:d2', 'after')).toEqual({ kind: 'direction', id: 'd1', index: 1 });
+    expect(drop('direction:d2', 'direction:d1', 'before')).toEqual({ kind: 'direction', id: 'd2', index: 0 });
+    expect(drop('direction:d1', 'direction:dj', 'before')).toBeUndefined();
+    expect(drop('direction:d1', 'initiative:i', 'inside')).toBeUndefined();
+    expect(drop('group:g1', 'direction:d1', 'inside')).toBeUndefined();
+    expect(drop('direction:d1', 'group:g1', 'before')).toBeUndefined();
+  });
+
+  it('moves a feature into a direction of its initiative, beside its features, or back out', () => {
+    expect(drop('feature:f', 'direction:d1', 'inside')).toEqual({ kind: 'feature', id: 'f', parentId: 'd1', index: 1 });
+    expect(drop('feature:f', 'feature:fd', 'before')).toEqual({ kind: 'feature', id: 'f', parentId: 'd1', index: 0 });
+    expect(drop('feature:fd', 'feature:f', 'after')).toEqual({ kind: 'feature', id: 'fd', parentId: 'i', index: 1 });
+    expect(drop('feature:f', 'direction:dj', 'inside')).toBeUndefined();
+  });
+
+  it('moves a session into a direction or beside its sessions', () => {
+    expect(drop('session:s-i', 'direction:d1', 'inside')).toEqual({
+      kind: 'session',
+      id: 's-i',
+      parentId: 'd1',
+      index: 2,
+    });
+    expect(drop('session:s-i', 'session:s-d1', 'after')).toEqual({
+      kind: 'session',
+      id: 's-i',
+      parentId: 'd1',
+      index: 1,
+    });
   });
 });

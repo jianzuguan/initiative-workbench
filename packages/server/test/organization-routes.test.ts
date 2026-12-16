@@ -383,7 +383,7 @@ describe('error responses', () => {
       error('A group cannot move inside itself', 400),
     );
     expect(await move({ kind: 'feature', id: f.id, parentId: b.id, index: 0 })).toEqual(
-      error('Features stay in their initiative', 400),
+      error('Features stay in their initiative, directly or in one of its directions', 400),
     );
     expect(await move({ kind: 'feature', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
     expect(await move({ kind: 'initiative', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
@@ -395,7 +395,7 @@ describe('error responses', () => {
     expect(await place({ groupId: 'nope' })).toEqual(error('Unknown group', 400));
     expect(await place({ featureId: 'nope' })).toEqual(error('Unknown feature', 400));
     expect(await place({ groupId: gb.id, featureId: f.id })).toEqual(
-      error('Group, feature and initiative must match', 400),
+      error('Direction, group, feature and initiative must match', 400),
     );
     await call('DELETE', `/groups/${gb.id}`);
     expect(await place({ groupId: gb.id })).toEqual(error('Group is archived', 400));

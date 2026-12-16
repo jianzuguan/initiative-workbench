@@ -1,9 +1,10 @@
 import type { MoveRequest } from '@iw/shared';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
-import { features, groups, initiatives, sessions } from '../db/schema.ts';
+import { directions, features, groups, initiatives, sessions } from '../db/schema.ts';
 import { type Ordered, reorder } from '../organization/reorder.ts';
-import { getFeature } from './features.ts';
+import { getDirection, initiativeDirections } from './directions.ts';
+import { featuresIn, getFeature } from './features.ts';
 import { getGroup } from './groups.ts';
 import { getInitiative } from './initiatives.ts';
 import { resolvePlacement } from './placement.ts';
@@ -23,6 +24,8 @@ export function moveNode(db: Db, move: MoveRequest): MoveResult {
     switch (move.kind) {
       case 'initiative':
         return moveInitiative(db, move);
+      case 'direction':
+        return moveDirection(db, move);
       case 'group':
         return moveGroup(db, move);
       case 'feature':
@@ -39,6 +42,16 @@ function moveInitiative(db: Db, { id, index }: MoveRequest): MoveResult {
   const live = siblings.where(isNull(initiatives.archivedAt)).all();
   apply(reorder(live, id, index), (o) =>
     db.update(initiatives).set({ order: o.order }).where(eq(initiatives.id, o.id)),
+  );
+  return { ok: true };
+}
+
+function moveDirection(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
+  const direction = getDirection(db, id);
+  if (!direction) return notFound;
+  if (parentId != null && parentId !== direction.initiativeId) return bad('Directions stay in their initiative');
+  apply(reorder(initiativeDirections(db, direction.initiativeId), id, index), (o) =>
+    db.update(directions).set({ order: o.order }).where(eq(directions.id, o.id)),
   );
   return { ok: true };
 }
@@ -75,12 +88,21 @@ function moveGroup(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
 function moveFeature(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
   const feature = getFeature(db, id);
   if (!feature) return notFound;
-  if (parentId != null && parentId !== feature.initiativeId) return bad('Features stay in their initiative');
-  const siblings = db
-    .select({ id: features.id, order: features.order })
-    .from(features)
-    .where(eq(features.initiativeId, feature.initiativeId))
-    .all();
+  let directionId = feature.directionId;
+  if (parentId != null) {
+    directionId = parentId === feature.initiativeId ? null : parentId;
+    if (directionId) {
+      const direction = getDirection(db, directionId);
+      if (!direction || direction.initiativeId !== feature.initiativeId || direction.archivedAt)
+        return bad('Features stay in their initiative, directly or in one of its directions');
+    }
+  }
+  const siblings = featuresIn(db, feature.initiativeId, directionId);
+  if (directionId !== feature.directionId) {
+    db.update(features).set({ directionId }).where(eq(features.id, id)).run();
+    // Its sessions follow it.
+    db.update(sessions).set({ directionId }).where(eq(sessions.featureId, id)).run();
+  }
   apply(reorder(siblings, id, index), (o) => db.update(features).set({ order: o.order }).where(eq(features.id, o.id)));
   return { ok: true };
 }
@@ -89,7 +111,12 @@ function moveSession(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
   const session = getSession(db, id);
   if (!session) return notFound;
   if (session.parentSessionId) return bad('A branch stays under the session it came from');
-  let placement = { initiativeId: session.initiativeId, groupId: session.groupId, featureId: session.featureId };
+  let placement = {
+    initiativeId: session.initiativeId,
+    directionId: session.directionId,
+    groupId: session.groupId,
+    featureId: session.featureId,
+  };
   if (parentId !== undefined) {
     const resolved = resolvePlacement(db, parentIds(db, parentId));
     if (!resolved.ok) return bad(resolved.error);
@@ -112,9 +139,10 @@ function moveSession(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
   return { ok: true };
 }
 
-/** Turns a session's new parent id (initiative, group or feature, or null) into placement ids. */
+/** Turns a session's new parent id (initiative, direction, group or feature, or null) into placement ids. */
 function parentIds(db: Db, parentId: string | null) {
   if (parentId === null) return {};
+  if (getDirection(db, parentId)) return { directionId: parentId };
   if (getGroup(db, parentId)) return { groupId: parentId };
   if (getFeature(db, parentId)) return { featureId: parentId };
   return { initiativeId: parentId };

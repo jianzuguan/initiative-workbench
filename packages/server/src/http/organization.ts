@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { basename, join } from 'node:path';
 import {
+  CreateDirectionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
   CreateInitiativeRequest,
@@ -8,6 +9,7 @@ import {
   CreateWorkItemRequest,
   CreateWorktreeRequest,
   MoveRequest,
+  UpdateDirectionRequest,
   UpdateFeatureRequest,
   UpdateGroupRequest,
   UpdateInitiativeRequest,
@@ -16,7 +18,14 @@ import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import type { Db } from '../db/open.ts';
 import { buildTree } from '../organization/tree.ts';
-import { createFeature, getFeature, listFeatures, updateFeature } from '../store/features.ts';
+import {
+  createDirection,
+  getDirection,
+  initiativeDirections,
+  listDirections,
+  updateDirection,
+} from '../store/directions.ts';
+import { createFeature, featuresIn, getFeature, listFeatures, updateFeature } from '../store/features.ts';
 import { createGroup, getGroup, listGroups, updateGroup } from '../store/groups.ts';
 import {
   createInitiative,
@@ -49,7 +58,7 @@ export type OrganizationDeps = {
   refreshWorkItem(id: string): Promise<unknown>;
 };
 
-/** Initiatives, groups, features, repos, worktrees and the tree that ties them together. */
+/** Initiatives, directions, groups, features, repos, worktrees and the tree that ties them together. */
 export function organizationRoutes(deps: OrganizationDeps): Hono {
   const { db } = deps;
   const api = new Hono();
@@ -63,6 +72,7 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     c.json(
       buildTree({
         initiatives: listInitiatives(db),
+        directions: listDirections(db),
         groups: listGroups(db),
         features: listFeatures(db),
         workItems: listWorkItems(db),
@@ -129,14 +139,46 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     return group ? changed(c, group) : c.json({ error: 'Not found' }, 404);
   });
 
-  api.post('/features', async (c) => {
-    const body = await parse(c, CreateFeatureRequest);
+  api.post('/directions', async (c) => {
+    const body = await parse(c, CreateDirectionRequest);
     if (!body.ok) return body.response;
     const { initiativeId, name, description = '' } = body.data;
     const initiative = getInitiative(db, initiativeId);
     if (!initiative || initiative.archivedAt) return c.json({ error: 'Unknown or archived initiative' }, 400);
-    const order = nextOrder(listFeatures(db).filter((f) => f.initiativeId === initiativeId));
-    return changed(c, createFeature(db, { id: randomUUID(), initiativeId, name, description, order }), 201);
+    const order = nextOrder(initiativeDirections(db, initiativeId));
+    return changed(c, createDirection(db, { id: randomUUID(), initiativeId, name, description, order }), 201);
+  });
+
+  api.patch('/directions/:id', async (c) => {
+    const body = await parse(c, UpdateDirectionRequest);
+    if (!body.ok) return body.response;
+    const direction = updateDirection(db, c.req.param('id'), body.data);
+    return direction ? changed(c, direction) : c.json({ error: 'Not found' }, 404);
+  });
+
+  // Archives the direction. Its features leave the tree with it; its sessions go to Unsorted.
+  api.delete('/directions/:id', (c) => {
+    const direction = updateDirection(db, c.req.param('id'), { archivedAt: now() });
+    return direction ? changed(c, direction) : c.json({ error: 'Not found' }, 404);
+  });
+
+  api.post('/features', async (c) => {
+    const body = await parse(c, CreateFeatureRequest);
+    if (!body.ok) return body.response;
+    const { initiativeId, directionId = null, name, description = '' } = body.data;
+    const initiative = getInitiative(db, initiativeId);
+    if (!initiative || initiative.archivedAt) return c.json({ error: 'Unknown or archived initiative' }, 400);
+    if (directionId) {
+      const direction = getDirection(db, directionId);
+      if (direction?.initiativeId !== initiativeId || direction.archivedAt)
+        return c.json({ error: 'Direction must be an active direction of the initiative' }, 400);
+    }
+    const order = nextOrder(featuresIn(db, initiativeId, directionId));
+    return changed(
+      c,
+      createFeature(db, { id: randomUUID(), initiativeId, directionId, name, description, order }),
+      201,
+    );
   });
 
   api.patch('/features/:id', async (c) => {

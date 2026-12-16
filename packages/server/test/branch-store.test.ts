@@ -69,7 +69,9 @@ describe('createBranch', () => {
     branch('b');
     createSession(db, { id: 'gone', engine: 'x', title: 'x', cwd: '/', initiativeId: 'i', featureId: 'f' });
     archiveSession(db, 'gone', 't');
-    expect(siblingSessions(db, { initiativeId: 'i', groupId: null, featureId: 'f' }).map((s) => s.id)).toEqual(['p']);
+    expect(
+      siblingSessions(db, { initiativeId: 'i', directionId: null, groupId: null, featureId: 'f' }).map((s) => s.id),
+    ).toEqual(['p']);
   });
 });
 

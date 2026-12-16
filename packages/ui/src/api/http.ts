@@ -1,12 +1,14 @@
 import type {
   AnswerRequest,
   BranchSessionRequest,
+  CreateDirectionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
   CreateInitiativeRequest,
   CreateRepoRequest,
   CreateSessionRequest,
   CreateWorkItemRequest,
+  Direction,
   Feature,
   Group,
   Health,
@@ -17,6 +19,7 @@ import type {
   SendMessageRequest,
   Session,
   Tree,
+  UpdateDirectionRequest,
   WorkItem,
 } from '@iw/shared';
 
@@ -45,6 +48,11 @@ export const api = {
   createInitiative: (body: CreateInitiativeRequest) =>
     request<Initiative>('/initiatives', { method: 'POST', body: JSON.stringify(body) }),
   createGroup: (body: CreateGroupRequest) => request<Group>('/groups', { method: 'POST', body: JSON.stringify(body) }),
+  createDirection: (body: CreateDirectionRequest) =>
+    request<Direction>('/directions', { method: 'POST', body: JSON.stringify(body) }),
+  updateDirection: (id: string, body: UpdateDirectionRequest) =>
+    request<Direction>(`/directions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  archiveDirection: (id: string) => request<Direction>(`/directions/${id}`, { method: 'DELETE' }),
   createFeature: (body: CreateFeatureRequest) =>
     request<Feature>('/features', { method: 'POST', body: JSON.stringify(body) }),
   repos: () => request<Repo[]>('/repos'),

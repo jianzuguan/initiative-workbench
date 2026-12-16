@@ -21,8 +21,10 @@ Changes from the brief: **Feature** and **WorkItem** added (Zo's later requireme
 ```
 Initiative     id, slug, name, description, order, cwd (default $XDG_DATA_HOME/initiative-workbench/initiatives/<slug>/),
                created_at, archived_at
+Direction      id, initiative_id, name, description, state (exploring|chosen|dropped), order,
+               created_at, archived_at                          -- one of several ways an initiative might go
 Group          id, initiative_id, parent_group_id?, name, order, archived_at
-Feature        id, initiative_id, name, description, order,
+Feature        id, initiative_id, direction_id?, name, description, order,
                status_override?   -- null = derived (see §1.1)
                created_at, closed_at
 Repo           id, path (main checkout), remote_url?, default_branch, label
@@ -33,7 +35,7 @@ WorkItem       id, feature_id, worktree_id?, repo_id, branch,
                pr_state?  (draft|open|review_requested|changes_requested|approved|merged|closed),
                pr_checked_at?, order
 Session        id, engine, engine_session_id, initiative_id,
-               group_id?, feature_id?, work_item_id?,               -- where it lives in the tree
+               direction_id?, group_id?, feature_id?, work_item_id?, -- where it lives in the tree
                parent_session_id?, fork_point_message_id?,
                kind (main|branch|temp|terminal), title, cwd,    -- terminal: a shell node (see §9, M4)
                permission_mode, model?,
@@ -228,7 +230,7 @@ Supporting pieces:
 
 1. **Skeleton**: monorepo, **`pnpm verify` + CI + CLAUDE.md (§8)**, shared contract, Hono + ws server, SQLite + migrations, WebSocket event stream (with a fake "echo" adapter to prove the pipe), UI shell with the 4 panels and saved layout, systemd user unit + instructions, auth-mode startup check.
 2. **Sessions**: Claude SDK adapter, create/start/send/stop/interrupt, live streaming, final-answer card + folded working-out, survive server and UI restart.
-3. **Organization**: initiatives, groups, **features + work items**, drag ordering, expand/collapse/collapse-others, repos + worktrees attached to sessions, PR state via `gh`, feature status badges and roll-ups.
+3. **Organization**: initiatives, **directions** (exploring / chosen / dropped, each with its own features and sessions), groups, **features + work items**, drag ordering, expand/collapse/collapse-others, repos + worktrees attached to sessions, PR state via `gh`, feature status badges and roll-ups.
 4. **Branching**: fork, temp vs persistent, archive, parent links. A branch **stays in the parent's worktree** by default (same directory and context, Zo's choice) and appears as a **child node** under its parent in the tree; moving a branch to a new worktree is an explicit later option. **Terminal nodes**: a tree node can be a shell (xterm.js in the UI, a pseudo-terminal on the server) as well as a Claude session; it counts as a workbench-created session. Done: kind `terminal`, output kept in memory only (DECISIONS 2026-12-16).
 5. **Inbox**: questions/permissions/errors/review items, answer/snooze/jump, keyboard flow, "research this". First part done: items, answer/snooze/done/jump (DECISIONS 2026-12-16). Keyboard flow and "research this" next.
 6. **Voice**: recording, whisper.cpp, vocabulary, three-version cleanup, confirm-before-send.

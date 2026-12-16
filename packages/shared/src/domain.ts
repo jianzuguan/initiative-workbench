@@ -18,6 +18,7 @@ export const Session = z.object({
   groupId: z.string().nullable(),
   featureId: z.string().nullable(),
   workItemId: z.string().nullable(),
+  directionId: z.string().nullable(),
   order: z.number().int(),
   /**
    * `main`: a Claude session started on its own. `branch`: forked from `parentSessionId` and kept.

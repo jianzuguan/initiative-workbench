@@ -206,6 +206,26 @@ try {
       const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });
       await branch.getByText('no PR').waitFor();
       assert.equal(await branch.getAttribute('aria-level'), '3');
+      // A second way to go: a direction holds its own features; choosing it marks it.
+      await initiative.hover();
+      await page.getByRole('button', { name: 'New direction in Smoke initiative' }).click();
+      await page.getByLabel('New direction name').fill('Smoke direction');
+      await page.getByLabel('New direction name').press('Enter');
+      const direction = page.getByRole('treeitem').filter({ hasText: 'Smoke direction' });
+      await direction.getByText('exploring').waitFor();
+      assert.equal(await direction.getAttribute('aria-level'), '2');
+      await direction.hover();
+      await page.getByRole('button', { name: 'Choose Smoke direction' }).click();
+      await direction.getByText('chosen').waitFor();
+      await direction.hover();
+      await page.getByRole('button', { name: 'New feature in Smoke direction' }).click();
+      await page.getByLabel('New feature name').fill('Direction feature');
+      await page.getByLabel('New feature name').press('Enter');
+      const directionFeature = page.getByRole('treeitem').filter({ hasText: 'Direction feature' });
+      await directionFeature.waitFor();
+      assert.equal(await directionFeature.getAttribute('aria-level'), '3');
+      await page.mouse.move(0, 0);
+      await page.getByTestId('panel-tree').screenshot({ path: 'test-results/directions.png' });
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
       // The answer is typed live, then the finished answer replaces the draft.
