@@ -95,7 +95,9 @@ The server speaks plain HTTP, so the token is only as private as the network. Us
 
 ## Desktop window
 
-`desktop/` wraps the workbench in its own window (Tauri). It does not start the server: run the server as a login service (below), and the window shows "Connecting…" until the server answers, then loads the server's own page. It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`.
+`desktop/` wraps the workbench in its own window (Tauri). It does not start the server: run the server as a login service (below), and the window shows "Connecting…" until the server answers, then loads the server's own page. It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`. Links to other sites (a PR, a link in an answer) open in your browser, since the window has no back button.
+
+On Windows the server runs in WSL2, and its `config.json` is inside the distro, where the window can't read it. WSL forwards localhost, so the default `127.0.0.1:4317` works; if you changed the port, name the server in `desktop.json` under `%USERPROFILE%\.config\initiative-workbench\`.
 
 ```sh
 # Linux needs WebKitGTK: sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev

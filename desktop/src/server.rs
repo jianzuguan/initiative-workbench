@@ -19,11 +19,12 @@ struct ServerConfig {
 
 pub const DEFAULT_PORT: u16 = 4317;
 
-/// `$XDG_CONFIG_HOME/initiative-workbench`, else `~/.config/initiative-workbench`, as the server does.
-pub fn config_dir(xdg_config_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
+/// `$XDG_CONFIG_HOME/initiative-workbench`, else `<home>/.config/initiative-workbench`, as the server does
+/// (it uses Node's `os.homedir()`, which is `USERPROFILE` on Windows: pass `std::env::home_dir()`).
+pub fn config_dir(xdg_config_home: Option<&str>, home: Option<&Path>) -> Option<PathBuf> {
     let base = match xdg_config_home.filter(|v| !v.is_empty()) {
         Some(dir) => PathBuf::from(dir),
-        None => Path::new(home.filter(|v| !v.is_empty())?).join(".config"),
+        None => home.filter(|h| !h.as_os_str().is_empty())?.join(".config"),
     };
     Some(base.join("initiative-workbench"))
 }
@@ -61,6 +62,13 @@ fn origin(text: &str) -> Option<Url> {
     }
     url.host_str()?;
     Url::parse(&url.origin().ascii_serialization()).ok()
+}
+
+/// Whether a navigation stays in the window: the app's own pages (`tauri://localhost`, or
+/// `http(s)://tauri.localhost` on Windows) and the server's page. Anything else, such as a link in an
+/// agent's answer, opens in the system browser instead, since the window has no back button.
+pub fn stays_in_window(url: &Url, server: &Url) -> bool {
+    url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || url.origin() == server.origin()
 }
 
 #[cfg(test)]
@@ -118,19 +126,35 @@ mod tests {
 
     #[test]
     fn finds_the_config_folder_like_the_server() {
+        let home = Some(Path::new("/home/zo"));
         assert_eq!(
-            config_dir(Some("/x"), Some("/home/zo")),
+            config_dir(Some("/x"), home),
             Some(PathBuf::from("/x/initiative-workbench"))
         );
         assert_eq!(
-            config_dir(Some(""), Some("/home/zo")),
+            config_dir(Some(""), home),
             Some(PathBuf::from("/home/zo/.config/initiative-workbench"))
         );
         assert_eq!(
-            config_dir(None, Some("/home/zo")),
+            config_dir(None, home),
             Some(PathBuf::from("/home/zo/.config/initiative-workbench"))
         );
         assert_eq!(config_dir(None, None), None);
-        assert_eq!(config_dir(None, Some("")), None);
+        assert_eq!(config_dir(None, Some(Path::new(""))), None);
+    }
+
+    #[test]
+    fn keeps_the_app_and_the_server_in_the_window() {
+        let server = Url::parse("http://laptop:4317/").unwrap();
+        let stays = |u: &str| stays_in_window(&Url::parse(u).unwrap(), &server);
+        assert!(stays("tauri://localhost/index.html"));
+        assert!(stays("http://tauri.localhost/index.html"));
+        assert!(stays("https://tauri.localhost/index.html"));
+        assert!(stays("http://laptop:4317/"));
+        assert!(stays("http://laptop:4317/design-system.html?x=1"));
+        assert!(!stays("http://laptop:4318/"));
+        assert!(!stays("https://laptop:4317/"));
+        assert!(!stays("https://github.com/jianzuguan/initiative-workbench/pull/1"));
+        assert!(!stays("http://evil.tauri.localhost.example/"));
     }
 }
