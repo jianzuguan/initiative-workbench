@@ -27,5 +27,29 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "packages/**",
+        "scripts/**",
+        "!packages/server/src/engines/claude-sdk/**",
+        "!packages/server/test/claude-sdk/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@anthropic-ai/claude-agent-sdk": "Only packages/server/src/engines/claude-sdk/ may import the Claude Agent SDK (CLAUDE.md)."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

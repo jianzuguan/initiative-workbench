@@ -4,14 +4,15 @@ import { CreateSessionRequest, type Health, SendMessageRequest, type Session } f
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
 import { listEvents } from '../store/events.ts';
-import { createSession, getSession, listSessions } from '../store/sessions.ts';
+import { resolvePlacement } from '../store/placement.ts';
+import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type RouteDeps = {
   db: Db;
   registry: SupervisorRegistry;
   health: Health;
-  /** Folder new sessions use as their working directory. */
+  /** Working directory for sessions outside any initiative. */
   defaultCwd: string;
   onSessionCreated(session: Session): void;
 };
@@ -26,10 +27,19 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions', async (c) => {
     const parsed = CreateSessionRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const id = randomUUID();
-    const cwd = deps.defaultCwd;
+    const { title, ...ids } = parsed.data;
+    const resolved = resolvePlacement(deps.db, ids);
+    if (!resolved.ok) return c.json({ error: resolved.error }, 400);
+    const cwd = resolved.initiative?.cwd ?? deps.defaultCwd;
     mkdirSync(cwd, { recursive: true });
-    const session = createSession(deps.db, { id, engine: deps.health.engine, title: parsed.data.title, cwd });
+    const session = createSession(deps.db, {
+      id: randomUUID(),
+      engine: deps.health.engine,
+      title,
+      cwd,
+      ...resolved.placement,
+      order: nextOrder(siblingSessions(deps.db, resolved.placement)),
+    });
     deps.onSessionCreated(session);
     return c.json(session, 201);
   });

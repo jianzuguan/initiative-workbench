@@ -1,0 +1,338 @@
+import type { Options, PermissionResult, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { describe, expect, it, vi } from 'vitest';
+import { createClaudeSdkEngine, type QueryFn } from '../../src/engines/claude-sdk/adapter.ts';
+import type { EngineBatch, SessionSpec } from '../../src/engines/types.ts';
+
+/**
+ * A stand-in for the SDK's query(): records the options and prompts it was given, and yields
+ * whatever messages the test pushes. No process, no network, no credentials.
+ */
+function fakeQuery() {
+  let options: Options | undefined;
+  const prompts: SDKUserMessage[] = [];
+  const outbox: SDKMessage[] = [];
+  let wake: (() => void) | undefined;
+  let closed = false;
+  const calls = { interrupt: vi.fn(async () => {}), setPermissionMode: vi.fn(async () => {}), close: vi.fn() };
+
+  const query = ((args: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => {
+    options = args.options;
+    (async () => {
+      for await (const message of args.prompt) prompts.push(message);
+    })();
+    async function* messages() {
+      while (!closed) {
+        while (outbox.length) yield outbox.shift() as SDKMessage;
+        if (closed) return;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+    }
+    return Object.assign(messages(), {
+      interrupt: calls.interrupt,
+      setPermissionMode: calls.setPermissionMode,
+      close: () => {
+        calls.close();
+        closed = true;
+        wake?.();
+      },
+    }) as unknown as Query;
+  }) as unknown as QueryFn;
+
+  return {
+    query,
+    calls,
+    prompts,
+    get options() {
+      if (!options) throw new Error('query() was not called');
+      return options;
+    },
+    emit(message: unknown) {
+      outbox.push(message as SDKMessage);
+      wake?.();
+    },
+    /** The process exits: the message stream ends. */
+    close() {
+      closed = true;
+      wake?.();
+    },
+  };
+}
+
+const spec: SessionSpec = {
+  sessionId: 'sess-1',
+  cwd: '/work',
+  additionalDirectories: ['/extra'],
+  permissionMode: 'default',
+};
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const signal = () => new AbortController().signal;
+
+async function start(overrides: Partial<SessionSpec> = {}, env: NodeJS.ProcessEnv = {}) {
+  const fake = fakeQuery();
+  const batches: EngineBatch[] = [];
+  const engine = createClaudeSdkEngine({ env, authMode: 'oauth', query: fake.query });
+  const session = await engine.start({ ...spec, ...overrides }, (batch) => batches.push(batch));
+  const bodies = () => batches.flatMap((batch) => batch.bodies);
+  return { fake, batches, bodies, session };
+}
+
+describe('claude-sdk adapter', () => {
+  it('starts a new session with our session id and the agreed options', async () => {
+    const { fake, session } = await start({}, { CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_API_KEY: 'sk-x' });
+    expect(session.engineSessionId).toBe('sess-1');
+    expect(fake.options).toMatchObject({
+      cwd: '/work',
+      additionalDirectories: ['/extra'],
+      settingSources: ['user', 'project', 'local'],
+      permissionMode: 'default',
+      includePartialMessages: false,
+      systemPrompt: { type: 'preset', preset: 'claude_code' },
+      sessionId: 'sess-1',
+    });
+    expect(fake.options.resume).toBeUndefined();
+    expect(fake.options.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'tok' });
+    await session.stop();
+  });
+
+  it('resumes an existing engine session', async () => {
+    const { fake, session } = await start({ resume: { engineSessionId: 'engine-9' } });
+    expect(session.engineSessionId).toBe('engine-9');
+    expect(fake.options.resume).toBe('engine-9');
+    expect(fake.options.sessionId).toBeUndefined();
+    expect(fake.options.forkSession).toBeUndefined();
+    await session.stop();
+  });
+
+  it('forks into a new session id, optionally at a message', async () => {
+    const { fake, session } = await start({ resume: { engineSessionId: 'engine-9', fork: { upToMessageId: 'm-5' } } });
+    expect(session.engineSessionId).toBe('sess-1');
+    expect(fake.options).toMatchObject({
+      resume: 'engine-9',
+      forkSession: true,
+      sessionId: 'sess-1',
+      resumeSessionAt: 'm-5',
+    });
+    await session.stop();
+  });
+
+  it('sends user messages into the prompt stream and normalizes what comes back', async () => {
+    const { fake, bodies, batches, session } = await start();
+    await session.send('hello');
+    await tick();
+    expect(fake.prompts).toEqual([
+      { type: 'user', message: { role: 'user', content: 'hello' }, parent_tool_use_id: null },
+    ]);
+    const message = { type: 'system', subtype: 'session_state_changed', state: 'running', uuid: 'u', session_id: 's' };
+    fake.emit(message);
+    await tick();
+    expect(batches.at(-1)).toEqual({ raw: message, bodies: [{ type: 'status', status: 'running' }] });
+    expect(bodies()[0]).toEqual({ type: 'status', status: 'running' });
+    await session.stop();
+  });
+
+  it('turns a tool permission into an event and waits for the answer', async () => {
+    const { fake, bodies, session } = await start();
+    const suggestions = [
+      { type: 'addRules', rules: [{ toolName: 'Bash' }], behavior: 'allow', destination: 'session' },
+    ];
+    const decision = fake.options.canUseTool?.('Bash', { command: 'rm -rf build' }, {
+      signal: signal(),
+      suggestions,
+      decisionReason: 'Not in allow list',
+      toolUseID: 't1',
+    } as never) as Promise<PermissionResult>;
+    const event = bodies().find((body) => body.type === 'permission');
+    expect(event).toMatchObject({ toolName: 'Bash', input: { command: 'rm -rf build' }, reason: 'Not in allow list' });
+    expect(bodies()).toContainEqual({ type: 'status', status: 'requires_action' });
+
+    let settled = false;
+    decision.then(() => {
+      settled = true;
+    });
+    await tick();
+    expect(settled).toBe(false);
+
+    if (event?.type !== 'permission') throw new Error('no permission event');
+    await session.answer(event.requestId, { kind: 'permission', decision: 'allow', remember: true });
+    expect(await decision).toEqual({
+      behavior: 'allow',
+      updatedInput: { command: 'rm -rf build' },
+      updatedPermissions: suggestions,
+    });
+    await expect(session.answer(event.requestId, { kind: 'permission', decision: 'allow' })).rejects.toThrow();
+    await session.stop();
+  });
+
+  it('denies with the user message', async () => {
+    const { fake, bodies, session } = await start();
+    const decision = fake.options.canUseTool?.('Write', { file_path: '/x' }, { signal: signal() } as never);
+    const event = bodies().find((body) => body.type === 'permission');
+    if (event?.type !== 'permission') throw new Error('no permission event');
+    await session.answer(event.requestId, { kind: 'permission', decision: 'deny', message: 'Not that file' });
+    expect(await decision).toEqual({ behavior: 'deny', message: 'Not that file' });
+    await session.stop();
+  });
+
+  it('answers AskUserQuestion by allowing it with the answers added to its input', async () => {
+    const { fake, bodies, session } = await start();
+    const input = {
+      questions: [
+        {
+          question: 'Which database?',
+          header: 'DB',
+          multiSelect: false,
+          options: [
+            { label: 'SQLite', description: 'File' },
+            { label: 'Postgres', description: 'Server' },
+          ],
+        },
+      ],
+    };
+    const decision = fake.options.canUseTool?.('AskUserQuestion', input, { signal: signal() } as never);
+    const event = bodies().find((body) => body.type === 'question');
+    expect(event).toMatchObject({ questions: [{ question: 'Which database?', options: ['SQLite', 'Postgres'] }] });
+    if (event?.type !== 'question') throw new Error('no question event');
+    await expect(session.answer(event.requestId, { kind: 'permission', decision: 'allow' })).rejects.toThrow();
+    await session.answer(event.requestId, { kind: 'question', answers: { 'Which database?': 'SQLite' } });
+    expect(await decision).toEqual({
+      behavior: 'allow',
+      updatedInput: { ...input, answers: { 'Which database?': 'SQLite' } },
+    });
+    await session.stop();
+  });
+
+  it('interrupts the query, denies open requests and reports the turn as interrupted', async () => {
+    const { fake, bodies, session } = await start();
+    await session.send('run it');
+    const decision = fake.options.canUseTool?.('Bash', { command: 'sleep 99' }, { signal: signal() } as never);
+    await session.interrupt();
+    expect(fake.calls.interrupt).toHaveBeenCalledOnce();
+    expect(await decision).toMatchObject({ behavior: 'deny' });
+    fake.emit({
+      type: 'result',
+      subtype: 'error_during_execution',
+      duration_ms: 10,
+      total_cost_usd: 0.01,
+      errors: ['aborted'],
+      uuid: 'r',
+      session_id: 's',
+    });
+    await tick();
+    expect(bodies()).toContainEqual({ type: 'final', result: 'interrupted', costUsd: 0.01, durationMs: 10 });
+    expect(bodies().some((body) => body.type === 'error')).toBe(false);
+    await session.stop();
+  });
+
+  it('ignores an interrupt while idle, so the next turn keeps its real result', async () => {
+    const { fake, bodies, session } = await start();
+    await session.interrupt();
+    expect(fake.calls.interrupt).not.toHaveBeenCalled();
+    await session.send('run tests');
+    fake.emit({
+      type: 'result',
+      subtype: 'error_max_turns',
+      duration_ms: 5,
+      total_cost_usd: 0,
+      errors: ['max turns'],
+      uuid: 'r',
+      session_id: 's',
+    });
+    await tick();
+    expect(bodies().some((body) => body.type === 'final' && body.result === 'interrupted')).toBe(false);
+    expect(bodies().some((body) => body.type === 'error')).toBe(true);
+    await session.stop();
+  });
+
+  it('clears the interrupt flag when interrupt() throws', async () => {
+    const { fake, bodies, session } = await start();
+    await session.send('go');
+    fake.calls.interrupt.mockRejectedValueOnce(new Error('transport closed'));
+    await expect(session.interrupt()).rejects.toThrow('transport closed');
+    fake.emit({
+      type: 'result',
+      subtype: 'success',
+      result: 'done',
+      duration_ms: 1,
+      total_cost_usd: 0,
+      uuid: 'r',
+      session_id: 's',
+    });
+    await tick();
+    expect(bodies()).toContainEqual(expect.objectContaining({ type: 'final', result: 'success' }));
+    await session.stop();
+  });
+
+  it('keeps waiting for input until every open request is answered', async () => {
+    const { fake, bodies, session } = await start();
+    fake.options.canUseTool?.('Bash', { command: 'a' }, { signal: signal() } as never);
+    fake.options.canUseTool?.('Bash', { command: 'b' }, { signal: signal() } as never);
+    const [first, second] = bodies().flatMap((body) => (body.type === 'permission' ? [body.requestId] : []));
+    await session.answer(first as string, { kind: 'permission', decision: 'allow' });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'requires_action' });
+    await session.answer(second as string, { kind: 'permission', decision: 'deny' });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'running' });
+    await session.stop();
+  });
+
+  it('reports a request Claude cancels, and refuses a late answer to it', async () => {
+    const { fake, bodies, session } = await start();
+    const controller = new AbortController();
+    const decision = fake.options.canUseTool?.('Bash', { command: 'a' }, { signal: controller.signal } as never);
+    const requestId = bodies().flatMap((body) => (body.type === 'permission' ? [body.requestId] : []))[0] as string;
+    controller.abort();
+    expect(await decision).toMatchObject({ behavior: 'deny' });
+    expect(bodies()).toContainEqual({
+      type: 'meta',
+      kind: 'request_cancelled',
+      data: { requestId, reason: 'Cancelled by Claude' },
+    });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'running' });
+    await expect(session.answer(requestId, { kind: 'permission', decision: 'allow' })).rejects.toThrow(
+      'No pending request',
+    );
+    await session.stop();
+  });
+
+  it('reports each request it denies on stop', async () => {
+    const { fake, bodies, session } = await start();
+    fake.options.canUseTool?.('Bash', { command: 'a' }, { signal: signal() } as never);
+    await session.stop();
+    expect(bodies()).toContainEqual(expect.objectContaining({ type: 'meta', kind: 'request_cancelled' }));
+  });
+
+  it('refuses to send once the Claude Code process has ended', async () => {
+    const { fake, bodies, session } = await start();
+    fake.close();
+    await tick();
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'stopped' });
+    await expect(session.send('hello?')).rejects.toThrow('ended');
+  });
+
+  it('forwards permission mode changes', async () => {
+    const { fake, session } = await start();
+    await session.setPermissionMode('acceptEdits');
+    expect(fake.calls.setPermissionMode).toHaveBeenCalledWith('acceptEdits');
+    await session.stop();
+  });
+
+  it('stops: ends input, closes the query, denies open requests and reports stopped', async () => {
+    const { fake, bodies, session } = await start();
+    const decision = fake.options.canUseTool?.('Bash', { command: 'ls' }, { signal: signal() } as never);
+    await session.stop();
+    expect(fake.calls.close).toHaveBeenCalledOnce();
+    expect(await decision).toMatchObject({ behavior: 'deny' });
+    expect(bodies().at(-1)).toEqual({ type: 'status', status: 'stopped' });
+    await expect(session.send('more')).rejects.toThrow();
+  });
+
+  it('cancels a request when the SDK aborts it', async () => {
+    const { fake, session } = await start();
+    const controller = new AbortController();
+    const decision = fake.options.canUseTool?.('Bash', { command: 'ls' }, { signal: controller.signal } as never);
+    controller.abort();
+    expect(await decision).toMatchObject({ behavior: 'deny' });
+    await session.stop();
+  });
+});

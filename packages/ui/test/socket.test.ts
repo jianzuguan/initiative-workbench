@@ -141,6 +141,11 @@ describe('connectSocket', () => {
       status: 'idle',
       createdAt: 'now',
       closedAt: null,
+      initiativeId: null,
+      groupId: null,
+      featureId: null,
+      workItemId: null,
+      order: 0,
     };
     latest().receive({ type: 'session', session } as ServerMessage);
     latest().onmessage?.({ data: JSON.stringify({ type: 'session' }) });

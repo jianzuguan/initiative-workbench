@@ -90,6 +90,30 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 ## 2026-12-14: Design-system rules enforced by a script, not a lint plugin
 `scripts/check-design-system.ts` (run by `pnpm lint`) rejects raw elements, `className`/`style`, hex colours and stylesheets in feature code. A unit test requires a catalogue entry for every exported component. Simple regexes; refine if they produce false positives.
 
+## 2026-12-14: "Unsorted" is a bucket, not an initiative
+Sessions created before milestone 3, or without a placement, have a null `initiative_id`. The migration creates no initiative; `GET /api/tree` returns them under `unsorted`, and their working directory stays `<data>/initiatives/unsorted`, so the slug `unsorted` is reserved. A real "Unsorted" row would need special cases for archiving, renaming and moving.
+
+## 2026-12-14: Ordering is a dense 0..n-1 integer per sibling list
+`organization/reorder.ts` moves an item to an index and renumbers its siblings, returning only the rows that changed. Simpler than fractional keys and fine at personal scale (tens of siblings). `POST /api/move` does the re-parent and renumber in one transaction.
+
+## 2026-12-14: Where a session sits in the tree
+A session with a feature sits under the feature; otherwise under its group; otherwise directly under its initiative. Groups and features stay in their initiative when moved (cross-initiative moves would have to move every descendant). Archived initiatives and groups are left out of the tree with everything under them; closed features stay, for the UI to dim.
+
+## 2026-12-14: Feature status edge cases
+Beyond PLAN §1.1: `changes_requested` counts as in review; draft PRs count as not yet in review; closed (unmerged) PRs are ignored when deciding "all merged", and a feature with no live PR is planned.
+
+## 2026-12-14: The `tree` WebSocket message carries no data
+`{type:'tree'}` only says "refetch `GET /api/tree`". The tree is small and one fetch keeps a single source of truth. Session status changes already send `session` messages, so the UI refetches the tree on those too instead of the server sending both.
+
+## 2026-12-14: Staying on TypeScript 6
+Zo's choice ("let's stick with TypeScript 6 for now"), even though TypeScript 7 (the native compiler) type-checked this repo clean and was 3 to 5 times faster. Revisit when Zo wants to.
+
+## 2026-12-14: Claude Agent SDK adapter shape
+One long-lived `query()` per running session, fed by an input queue, so messages can be sent mid-turn and `interrupt()`/`setPermissionMode()` work. `canUseTool` never auto-allows: it emits a `permission` or `question` event and parks the SDK's promise in a map keyed by a request id until `answer()` (the SDK has no timeout; see PLAN risks). AskUserQuestion is answered as `allow` with `updatedInput: {...input, answers}`; "remember" returns the SDK's own `suggestions` as `updatedPermissions`. Interrupt and stop deny whatever is still parked. New sessions pass our session id as `sessionId`, so the engine id is known before Claude replies. The SDK is pinned exactly and only `engines/claude-sdk/` may import it (Biome `noRestrictedImports`).
+
+## 2026-12-14: Default engine is `claude-sdk`; secrets come from `<config>/env`
+Zo's tool is for real work, so a fresh install runs Claude, and refuses to start without `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY` in api-key mode) rather than failing at the first message. The server reads `~/.config/initiative-workbench/env` itself (the systemd unit already did), so `pnpm start` behaves the same; shell variables win. Tests and the smoke test pin `engine: 'fake'`.
+
 ## 2026-12-14: Coverage is reported, not enforced (yet)
 `pnpm test` prints a v8 text summary over `packages/*/src` (excluding migrations, the catalogue page and entry files). No thresholds: the React components are covered by the smoke test, which v8 coverage in Vitest doesn't see, so a threshold now would push toward low-value component tests. Revisit once the UI has logic worth unit testing.
 
@@ -99,5 +123,8 @@ Zo asked for one place for all reusable UI, tested and browsable. The folder is 
 ## 2026-12-14: A steered turn counts as interrupted
 When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
 
+## 2026-12-15: Quick idea capture is part of the voice milestone, storage first
+Zo wants to capture random ideas in one click, by voice, without breaking focus, and review them later. It reuses M6's recording and cleanup, so it lives in M6. The first iteration only stores ideas (their own `Idea` table, not inbox items, so they don't add to the attention queue) and lists them; how an agent picks one up is left open on purpose.
+
 ## 2026-12-15: Mutation testing with Stryker, enforced in CI at 90%
-Coverage says a line ran; mutation testing says a test would fail if that line were wrong. Stryker (with its Vitest runner) mutates server logic, the shared contract and the UI's socket and render code, and runs only the tests that cover each mutant. The first run scored 68%. It found real gaps: error bodies the routes never asserted, `markInterruptedSessions` with no test, hub unsubscribe and session broadcast, socket session routing, half the XDG variables, contract enum values, and several turn-building edge cases. New tests raised the score to about 98%. The remaining survivors are equivalent mutants (for example `socket?.close()` where the socket always exists), so the CI job runs in parallel with `verify` and fails below 90%. Entry points, wiring and thin I/O wrappers (`main.ts`, `app.ts`, `db/open.ts`, `ui/api/http.ts`) and the fake engine are excluded, because the smoke test, not unit tests, exercises them. It isn't part of `pnpm verify`, which stays fast.
+Coverage says a line ran; mutation testing says a test would fail if that line were wrong. Stryker (with its Vitest runner) mutates server logic, the shared contract and the UI's socket and render code, and runs only the tests that cover each mutant. The first run scored 68%. It found real gaps: error bodies the routes never asserted, `markInterruptedSessions` with no test, hub unsubscribe and session broadcast, socket session routing, half the XDG variables, contract enum values, and several turn-building edge cases. New tests raised the score to about 98%. Merging main brought in the Claude SDK adapter and the initiative model, which dropped it to 83%; tests for the organization routes, moves, placement errors and the organization contract brought it back to 93%. The biggest remaining gap is the SDK adapter's interrupt and error paths. The remaining survivors are equivalent mutants (for example `socket?.close()` where the socket always exists), so the CI job runs in parallel with `verify` and fails below 90%. Entry points, wiring and thin I/O wrappers (`main.ts`, `app.ts`, `db/open.ts`, `ui/api/http.ts`) and the fake engine are excluded, because the smoke test, not unit tests, exercises them. It isn't part of `pnpm verify`, which stays fast.
