@@ -1,6 +1,7 @@
 import type { EngineEventBody, InboxItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
+import { inboxItems } from '../src/db/schema.ts';
 import type { AnswerPayload } from '../src/engines/types.ts';
 import { inboxRoutes } from '../src/http/inbox.ts';
 import { inboxChanges } from '../src/inbox/rules.ts';
@@ -118,6 +119,44 @@ describe('inbox routes', () => {
     ]);
     expect(await s.list()).toEqual([]);
     expect(s.changes()).toBe(1);
+  });
+
+  it('closes a request whose session no longer exists', async () => {
+    const s = setup();
+    createSession(s.db, { id: 'gone', engine: 'fake', title: 'g', cwd: '/' });
+    const item = s.raise('gone', permission);
+    expect((await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow' }))[0]).toBe(409);
+    expect(s.db.select({ r: inboxItems.resolution }).from(inboxItems).get()).toEqual({ r: 'expired' });
+  });
+
+  it('records an answered request as answered, and explains a malformed answer', async () => {
+    const s = setup();
+    const item = s.raise('s', permission);
+    const [status, body] = await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'maybe' });
+    expect(status).toBe(400);
+    expect((body as { error: string }).error).toContain('decision');
+    await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow' });
+    expect(s.db.select({ r: inboxItems.resolution }).from(inboxItems).get()).toEqual({ r: 'answered' });
+  });
+
+  it('uses the real clock by default', async () => {
+    const db = openDb(':memory:');
+    const app = inboxRoutes({ db, registry: { get: () => undefined }, onInboxChanged: () => {} });
+    createSession(db, { id: 's', engine: 'fake', title: 's', cwd: '/' });
+    applyInboxChanges(
+      db,
+      's',
+      inboxChanges({ sessionId: 's', seq: 1, createdAt: 't', body: { type: 'final', result: 'success' } }),
+      't',
+    );
+    const [item] = (await (await app.request('/inbox')).json()) as InboxItem[];
+    const response = await app.request(`/inbox/${item?.id}/snooze`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"minutes":1}',
+    });
+    const { snoozedUntil } = (await response.json()) as { snoozedUntil: string };
+    expect(Math.abs(Date.parse(snoozedUntil) - (Date.now() + 60_000))).toBeLessThan(5_000);
   });
 
   it('snoozes an item for some minutes', async () => {

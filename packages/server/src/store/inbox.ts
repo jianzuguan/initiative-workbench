@@ -23,7 +23,6 @@ const LIVE = ['open', 'snoozed'];
 
 /** Applies one session's inbox changes in a transaction. Returns whether anything changed. */
 export function applyInboxChanges(db: Db, sessionId: string, changes: InboxChange[], now: string): boolean {
-  if (!changes.length) return false;
   return db.transaction(() => {
     let changed = false;
     for (const change of changes) {
