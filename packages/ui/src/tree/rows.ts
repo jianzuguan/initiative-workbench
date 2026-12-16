@@ -19,6 +19,8 @@ export type Row = {
   initiativeId: string | null;
   /** The key of the row this one sits under; null at the top level. */
   parentKey: string | null;
+  /** A session shown in Unsorted only because its initiative or group was archived. */
+  orphaned?: boolean;
 };
 
 export const UNSORTED_KEY = 'unsorted:';
@@ -34,7 +36,18 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   const sessions = (list: Session[], depth: number, initiativeId: string | null, parentKey: string) => {
     for (const s of list) {
       const key = `session:${s.id}`;
-      rows.push({ key, kind: 'session', id: s.id, depth, label: s.title, status: s.status, initiativeId, parentKey });
+      const row: Row = {
+        key,
+        kind: 'session',
+        id: s.id,
+        depth,
+        label: s.title,
+        status: s.status,
+        initiativeId,
+        parentKey,
+      };
+      if (parentKey === UNSORTED_KEY && (s.initiativeId || s.groupId || s.featureId)) row.orphaned = true;
+      rows.push(row);
     }
   };
   const group = (node: TreeGroup, depth: number, initiativeId: string, parentKey: string) => {
@@ -152,8 +165,9 @@ export function dropMove(
   const target = byKey.get(targetKey);
   if (!dragged || !target || dragged.key === target.key || dragged.kind === 'unsorted') return undefined;
   const kind = dragged.kind;
+  // The server counts only sessions really placed in Unsorted, not ones that landed there when their place was archived.
   const under = (parentKey: string | null) =>
-    rows.filter((r) => r.parentKey === parentKey && r.kind === kind && r.key !== dragged.key);
+    rows.filter((r) => r.parentKey === parentKey && r.kind === kind && r.key !== dragged.key && !r.orphaned);
   const within = (row: Row | undefined, key: string): boolean =>
     !!row && (row.key === key || within(row.parentKey ? byKey.get(row.parentKey) : undefined, key));
   const parentId = (parent: Row | undefined) => (!parent || parent.kind === 'unsorted' ? null : parent.id);
@@ -170,7 +184,7 @@ export function dropMove(
     return { kind, id: dragged.id, parentId: parentId(target), index: under(target.key).length };
   }
 
-  if (target.kind !== kind) return undefined;
+  if (target.kind !== kind || target.orphaned) return undefined;
   if ((kind === 'group' || kind === 'feature') && target.initiativeId !== dragged.initiativeId) return undefined;
   if (kind === 'group' && within(target, dragged.key)) return undefined;
   const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);

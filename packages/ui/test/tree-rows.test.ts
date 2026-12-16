@@ -272,4 +272,23 @@ describe('dropMove', () => {
     expect(drop('session:s-i', 'session:nope', 'after')).toBeUndefined();
     expect(drop(UNSORTED_KEY, 'initiative:i', 'before')).toBeUndefined();
   });
+
+  it('counts only sessions really in Unsorted, not ones left there by an archived place', () => {
+    const orphan = { ...session('s-o'), initiativeId: 'gone' } as Session;
+    const withOrphan: Tree = {
+      ...big,
+      unsorted: { counts: counts(), sessions: [orphan, session('s-u'), session('s-v')] },
+    };
+    expect(toRows(withOrphan, new Set()).find((r) => r.id === 's-o')).toMatchObject({ orphaned: true });
+    expect(toRows(withOrphan, new Set()).find((r) => r.id === 's-u')?.orphaned).toBeUndefined();
+    expect(dropMove(withOrphan, 'session:s-i', 'session:s-u', 'after')).toEqual({
+      kind: 'session',
+      id: 's-i',
+      parentId: null,
+      index: 1,
+    });
+    expect(dropMove(withOrphan, 'session:s-i', UNSORTED_KEY, 'inside')).toMatchObject({ index: 2 });
+    expect(dropMove(withOrphan, 'session:s-i', 'session:s-o', 'before')).toBeUndefined();
+    expect(dropMove(withOrphan, 'session:s-o', 'feature:f', 'inside')).toMatchObject({ id: 's-o', parentId: 'f' });
+  });
 });

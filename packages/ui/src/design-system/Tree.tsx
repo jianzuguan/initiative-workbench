@@ -24,7 +24,7 @@ export type RowDrag = {
   onDrop(position: DropPosition): void;
 };
 
-/** Top quarter: before; bottom quarter: after; the middle: inside (for nodes that have children). */
+/** Top quarter: before; bottom quarter: after; the middle: inside, when nesting here is allowed (else halves). */
 function positionAt(event: DragEvent<HTMLElement>, canNest: boolean): DropPosition {
   const box = event.currentTarget.getBoundingClientRect();
   const y = (event.clientY - box.top) / (box.height || 1);
@@ -80,7 +80,7 @@ export function TreeRow({
     },
     onDragEnd: () => drag.onEnd(),
     onDragOver: (e: DragEvent<HTMLElement>) => {
-      const position = positionAt(e, expanded !== undefined);
+      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
       if (!drag.accepts(position)) {
         setOver(undefined);
         return;
@@ -92,7 +92,7 @@ export function TreeRow({
     onDrop: (e: DragEvent<HTMLElement>) => {
       e.preventDefault();
       setOver(undefined);
-      const position = positionAt(e, expanded !== undefined);
+      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
       if (drag.accepts(position)) drag.onDrop(position);
     },
   };
