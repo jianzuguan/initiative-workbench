@@ -101,6 +101,42 @@ describe('claude-sdk adapter', () => {
     expect(calls).toEqual([['orig']]);
   });
 
+  it('forks with the sessions’ config dir, one fork at a time, and restores the env after', async () => {
+    const before = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = '/process';
+    const seen: (string | undefined)[] = [];
+    let active = 0;
+    const engine = createClaudeSdkEngine({
+      env: { CLAUDE_CONFIG_DIR: '/from-env-file' },
+      authMode: 'oauth',
+      forkSession: async (id) => {
+        active += 1;
+        seen.push(`${process.env.CLAUDE_CONFIG_DIR} ${active}`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        active -= 1;
+        if (id === 'bad') throw new Error('missing');
+        return { sessionId: `${id}-copy` };
+      },
+    });
+    const results = await Promise.allSettled([engine.fork('a'), engine.fork('bad'), engine.fork('c')]);
+    expect(results.map((r) => (r.status === 'fulfilled' ? r.value : (r.reason as Error).message))).toEqual([
+      'a-copy',
+      'missing',
+      'c-copy',
+    ]);
+    expect(seen).toEqual(['/from-env-file 1', '/from-env-file 1', '/from-env-file 1']);
+    expect(process.env.CLAUDE_CONFIG_DIR).toBe('/process');
+    const unset = createClaudeSdkEngine({
+      env: {},
+      authMode: 'oauth',
+      forkSession: async () => ({ sessionId: String(process.env.CLAUDE_CONFIG_DIR) }),
+    });
+    expect(await unset.fork('x')).toBe('undefined');
+    expect(process.env.CLAUDE_CONFIG_DIR).toBe('/process');
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = before;
+  });
+
   it('starts a new session with our session id and the agreed options', async () => {
     const { fake, session } = await start({}, { CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_API_KEY: 'sk-x' });
     expect(session.engineSessionId).toBe('sess-1');

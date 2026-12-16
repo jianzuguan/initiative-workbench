@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
-import { createBranch, keepBranch, setArchived } from '../store/branch.ts';
+import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { resolvePlacement } from '../store/placement.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
@@ -25,6 +25,8 @@ const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
 
 export function apiRoutes(deps: RouteDeps): Hono {
   const api = new Hono();
+  /** Sessions being forked right now: a message sent meanwhile would be in one copy but not the other. */
+  const forking = new Set<string>();
 
   api.get('/health', (c) => c.json(deps.health));
 
@@ -64,6 +66,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const supervisor = deps.registry.get(c.req.param('id'));
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
     if (getSession(deps.db, c.req.param('id'))?.archivedAt) return c.json({ error: 'This session is archived' }, 409);
+    if (forking.has(c.req.param('id'))) return c.json({ error: 'Branching this session; send again in a moment' }, 409);
     const parsed = SendMessageRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // The turn streams over the WebSocket; the request only confirms it was accepted.
@@ -100,19 +103,23 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (parent.engine !== deps.health.engine) {
       return c.json({ error: `This session ran on another engine (${parent.engine})` }, 409);
     }
-    let engineSessionId: string;
+    if (forking.has(parent.id)) return c.json({ error: 'This session is already being branched' }, 409);
+    forking.add(parent.id);
+    let session: Session;
     try {
-      engineSessionId = await deps.fork(parent.engineSessionId);
+      const engineSessionId = await deps.fork(parent.engineSessionId);
+      const { title, temporary } = parsed.data;
+      session = createBranch(deps.db, parent, {
+        id: randomUUID(),
+        engineSessionId,
+        title: title ?? `${parent.title} (${temporary ? 'aside' : 'branch'})`,
+        temporary,
+      });
     } catch (error) {
       return c.json({ error: `Could not fork the conversation: ${(error as Error).message}` }, 502);
+    } finally {
+      forking.delete(parent.id);
     }
-    const { title, temporary } = parsed.data;
-    const session = createBranch(deps.db, parent, {
-      id: randomUUID(),
-      engineSessionId,
-      title: title ?? `${parent.title} (${temporary ? 'aside' : 'branch'})`,
-      temporary,
-    });
     deps.onSessionCreated(session);
     return c.json(session, 201);
   });
@@ -131,7 +138,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions/:id/archive', async (c) => {
     const id = c.req.param('id');
     if (!getSession(deps.db, id)) return c.json({ error: 'Not found' }, 404);
-    const changed = setArchived(deps.db, id, new Date().toISOString());
+    const changed = archiveSession(deps.db, id, new Date().toISOString());
     await Promise.all(changed.map((s) => deps.registry.retire(s.id)));
     for (const s of changed) deps.onSessionCreated(s);
     return c.json(changed);
@@ -142,7 +149,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (!session) return c.json({ error: 'Not found' }, 404);
     const parent = session.parentSessionId ? getSession(deps.db, session.parentSessionId) : undefined;
     if (parent?.archivedAt) return c.json({ error: 'Restore the session it was branched from first' }, 409);
-    const changed = setArchived(deps.db, session.id, null);
+    const changed = restoreSession(deps.db, session.id);
     for (const s of changed) deps.onSessionCreated(s);
     return c.json(changed);
   });

@@ -46,6 +46,36 @@ describe('SessionSupervisor with the fake engine', () => {
     expect(registry.get('missing')).toBeUndefined();
   });
 
+  it('stops a process that finishes starting after the session was stopped', async () => {
+    const db = openDb(':memory:');
+    createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+    const base = createFakeEngine();
+    let release: () => void = () => {};
+    const stopped: string[] = [];
+    const engine = {
+      ...base,
+      start: async (...args: Parameters<typeof base.start>) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        const session = await base.start(...args);
+        return {
+          ...session,
+          stop: async () => {
+            stopped.push('late');
+          },
+        };
+      },
+    };
+    const registry = new SupervisorRegistry(db, engine, { onEvents: () => {}, onSession: () => {} });
+    const sending = registry.get('s1')?.send('hello');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await registry.retire('s1');
+    release();
+    await expect(sending).rejects.toThrow('The session was stopped while its engine was starting');
+    expect(stopped).toEqual(['late']);
+    // No turn ran in the unwanted process.
+    expect(listEvents(db, 's1').some((e) => e.body.type === 'text' || e.body.type === 'final')).toBe(false);
+  });
+
   it('retires a session: stops its process and starts afresh next time', async () => {
     const db = openDb(':memory:');
     createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });

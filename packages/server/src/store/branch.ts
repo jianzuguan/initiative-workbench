@@ -3,7 +3,7 @@ import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { sessions } from '../db/schema.ts';
 import { copyEvents } from './events.ts';
-import { childSessions, createSession, getSession, nextOrder, sessionSubtree } from './sessions.ts';
+import { childSessions, createSession, getSession, nextOrder, sessionSubtree, siblingSessions } from './sessions.ts';
 
 /**
  * Creates a branch of `parent`: same place in the tree, same working folder, the parent's history
@@ -35,12 +35,34 @@ export function createBranch(
 }
 
 /**
- * Archives (or, with `null`, restores) a session together with every branch below it, so a branch
- * never shows without its parent. Returns the sessions changed.
+ * Archives a session together with every branch below it that is still live, so a branch never
+ * shows without its parent. They all get the same time, which is how restoring finds them.
+ * Returns the sessions changed.
  */
-export function setArchived(db: Db, id: string, archivedAt: string | null): Session[] {
-  const ids = sessionSubtree(db, id).map((s) => s.id);
+export function archiveSession(db: Db, id: string, archivedAt: string): Session[] {
+  const ids = sessionSubtree(db, id)
+    .filter((s) => !s.archivedAt)
+    .map((s) => s.id);
   db.update(sessions).set({ archivedAt }).where(inArray(sessions.id, ids)).run();
+  return ids.flatMap((sessionId) => getSession(db, sessionId) ?? []);
+}
+
+/**
+ * Restores what one archive took away: the session and the branches archived with it, not ones
+ * archived on their own before. A top-level session goes last in its place, since its old
+ * position may have been taken meanwhile. Returns the sessions changed.
+ */
+export function restoreSession(db: Db, id: string): Session[] {
+  const [root, ...below] = sessionSubtree(db, id);
+  if (!root?.archivedAt) return [];
+  const ids = [root, ...below].filter((s) => s.archivedAt === root.archivedAt).map((s) => s.id);
+  db.transaction(() => {
+    if (!root.parentSessionId) {
+      const order = nextOrder(siblingSessions(db, root));
+      db.update(sessions).set({ order }).where(eq(sessions.id, root.id)).run();
+    }
+    db.update(sessions).set({ archivedAt: null }).where(inArray(sessions.id, ids)).run();
+  });
   return ids.flatMap((sessionId) => getSession(db, sessionId) ?? []);
 }
 

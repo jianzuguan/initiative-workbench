@@ -38,12 +38,19 @@ export function createClaudeSdkEngine(opts: {
 }): EngineAdapter {
   const query = opts.query ?? sdkQuery;
   const forkSession = opts.forkSession ?? sdkForkSession;
+  let forks: Promise<unknown> = Promise.resolve();
 
   return {
     id: 'claude-sdk',
-    // The SDK copies the transcript file; no process starts, so no auth or env is involved.
-    async fork(engineSessionId) {
-      return (await forkSession(engineSessionId)).sessionId;
+    // The SDK copies the transcript file in this process, with no subprocess. It finds transcripts
+    // through CLAUDE_CONFIG_DIR, which sessions get from `opts.env` (the app's env file), so that
+    // value is applied to this process for the duration of the copy. Forks run one at a time.
+    fork(engineSessionId) {
+      const run = forks.then(() =>
+        withConfigDir(opts.env.CLAUDE_CONFIG_DIR, async () => (await forkSession(engineSessionId)).sessionId),
+      );
+      forks = run.catch(() => undefined);
+      return run;
     },
     async start(
       spec: SessionSpec,
@@ -216,4 +223,19 @@ export function createClaudeSdkEngine(opts: {
       };
     },
   };
+}
+
+/** Runs `work` with `process.env.CLAUDE_CONFIG_DIR` set to `dir` (or unset), then puts it back. */
+export async function withConfigDir<T>(dir: string | undefined, work: () => Promise<T>): Promise<T> {
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  const set = (value: string | undefined) => {
+    if (value === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = value;
+  };
+  set(dir);
+  try {
+    return await work();
+  } finally {
+    set(before);
+  }
 }

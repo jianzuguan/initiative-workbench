@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
-import { createBranch, keepBranch, setArchived } from '../src/store/branch.ts';
+import { archiveSession, createBranch, keepBranch, restoreSession } from '../src/store/branch.ts';
 import { appendEvents, listEvents } from '../src/store/events.ts';
 import { createFeature } from '../src/store/features.ts';
 import { createInitiative } from '../src/store/initiatives.ts';
@@ -68,7 +68,7 @@ describe('createBranch', () => {
     const { db, branch } = setup();
     branch('b');
     createSession(db, { id: 'gone', engine: 'x', title: 'x', cwd: '/', initiativeId: 'i', featureId: 'f' });
-    setArchived(db, 'gone', 't');
+    archiveSession(db, 'gone', 't');
     expect(siblingSessions(db, { initiativeId: 'i', groupId: null, featureId: 'f' }).map((s) => s.id)).toEqual(['p']);
   });
 });
@@ -89,14 +89,39 @@ describe('subtrees', () => {
     const b = branch('b');
     branch('c', b);
     branch('d');
-    expect(setArchived(db, 'b', 'then').map((s) => [s.id, s.archivedAt])).toEqual([
+    expect(archiveSession(db, 'b', 'then').map((s) => [s.id, s.archivedAt])).toEqual([
       ['b', 'then'],
       ['c', 'then'],
     ]);
     expect(getSession(db, 'd')?.archivedAt).toBeNull();
     expect(getSession(db, 'p')?.archivedAt).toBeNull();
-    expect(setArchived(db, 'b', null).map((s) => s.archivedAt)).toEqual([null, null]);
-    expect(setArchived(db, 'nope', 'x')).toEqual([]);
+    expect(restoreSession(db, 'b').map((s) => [s.id, s.archivedAt, s.order])).toEqual([
+      ['b', null, 0],
+      ['c', null, 0],
+    ]);
+    expect(archiveSession(db, 'nope', 'x')).toEqual([]);
+    expect(restoreSession(db, 'nope')).toEqual([]);
+    expect(restoreSession(db, 'b')).toEqual([]);
+  });
+
+  it('restores only what one archive took, leaving branches archived on their own before', () => {
+    const { db, branch } = setup();
+    branch('aside', undefined, true);
+    branch('kept');
+    archiveSession(db, 'aside', 'first');
+    expect(archiveSession(db, 'p', 'second').map((s) => s.id)).toEqual(['p', 'kept']);
+    expect(getSession(db, 'aside')?.archivedAt).toBe('first');
+    expect(restoreSession(db, 'p').map((s) => s.id)).toEqual(['p', 'kept']);
+    expect(getSession(db, 'aside')?.archivedAt).toBe('first');
+  });
+
+  it('puts a restored session last in its place, since its slot may be taken', () => {
+    const { db } = setup();
+    const place = { initiativeId: 'i', featureId: 'f' };
+    createSession(db, { id: 'q', engine: 'x', title: 'q', cwd: '/', order: 1, ...place });
+    archiveSession(db, 'p', 't');
+    createSession(db, { id: 'r', engine: 'x', title: 'r', cwd: '/', order: 2, ...place });
+    expect(restoreSession(db, 'p')[0]?.order).toBe(3);
   });
 
   it('keeps a temporary branch', () => {

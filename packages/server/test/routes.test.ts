@@ -216,12 +216,32 @@ describe('branching routes', () => {
     expect(s.created.filter((c) => c.parentSessionId)).toEqual([]);
   });
 
+  it('holds messages to a session and a second branch while it is being forked', async () => {
+    let finish: (id: string) => void = () => {};
+    const s = setup(0, () => new Promise<string>((resolve) => (finish = resolve)));
+    const parent = await ready(s);
+    const branching = s.post(`/sessions/${parent.id}/branch`, '{}');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const send = await s.post(`/sessions/${parent.id}/messages`, '{"text":"hi"}');
+    expect([send.status, await send.json()]).toEqual([
+      409,
+      { error: 'Branching this session; send again in a moment' },
+    ]);
+    const again = await s.post(`/sessions/${parent.id}/branch`, '{}');
+    expect([again.status, await again.json()]).toEqual([409, { error: 'This session is already being branched' }]);
+    finish('forked');
+    expect((await branching).status).toBe(201);
+    expect((await s.post(`/sessions/${parent.id}/messages`, '{"text":"hi"}')).status).toBe(202);
+  });
+
   it('reports a fork the engine could not make', async () => {
     const s = setup(0, () => Promise.reject(new Error('no transcript')));
     const parent = await ready(s);
     const response = await s.post(`/sessions/${parent.id}/branch`, '{}');
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: 'Could not fork the conversation: no transcript' });
+    // The session isn't left looking busy.
+    expect((await s.post(`/sessions/${parent.id}/messages`, '{"text":"hi"}')).status).toBe(202);
   });
 
   it('keeps a temporary branch, and only those', async () => {
