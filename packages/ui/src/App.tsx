@@ -22,6 +22,8 @@ export function App() {
     retry: (failures, error) => !(error instanceof SignInNeeded) && failures < 3,
   });
   if (health.error instanceof SignInNeeded) return <SignIn onSignedIn={() => queryClient.resetQueries()} />;
+  // Until the server has answered once, don't open the workbench: it may need a token first.
+  if (health.isPending) return null;
   return (
     <LiveProvider>
       <Shell />

@@ -9,13 +9,14 @@ import { createPtySpawner } from './terminals/pty.ts';
 const paths = resolvePaths();
 const config = loadConfig(paths);
 const env = loadEnv(paths, process.env);
+// Nothing this server starts (sessions, shells, git and its hooks, gh, whisper) needs the server token.
+delete process.env.IW_SERVER_TOKEN;
 const problems = checkAuth(config, env, join(paths.config, 'env'));
 if (problems.length) {
   for (const problem of problems) console.error(`Refusing to start: ${problem}`);
   process.exit(1);
 }
 
-// Sessions and shells don't need the server token, so they don't get it.
 const { IW_SERVER_TOKEN: token, ...childEnv } = env;
 const db = openDb(paths.database);
 const engine = pickEngine(config, childEnv);

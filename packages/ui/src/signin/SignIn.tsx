@@ -12,8 +12,8 @@ export function SignIn({ onSignedIn }: { onSignedIn(): void }) {
   const submit = async () => {
     const invalid = tokenProblem(token);
     if (invalid) return setProblem(invalid);
+    if (!saveToken(token.trim())) return setProblem("This browser won't keep the token: allow site data for this page");
     setBusy(true);
-    saveToken(token.trim());
     try {
       await api.health();
       onSignedIn();

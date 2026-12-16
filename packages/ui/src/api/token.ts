@@ -13,16 +13,33 @@ export class SignInNeeded extends Error {
   }
 }
 
-export function savedToken(store: Store = localStorage): string | undefined {
-  return store.getItem(KEY) ?? undefined;
+// A browser that blocks site data throws on any use of localStorage; the app must still work
+// against a server without a token there.
+
+export function savedToken(store?: Store): string | undefined {
+  try {
+    return (store ?? localStorage).getItem(KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
-export function saveToken(token: string, store: Store = localStorage): void {
-  store.setItem(KEY, token);
+/** False when this browser won't store it. */
+export function saveToken(token: string, store?: Store): boolean {
+  try {
+    (store ?? localStorage).setItem(KEY, token);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export function forgetToken(store: Store = localStorage): void {
-  store.removeItem(KEY);
+export function forgetToken(store?: Store): void {
+  try {
+    (store ?? localStorage).removeItem(KEY);
+  } catch {
+    // Nothing was stored.
+  }
 }
 
 export function authHeaders(token: string | undefined): Record<string, string> {

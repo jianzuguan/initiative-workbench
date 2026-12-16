@@ -14,11 +14,32 @@ describe('server token in the browser', () => {
   it('is saved, read back and forgotten', () => {
     const store = memoryStorage();
     expect(savedToken(store)).toBeUndefined();
-    saveToken('abc', store);
+    expect(saveToken('abc', store)).toBe(true);
     expect(savedToken(store)).toBe('abc');
     expect(store.getItem('iw.serverToken')).toBe('abc');
     forgetToken(store);
     expect(savedToken(store)).toBeUndefined();
+  });
+
+  it('acts as if there is none where the browser blocks site data', () => {
+    const blocked = {
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => {
+        throw new Error('SecurityError');
+      },
+      removeItem: () => {
+        throw new Error('SecurityError');
+      },
+    };
+    expect(savedToken(blocked)).toBeUndefined();
+    expect(saveToken('abc', blocked)).toBe(false);
+    expect(() => forgetToken(blocked)).not.toThrow();
+    // No localStorage at all (as here in Node) is the same.
+    expect(savedToken()).toBeUndefined();
+    expect(saveToken('abc')).toBe(false);
+    expect(() => forgetToken()).not.toThrow();
   });
 
   it('goes in a bearer header, only when there is one', () => {
