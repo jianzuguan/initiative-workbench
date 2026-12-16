@@ -93,6 +93,10 @@ With a token set, every API request and the WebSocket must carry it, from this m
 
 The server speaks plain HTTP, so the token is only as private as the network. Use it over Tailscale (or another WireGuard VPN) or an SSH tunnel (`ssh -L 4317:127.0.0.1:4317 <host>`, which needs no token at all), never across the open internet.
 
+### Switching between servers
+
+If you run the workbench on more than one machine, add the others under **Servers** in the top bar (a name and an address such as `laptop.tail1234.ts.net:4317`). **Open** loads that server's own page, which has its own sign-in. The list is kept in this browser, per server address, so add the others on each server you open from.
+
 ## Terminal nodes
 
 The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.

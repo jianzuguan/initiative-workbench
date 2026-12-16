@@ -9,6 +9,7 @@ import { AppFrame, Button, ConnectionStatus, Icons } from './design-system/index
 import { IdeasButton } from './ideas/IdeasDialog.tsx';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
+import { ServersButton } from './servers/ServersButton.tsx';
 import { SignIn } from './signin/SignIn.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
 import { InitiativeTree } from './tree/InitiativeTree.tsx';
@@ -43,6 +44,7 @@ function Shell() {
         <>
           <VocabularyButton />
           <IdeasButton />
+          <ServersButton />
           {savedToken() && <SignOutButton />}
         </>
       }
