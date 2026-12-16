@@ -1,6 +1,6 @@
 import type { InboxItemType } from '@iw/shared';
 import { CircleAlert, CircleCheck, CircleHelp, ShieldAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { cn } from './cn.ts';
 import { Card } from './ui/card.tsx';
 
@@ -24,16 +24,50 @@ type Props = {
   onOpen(): void;
   /** Shown dimmed with this note while snoozed. */
   snoozedNote?: string;
+  /** The card the keyboard acts on: outlined, and the one Tab reaches. */
+  selected?: boolean;
+  /** Called when the card (or anything in it) gets focus, so clicking or tabbing selects it. */
+  onSelect?(): void;
+  /** Change it to move focus to the selected card, for example after a key press or the "jump to the inbox" key. */
+  focusSignal?: number;
 };
 
 /** One thing waiting for you in the inbox: what kind, which session, what it needs, and the ways to act. */
-export function InboxCard({ type, session, summary, detail, actions, onOpen, snoozedNote }: Props) {
+export function InboxCard({
+  type,
+  session,
+  summary,
+  detail,
+  actions,
+  onOpen,
+  snoozedNote,
+  selected = false,
+  onSelect,
+  focusSignal,
+}: Props) {
   const { icon, tone, label } = look[type];
+  const ref = useRef<HTMLDivElement>(null);
+  const seenSignal = useRef(focusSignal);
+  // Focus moves here only when asked (a changed `focusSignal`), never on its own, so the inbox
+  // can't take keys meant for somewhere else.
+  useEffect(() => {
+    const asked = focusSignal !== seenSignal.current;
+    seenSignal.current = focusSignal;
+    if (asked && selected) ref.current?.focus();
+  }, [selected, focusSignal]);
   return (
     <Card
-      className={cn('gap-2 px-3 py-2.5 text-sm', snoozedNote && 'opacity-60')}
+      ref={ref}
+      tabIndex={selected ? 0 : -1}
+      onFocus={onSelect}
+      className={cn(
+        'gap-2 px-3 py-2.5 text-sm outline-none',
+        snoozedNote && 'opacity-60',
+        selected && 'ring-2 ring-ring/60',
+      )}
       data-testid={`inbox-${type}`}
       aria-label={`${label}: ${summary}`}
+      aria-current={selected || undefined}
     >
       <div className="flex items-center gap-2 text-xs">
         <span className={cn('flex items-center gap-1 font-medium', tone)}>
@@ -57,7 +91,38 @@ export function InboxCard({ type, session, summary, detail, actions, onOpen, sno
   );
 }
 
-/** A column of inbox cards that scrolls. */
-export function InboxList({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-2 overflow-auto p-3">{children}</div>;
+/** A column of inbox cards that scrolls. Keys pressed on a card (not in a field inside it) go to `onKeyDown`. */
+export function InboxList({
+  children,
+  onKeyDown,
+}: {
+  children: ReactNode;
+  onKeyDown?(event: KeyboardEvent<HTMLDivElement>): void;
+}) {
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the cards inside are focusable; this only hears their keys.
+    <div
+      className="flex flex-col gap-2 overflow-auto p-3"
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget || (event.target as HTMLElement).dataset.slot === 'card') {
+          onKeyDown?.(event);
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** A quiet line of keyboard shortcuts: each key and what it does. */
+export function KeyHints({ keys }: { keys: [string, string][] }) {
+  return (
+    <p className="m-0 flex flex-wrap gap-x-3 gap-y-1 px-3 pb-3 text-[11px] text-muted-foreground">
+      {keys.map(([key, what]) => (
+        <span key={key}>
+          <kbd className="rounded border border-border px-1 font-mono text-[10px]">{key}</kbd> {what}
+        </span>
+      ))}
+    </p>
+  );
 }
