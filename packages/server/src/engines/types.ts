@@ -31,5 +31,13 @@ export interface EngineSession {
 
 export interface EngineAdapter {
   readonly id: string;
-  start(spec: SessionSpec, onBatch: (batch: EngineBatch) => void): Promise<EngineSession>;
+  /**
+   * `onDraft` gets the top-level text block Claude is typing, so far (`''` when a new block starts).
+   * It is live only: the finished block arrives later as a `text` event.
+   */
+  start(
+    spec: SessionSpec,
+    onBatch: (batch: EngineBatch) => void,
+    onDraft?: (text: string) => void,
+  ): Promise<EngineSession>;
 }

@@ -6,6 +6,7 @@ import { connectSocket } from './socket.ts';
 type Live = {
   connected: boolean;
   eventsFor(sessionId: string): StoredEvent[];
+  draftFor(sessionId: string): string;
   subscribe(sessionId: string): void;
 };
 
@@ -16,16 +17,20 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [connected, setConnected] = useState(false);
   const [events, setEvents] = useState<Record<string, StoredEvent[]>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [socket, setSocket] = useState<ReturnType<typeof connectSocket>>();
 
   useEffect(() => {
     const s = connectSocket({
       onConnectionChange: (isConnected) => {
         setConnected(isConnected);
+        // Drafts aren't replayed: drop them rather than show stale text after a reconnect.
+        setDrafts({});
         if (isConnected) queryClient.invalidateQueries({ queryKey: ['sessions'] });
       },
       onEvent: (event) => setEvents((all) => ({ ...all, [event.sessionId]: [...(all[event.sessionId] ?? []), event] })),
       onSession: (session) => upsertSession(queryClient, session),
+      onDraft: (sessionId, text) => setDrafts((all) => ({ ...all, [sessionId]: text })),
     });
     setSocket(s);
     return () => s.close();
@@ -35,9 +40,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
     () => ({
       connected,
       eventsFor: (sessionId) => events[sessionId] ?? [],
+      draftFor: (sessionId) => drafts[sessionId] ?? '',
       subscribe: (sessionId) => socket?.subscribe(sessionId),
     }),
-    [connected, events, socket],
+    [connected, events, drafts, socket],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
@@ -61,4 +67,10 @@ export function upsertSession(queryClient: QueryClient, session: Session): void 
   queryClient.setQueryData<Session[]>(['sessions'], (list = []) =>
     list.some((s) => s.id === session.id) ? list.map((s) => (s.id === session.id ? session : s)) : [session, ...list],
   );
+}
+
+/** What Claude is typing in a session right now (`''` when nothing). */
+export function useDraft(sessionId: string | undefined): string {
+  const live = useLive();
+  return sessionId ? live.draftFor(sessionId) : '';
 }

@@ -70,4 +70,17 @@ describe('Hub', () => {
     expect(a.received).toEqual([{ type: 'tree' }]);
     expect(b.received).toEqual([]);
   });
+
+  it('sends drafts only to clients subscribed to that session', () => {
+    const hub = new Hub(() => []);
+    const subscribed = fakeSocket();
+    const other = fakeSocket();
+    hub.connect(subscribed.socket);
+    hub.connect(other.socket);
+    subscribed.emit('message', JSON.stringify({ type: 'subscribe', sessionId: 's1', afterSeq: 0 }));
+    hub.broadcastDraft('s1', 'Hel');
+    hub.broadcastDraft('s2', 'nope');
+    expect(subscribed.received).toEqual([{ type: 'draft', sessionId: 's1', text: 'Hel' }]);
+    expect(other.received).toEqual([]);
+  });
 });

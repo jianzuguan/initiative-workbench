@@ -7,6 +7,7 @@ export { EmptyState } from './EmptyState.tsx';
 export { FinalAnswer } from './FinalAnswer.tsx';
 export * as Icons from './icons.ts';
 export { List, ListItem } from './ListItem.tsx';
+export { LiveDraft } from './LiveDraft.tsx';
 export { Message, type MessageKind, Transcript } from './Message.tsx';
 export { Panel } from './Panel.tsx';
 export { ResizableGroup, ResizablePanel, ResizeHandle } from './Resizable.tsx';

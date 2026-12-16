@@ -16,4 +16,6 @@ export const api = {
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
   send: (sessionId: string, body: SendMessageRequest) =>
     request<{ accepted: true }>(`/sessions/${sessionId}/messages`, { method: 'POST', body: JSON.stringify(body) }),
+  interrupt: (sessionId: string) =>
+    request<{ interrupted: true }>(`/sessions/${sessionId}/interrupt`, { method: 'POST', body: '{}' }),
 };

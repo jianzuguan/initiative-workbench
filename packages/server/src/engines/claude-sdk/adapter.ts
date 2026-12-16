@@ -8,6 +8,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import type { EngineEventBody } from '@iw/shared';
 import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession, SessionSpec } from '../types.ts';
+import { nextDraft } from './draft.ts';
 import { createInputQueue } from './input-queue.ts';
 import { normalize } from './normalize.ts';
 
@@ -36,7 +37,11 @@ export function createClaudeSdkEngine(opts: {
 
   return {
     id: 'claude-sdk',
-    async start(spec: SessionSpec, onBatch: (batch: EngineBatch) => void): Promise<EngineSession> {
+    async start(
+      spec: SessionSpec,
+      onBatch: (batch: EngineBatch) => void,
+      onDraft?: (text: string) => void,
+    ): Promise<EngineSession> {
       const env = { ...opts.env };
       // In oauth mode a stray API key would silently win over the subscription token.
       if (opts.authMode === 'oauth') delete env.ANTHROPIC_API_KEY;
@@ -89,7 +94,8 @@ export function createClaudeSdkEngine(opts: {
         additionalDirectories: spec.additionalDirectories,
         settingSources: ['user', 'project', 'local'],
         permissionMode: spec.permissionMode,
-        includePartialMessages: false,
+        // Streaming events feed the live draft only; they are not stored (docs/PLAN.md §3).
+        includePartialMessages: true,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         canUseTool,
         env,
@@ -112,7 +118,16 @@ export function createClaudeSdkEngine(opts: {
 
       const reader = (async () => {
         try {
+          let draft = '';
           for await (const message of q) {
+            if (message.type === 'stream_event') {
+              const next = nextDraft(draft, message);
+              if (next !== undefined) {
+                draft = next;
+                onDraft?.(draft);
+              }
+              continue;
+            }
             let bodies = normalize(message);
             if (message.type === 'result') turnActive = false;
             if (interrupting && message.type === 'result') {

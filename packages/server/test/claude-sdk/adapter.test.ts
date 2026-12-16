@@ -73,9 +73,14 @@ async function start(overrides: Partial<SessionSpec> = {}, env: NodeJS.ProcessEn
   const fake = fakeQuery();
   const batches: EngineBatch[] = [];
   const engine = createClaudeSdkEngine({ env, authMode: 'oauth', query: fake.query });
-  const session = await engine.start({ ...spec, ...overrides }, (batch) => batches.push(batch));
+  const drafts: string[] = [];
+  const session = await engine.start(
+    { ...spec, ...overrides },
+    (batch) => batches.push(batch),
+    (text) => drafts.push(text),
+  );
   const bodies = () => batches.flatMap((batch) => batch.bodies);
-  return { fake, batches, bodies, session };
+  return { fake, batches, bodies, drafts, session };
 }
 
 describe('claude-sdk adapter', () => {
@@ -87,7 +92,7 @@ describe('claude-sdk adapter', () => {
       additionalDirectories: ['/extra'],
       settingSources: ['user', 'project', 'local'],
       permissionMode: 'default',
-      includePartialMessages: false,
+      includePartialMessages: true,
       systemPrompt: { type: 'preset', preset: 'claude_code' },
       sessionId: 'sess-1',
     });
@@ -334,5 +339,21 @@ describe('claude-sdk adapter', () => {
     controller.abort();
     expect(await decision).toMatchObject({ behavior: 'deny' });
     await session.stop();
+  });
+
+  it('streams top-level text as a live draft without storing the stream events', async () => {
+    const { fake, batches, drafts, session } = await start();
+    await session.send('hi');
+    const before = batches.length;
+    const stream = (event: unknown, parent: string | null = null) =>
+      fake.emit({ type: 'stream_event', event, parent_tool_use_id: parent, uuid: 'u', session_id: 's' });
+    stream({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+    stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hel' } });
+    stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'lo' } });
+    stream({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'sub' } }, 'tool-1');
+    stream({ type: 'message_stop' });
+    await tick();
+    expect(drafts).toEqual(['', 'Hel', 'Hello']);
+    expect(batches).toHaveLength(before);
   });
 });

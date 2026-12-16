@@ -26,6 +26,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
     onEvents: (events) => hub.broadcastEvents(events),
     onSession: (session) => hub.broadcastSession(session),
+    onDraft: (sessionId, text) => hub.broadcastDraft(sessionId, text),
   });
 
   const app = new Hono();

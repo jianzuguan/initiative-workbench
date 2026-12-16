@@ -47,12 +47,14 @@ const latest = () => FakeWebSocket.instances.at(-1) as FakeWebSocket;
 function connect() {
   const events: StoredEvent[] = [];
   const connection: boolean[] = [];
+  const drafts: [string, string][] = [];
   const socket = connectSocket({
     onEvent: (e) => events.push(e),
     onSession: () => {},
+    onDraft: (sessionId, text) => drafts.push([sessionId, text]),
     onConnectionChange: (c) => connection.push(c),
   });
-  return { socket, events, connection };
+  return { socket, events, connection, drafts };
 }
 
 describe('connectSocket', () => {
@@ -118,5 +120,12 @@ describe('connectSocket', () => {
     socket.close();
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  it('passes drafts on', () => {
+    const { drafts } = connect();
+    latest().open();
+    latest().receive({ type: 'draft', sessionId: 's1', text: 'Hel' });
+    expect(drafts).toEqual([['s1', 'Hel']]);
   });
 });

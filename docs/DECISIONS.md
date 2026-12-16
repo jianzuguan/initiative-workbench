@@ -136,3 +136,7 @@ Also added: tree nodes can be **terminal** nodes (an embedded shell) as well as 
 
 ## 2026-12-15: Quick idea capture is part of the voice milestone, storage first
 Zo wants to capture random ideas in one click, by voice, without breaking focus, and review them later. It reuses M6's recording and cleanup, so it lives in M6. The first iteration only stores ideas (their own `Idea` table, not inbox items, so they don't add to the attention queue) and lists them; how an agent picks one up is left open on purpose.
+
+## 2026-12-16: Live text is a draft, and Stop falls back to closing the process
+The SDK now streams partial messages (`includePartialMessages: true`). The adapter turns top-level text deltas into a **draft**: the whole block typed so far, sent to the session's subscribers as a `draft` message. Drafts are not stored and carry no seq, so the durable event log is unchanged and a reconnect simply waits for the next delta. Sending the block so far, rather than deltas, means a dropped message can't garble the text. The supervisor clears the draft when the finished text, the turn's final result or a stopped process arrives. Thinking and subagent text are not streamed.
+Stop calls `interrupt()`, which keeps the process for the next message. Whether the SDK always ends the turn after an interrupt is still unverified (PLAN risk 10), so if the turn hasn't ended within 5 seconds the supervisor records it as interrupted and closes the process. The next message resumes the conversation. Stop always ends the turn, at worst by restarting Claude Code.

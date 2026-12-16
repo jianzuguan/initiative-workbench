@@ -154,9 +154,13 @@ try {
       await page.getByRole('button', { name: 'New' }).click();
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
+      // The answer is typed live, then the finished answer replaces the draft.
+      const draft = page.getByTestId('live-draft');
+      await draft.getByText('You said:').waitFor({ timeout: 10_000 });
       // The answer is highlighted; the working-out (the Echo tool call) is folded until clicked.
       const answer = page.getByTestId('final-answer');
       await answer.getByText('You said: from the browser').waitFor({ timeout: 10_000 });
+      assert.equal(await draft.count(), 0, 'the draft should be gone once the answer arrives');
       const working = page.getByTestId('working-out');
       const tool = working.getByText('Echo', { exact: true });
       assert.equal(await tool.isVisible(), false, 'working-out should start collapsed');
@@ -165,6 +169,15 @@ try {
       assert.equal(await working.getByRole('button').getAttribute('aria-expanded'), 'true');
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });
+      assert.deepEqual(errors, []);
+
+      // Stop ends a running turn: the button shows only while a turn runs, and the turn ends as stopped.
+      await page.getByLabel('Message').fill('stop me');
+      await page.getByLabel('Message').press('Control+Enter');
+      const stopButton = page.getByRole('button', { name: 'Stop' });
+      await stopButton.click({ timeout: 10_000 });
+      await page.getByText('Turn stopped before it finished.').waitFor({ timeout: 10_000 });
+      await stopButton.waitFor({ state: 'detached', timeout: 10_000 });
       assert.deepEqual(errors, []);
 
       // The design system catalogue renders every entry without errors.

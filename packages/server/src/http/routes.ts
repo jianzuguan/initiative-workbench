@@ -64,6 +64,14 @@ export function apiRoutes(deps: RouteDeps): Hono {
     return c.json({ accepted: true }, 202);
   });
 
+  // Ends the current turn; the session stays ready for the next message.
+  api.post('/sessions/:id/interrupt', async (c) => {
+    const supervisor = deps.registry.get(c.req.param('id'));
+    if (!supervisor) return c.json({ error: 'Not found' }, 404);
+    await supervisor.interrupt();
+    return c.json({ interrupted: true });
+  });
+
   api.post('/sessions/:id/stop', async (c) => {
     const supervisor = deps.registry.get(c.req.param('id'));
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
