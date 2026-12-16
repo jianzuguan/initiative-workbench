@@ -43,6 +43,13 @@
       "when": 1797424695855,
       "tag": "0005_inbox_research",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797427754460,
+      "tag": "0006_ideas",
+      "breakpoints": true
     }
   ]
 }

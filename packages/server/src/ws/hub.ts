@@ -67,6 +67,11 @@ export class Hub {
     for (const socket of this.clients) send(socket, { type: 'inbox' });
   }
 
+  /** Tells every client the ideas changed. Clients refetch `GET /api/ideas`. */
+  broadcastIdeas(): void {
+    for (const socket of this.clients) send(socket, { type: 'ideas' });
+  }
+
   /** Tells every client the organization changed. Clients refetch `GET /api/tree`. */
   broadcastTree(): void {
     for (const socket of this.clients) send(socket, { type: 'tree' });

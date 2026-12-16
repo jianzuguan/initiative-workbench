@@ -3,6 +3,7 @@
 export {
   AlarmClock as Snooze,
   Archive,
+  ArchiveRestore as Restore,
   Bell,
   Check,
   ChevronDown,
@@ -20,6 +21,7 @@ export {
   GitPullRequest as PullRequest,
   Inbox,
   Inbox as Unsorted,
+  Lightbulb as Idea,
   ListTodo as Feature,
   MessageCircleQuestion as Aside,
   MessageSquare as Message,

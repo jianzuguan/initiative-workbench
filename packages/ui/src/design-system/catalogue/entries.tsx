@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   AppFrame,
   Button,
   ConnectionStatus,
+  Dialog,
   DirectionStateBadge,
   EmptyState,
   FeatureStatusBadge,
   FinalAnswer,
   Icons,
+  IdeaRow,
   InboxCard,
   InboxList,
   KeyHints,
@@ -41,6 +43,20 @@ import {
 export type Entry = { name: string; description: string; render(): ReactNode };
 
 const noop = () => {};
+
+function DialogDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="xs" onClick={() => setOpen(true)}>
+        Open a dialog
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen} title="Ideas" description="Jot it down now, review it later.">
+        <TextArea size="compact" aria-label="Idea" placeholder="What's the idea?" />
+      </Dialog>
+    </>
+  );
+}
 
 /**
  * One entry per exported component. A unit test fails if a component is exported from
@@ -496,11 +512,45 @@ export const entries: Entry[] = [
     render: () => <EmptyState>See ResizableGroup.</EmptyState>,
   },
   {
+    name: 'Dialog',
+    description: 'A centred pop-up over the workbench, such as quick idea capture. Escape or the cross closes it.',
+    render: () => <DialogDemo />,
+  },
+  {
+    name: 'IdeaRow',
+    description:
+      'One captured idea: its text, when, a note (spoken, picked up…) and review actions. Dimmed once reviewed.',
+    render: () => (
+      <span className="flex flex-col gap-2">
+        <IdeaRow
+          text="Try a dark theme for the inbox"
+          when="16 Dec, 13:40"
+          actions={<Button size="xs">Pick up</Button>}
+        />
+        <IdeaRow
+          text="Group ideas by initiative"
+          when="15 Dec, 09:12"
+          note="spoken · discarded"
+          dimmed
+          actions={null}
+        />
+      </span>
+    ),
+  },
+  {
     name: 'AppFrame',
-    description: 'Full-window column with a status bar on top.',
+    description: 'Full-window column with a slim bar on top: status on the left, actions (such as Ideas) on the right.',
     render: () => (
       <div style={{ height: 90, overflow: 'hidden' }}>
-        <AppFrame status={<ConnectionStatus connected />}>
+        <AppFrame
+          status={<ConnectionStatus connected />}
+          actions={
+            <Button size="xs" variant="ghost">
+              <Icons.Idea size={12} />
+              Ideas (2)
+            </Button>
+          }
+        >
           <Panel title="Workbench goes here">
             <EmptyState>AppFrame fills the window (shown clipped here).</EmptyState>
           </Panel>

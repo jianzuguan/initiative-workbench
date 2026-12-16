@@ -3,10 +3,12 @@
 export { AppFrame } from './AppFrame.tsx';
 export { Button } from './Button.tsx';
 export { ConnectionStatus } from './ConnectionStatus.tsx';
+export { Dialog } from './Dialog.tsx';
 export { DirectionStateBadge } from './DirectionStateBadge.tsx';
 export { EmptyState } from './EmptyState.tsx';
 export { FeatureStatusBadge } from './FeatureStatusBadge.tsx';
 export { FinalAnswer } from './FinalAnswer.tsx';
+export { IdeaRow } from './IdeaRow.tsx';
 export { InboxCard, InboxList, KeyHints } from './InboxCard.tsx';
 export * as Icons from './icons.ts';
 export { List, ListItem } from './ListItem.tsx';

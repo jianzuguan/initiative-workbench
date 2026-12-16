@@ -4,6 +4,7 @@ import type {
   CreateDirectionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
+  CreateIdeaRequest,
   CreateInitiativeRequest,
   CreateRepoRequest,
   CreateSessionRequest,
@@ -12,6 +13,7 @@ import type {
   Feature,
   Group,
   Health,
+  Idea,
   InboxItem,
   Initiative,
   MoveRequest,
@@ -20,6 +22,7 @@ import type {
   Session,
   Tree,
   UpdateDirectionRequest,
+  UpdateIdeaRequest,
   WorkItem,
 } from '@iw/shared';
 
@@ -68,6 +71,10 @@ export const api = {
   keepSession: (sessionId: string) => request<Session>(`/sessions/${sessionId}/keep`, { method: 'POST', body: '{}' }),
   archiveSession: (sessionId: string) =>
     request<Session[]>(`/sessions/${sessionId}/archive`, { method: 'POST', body: '{}' }),
+  ideas: () => request<Idea[]>('/ideas'),
+  createIdea: (body: CreateIdeaRequest) => request<Idea>('/ideas', { method: 'POST', body: JSON.stringify(body) }),
+  updateIdea: (id: string, body: UpdateIdeaRequest) =>
+    request<Idea>(`/ideas/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   inbox: () => request<InboxItem[]>('/inbox'),
   answer: (itemId: string, body: AnswerRequest) =>
     request<{ answered: true }>(`/inbox/${itemId}/answer`, { method: 'POST', body: JSON.stringify(body) }),
