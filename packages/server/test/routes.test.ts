@@ -190,7 +190,9 @@ describe('branching routes', () => {
       title: 'Try B',
       kind: 'branch',
     });
-    expect((await s.post(`/sessions/${parent.id}/branch`, '{"title":"  "}')).status).toBe(400);
+    const blank = await s.post(`/sessions/${parent.id}/branch`, '{"title":"  "}');
+    expect(blank.status).toBe(400);
+    expect(((await blank.json()) as { error: string }).error).toContain('too_small');
     expect((await s.post(`/sessions/${parent.id}/branch`, 'not json')).status).toBe(201);
   });
 
@@ -231,11 +233,16 @@ describe('branching routes', () => {
     const refused = await s.post(`/sessions/${temp.id}/keep`, '');
     expect(refused.status).toBe(400);
     expect(await refused.json()).toEqual({ error: 'Only a temporary branch can be kept' });
-    expect((await s.post('/sessions/nope/keep', '')).status).toBe(404);
+    const missing = await s.post('/sessions/nope/keep', '');
+    expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
   });
 
   it('archives a session with its branches, stops them, and refuses new messages', async () => {
     const s = setup();
+    const retired: string[] = [];
+    vi.spyOn(SupervisorRegistry.prototype, 'retire').mockImplementation(async (id) => {
+      retired.push(id);
+    });
     const parent = await ready(s);
     const branch = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{}'));
     const archived = await json<Session[]>(s.post(`/sessions/${parent.id}/archive`, ''));
@@ -243,11 +250,17 @@ describe('branching routes', () => {
       [parent.id, 'string'],
       [branch.id, 'string'],
     ]);
-    expect(s.created.slice(-2).map((c) => c.id)).toEqual([parent.id, branch.id]);
+    expect(s.created.slice(-2).map((c) => [c.id, typeof c.archivedAt])).toEqual([
+      [parent.id, 'string'],
+      [branch.id, 'string'],
+    ]);
+    expect(retired).toEqual([parent.id, branch.id]);
     const refused = await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}');
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ error: 'This session is archived' });
-    expect((await s.post('/sessions/nope/archive', '')).status).toBe(404);
+    vi.restoreAllMocks();
+    const missing = await s.post('/sessions/nope/archive', '');
+    expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
   });
 
   it('restores a session with its branches, but not a branch whose parent is archived', async () => {
@@ -264,7 +277,8 @@ describe('branching routes', () => {
       [branch.id, null],
     ]);
     expect(s.created.slice(-2).map((c) => c.archivedAt)).toEqual([null, null]);
-    expect((await s.post('/sessions/nope/unarchive', '')).status).toBe(404);
+    const missing = await s.post('/sessions/nope/unarchive', '');
+    expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
     expect((await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}')).status).toBe(202);
   });
 });

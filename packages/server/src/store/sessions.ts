@@ -45,7 +45,8 @@ export function sessionSubtree(db: Db, id: string): Session[] {
   const root = getSession(db, id);
   if (!root) return [];
   const all = [root];
-  for (let i = 0; i < all.length; i++) all.push(...childSessions(db, all[i]?.id ?? ''));
+  // Iterating while appending visits the branches as they are found, level by level.
+  for (const session of all) all.push(...childSessions(db, session.id));
   return all;
 }
 

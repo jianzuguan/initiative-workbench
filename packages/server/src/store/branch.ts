@@ -40,7 +40,6 @@ export function createBranch(
  */
 export function setArchived(db: Db, id: string, archivedAt: string | null): Session[] {
   const ids = sessionSubtree(db, id).map((s) => s.id);
-  if (!ids.length) return [];
   db.update(sessions).set({ archivedAt }).where(inArray(sessions.id, ids)).run();
   return ids.flatMap((sessionId) => getSession(db, sessionId) ?? []);
 }
