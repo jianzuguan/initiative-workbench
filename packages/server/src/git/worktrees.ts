@@ -37,7 +37,10 @@ export function closeProblems(state: WorktreeState): string[] {
   return problems;
 }
 
-/** Creates a worktree for `branch`: checks it out if it exists, otherwise starts it from `base`. */
+/**
+ * Creates a worktree for `branch`: checks it out if it exists locally, tracks `origin/<branch>` if
+ * only the remote has it (a pushed branch or an open PR), otherwise starts it from `base`.
+ */
 export async function addWorktree(
   git: RunGit,
   repoPath: string,
@@ -46,16 +49,17 @@ export async function addWorktree(
   await git(['check-ref-format', '--branch', options.branch], repoPath).catch(() => {
     throw new Error(`"${options.branch}" is not a valid branch name`);
   });
-  const exists = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${options.branch}`], repoPath).then(
-    () => true,
-    () => false,
-  );
-  await git(
-    exists
-      ? ['worktree', 'add', options.path, options.branch]
-      : ['worktree', 'add', '-b', options.branch, options.path, options.base],
-    repoPath,
-  );
+  const has = (ref: string) =>
+    git(['rev-parse', '--verify', '--quiet', ref], repoPath).then(
+      () => true,
+      () => false,
+    );
+  const args = (await has(`refs/heads/${options.branch}`))
+    ? ['worktree', 'add', options.path, options.branch]
+    : (await has(`refs/remotes/origin/${options.branch}`))
+      ? ['worktree', 'add', '--track', '-b', options.branch, options.path, `origin/${options.branch}`]
+      : ['worktree', 'add', '-b', options.branch, options.path, options.base];
+  await git(args, repoPath);
 }
 
 /**
@@ -80,6 +84,11 @@ export async function worktreeState(
     changedFiles: status.split('\n').filter((line) => line.trim()).length,
     unpushedCommits: Number(unpushed.trim()) || 0,
   };
+}
+
+/** Makes git forget worktrees whose folders were deleted by hand, so their paths can be used again. */
+export async function pruneWorktrees(git: RunGit, repoPath: string): Promise<void> {
+  await git(['worktree', 'prune'], repoPath);
 }
 
 /** Deletes the worktree's folder through git, so git forgets it too. The branch is kept. */

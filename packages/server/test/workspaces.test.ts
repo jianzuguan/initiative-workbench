@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Session, Worktree, WorktreeClosePreview } from '@iw/shared';
@@ -23,7 +23,7 @@ const git = (cwd: string, ...args: string[]) =>
   });
 
 /** A repo cloned from a local "origin", one pushed commit on main, a feature and a work item. */
-function setup() {
+function setup(onArchive?: (sessionId: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), 'iw-ws-'));
   const origin = join(dir, 'origin.git');
   const repoPath = join(dir, 'app');
@@ -49,6 +49,7 @@ function setup() {
     worktreesRoot: root,
     archive: async (id) => {
       archived.push(id);
+      onArchive?.(id);
       return archiveSession(db, id, '2026-12-16T12:00:00.000Z');
     },
     onTreeChanged: () => {
@@ -219,6 +220,48 @@ describe('workspaces', () => {
     // Without the default branch to compare with, every commit not on a remote counts.
     s.db.update(repos).set({ defaultBranch: 'gone' }).run();
     expect(await problems()).toEqual(['3 commits not pushed or merged']);
+  });
+
+  it('tracks a branch that only the remote has', async () => {
+    const s = setup();
+    git(s.repoPath, 'checkout', '-q', '-b', 'feat/dark-theme');
+    git(s.repoPath, 'commit', '-q', '--allow-empty', '-m', 'pushed work');
+    git(s.repoPath, 'push', '-q', 'origin', 'feat/dark-theme');
+    git(s.repoPath, 'checkout', '-q', 'main');
+    git(s.repoPath, 'branch', '-q', '-D', 'feat/dark-theme');
+    const [status, worktree] = await s.call<Worktree>('POST', '/work-items/w/worktree');
+    expect(status).toBe(201);
+    expect(git(worktree.path, 'log', '-1', '--format=%s').trim()).toBe('pushed work');
+    expect(git(worktree.path, 'rev-parse', '--abbrev-ref', '@{upstream}').trim()).toBe('origin/feat/dark-theme');
+  });
+
+  it('closes a worktree whose folder was deleted by hand, and can make it again', async () => {
+    const s = setup();
+    const [, worktree] = await s.call<Worktree>('POST', '/work-items/w/worktree');
+    rmSync(worktree.path, { recursive: true, force: true });
+    const [status, closed] = await s.call<{ deletedFolder: boolean }>('POST', `/worktrees/${worktree.id}/close`, {});
+    expect(status).toBe(200);
+    expect(closed.deletedFolder).toBe(true);
+    expect(git(s.repoPath, 'worktree', 'list')).not.toContain('dark-theme');
+    expect((await s.call('POST', '/work-items/w/worktree'))[0]).toBe(201);
+  });
+
+  it('looks again after stopping sessions, and keeps the folder if one wrote something meanwhile', async () => {
+    let path = '';
+    const s = setup(() => writeFileSync(join(path, 'late.txt'), 'x'));
+    const [, worktree] = await s.call<Worktree>('POST', '/work-items/w/worktree');
+    path = worktree.path;
+    createSession(s.db, { id: 'writer', engine: 'fake', title: 'Writer', cwd: path });
+    expect(await s.call('POST', `/worktrees/${worktree.id}/close`, {})).toEqual([
+      409,
+      { error: 'Sessions archived, but not deleted: 1 uncommitted change', problems: ['1 uncommitted change'] },
+    ]);
+    expect(s.archived).toEqual(['writer']);
+    expect(existsSync(join(path, 'late.txt'))).toBe(true);
+    expect(getWorktree(s.db, worktree.id)?.removedAt).toBeNull();
+    // Forcing it then deletes the folder; there are no sessions left to stop.
+    expect((await s.call('POST', `/worktrees/${worktree.id}/close`, { force: true }))[0]).toBe(200);
+    expect(existsSync(path)).toBe(false);
   });
 
   it('only closes a worktree it did not create: sessions archived, folder kept', async () => {

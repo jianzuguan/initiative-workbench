@@ -55,6 +55,20 @@ export function reopenWorktree(db: Db, id: string, branch: string): Worktree | u
     .get();
 }
 
+/** Opens a closed worktree's record again when its folder is registered again. */
+export function reopenRegisteredWorktree(
+  db: Db,
+  id: string,
+  values: { repoId: string; branch: string; label: string },
+): Worktree | undefined {
+  return db
+    .update(worktrees)
+    .set({ ...values, removedAt: null, createdByApp: false })
+    .where(eq(worktrees.id, id))
+    .returning()
+    .get();
+}
+
 export function setWorkItemWorktree(db: Db, workItemId: string, worktreeId: string): void {
   db.update(workItems).set({ worktreeId }).where(eq(workItems.id, workItemId)).run();
 }

@@ -7,6 +7,7 @@ import {
   addWorktree,
   appWorktreePath,
   closeProblems,
+  pruneWorktrees,
   type RunGit,
   removeWorktree,
   worktreeState,
@@ -117,7 +118,18 @@ export function workspaceRoutes(deps: WorkspaceDeps): Hono {
     }
     // Sessions stop first, so nothing is writing in the folder while it is deleted.
     const archived = (await Promise.all(check.sessions.map((s) => deps.archive(s.id)))).flat();
+    const repoPath = getRepo(deps.db, worktree.repoId)?.path ?? worktree.path;
+    if (check.deletesFolder && !exists(worktree.path)) {
+      // Deleted by hand: git still lists it until pruned, which would block a new worktree there.
+      await pruneWorktrees(deps.git, repoPath).catch(() => undefined);
+    }
     if (check.deletesFolder && exists(worktree.path)) {
+      // A session may have written something between the check and stopping it: look again.
+      const again = parsed.data.force ? [] : (await preview(worktree).catch(() => check)).problems;
+      if (again.length) {
+        deps.onTreeChanged();
+        return c.json({ error: `Sessions archived, but not deleted: ${again.join(' and ')}`, problems: again }, 409);
+      }
       try {
         await removeWorktree(
           deps.git,
