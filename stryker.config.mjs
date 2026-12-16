@@ -14,12 +14,15 @@ export default {
     'packages/ui/src/tree/**/*.ts',
     'packages/ui/src/inbox/**/*.ts',
     'packages/ui/src/ideas/**/*.ts',
+    'packages/ui/src/voice/**/*.ts',
     // Entry points, wiring and thin I/O wrappers: the smoke test drives these through the real server.
     '!packages/server/src/main.ts',
     '!packages/server/src/app.ts',
     '!packages/server/src/db/open.ts',
     '!packages/server/src/terminals/pty.ts',
     '!packages/ui/src/api/http.ts',
+    // Browser microphone access (getUserMedia): the smoke test records with Chromium's fake microphone.
+    '!packages/ui/src/voice/recorder.ts',
     // The fake engine is test scaffolding, not app logic.
     '!packages/server/src/engines/fake.ts',
     '!packages/server/src/db/schema.ts',
