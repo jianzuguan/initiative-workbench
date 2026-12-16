@@ -230,6 +230,18 @@ try {
       await branchRow.waitFor({ state: 'detached', timeout: 10_000 });
       assert.deepEqual(errors, []);
 
+      // A terminal node runs a real shell in its folder: type a command and read the answer.
+      await page.getByRole('button', { name: 'New terminal' }).click();
+      const screen = page.getByTestId('terminal-screen');
+      await screen.waitFor({ timeout: 10_000 });
+      await page.getByRole('treeitem', { selected: true }).filter({ hasText: 'Terminal' }).waitFor();
+      await screen.click();
+      await page.keyboard.type('echo smoke-$((40+2))');
+      await page.keyboard.press('Enter');
+      await screen.getByText('smoke-42', { exact: false }).last().waitFor({ timeout: 10_000 });
+      await page.screenshot({ path: join(root, 'test-results/terminal.png') });
+      assert.deepEqual(errors, []);
+
       // The design system catalogue renders every entry without errors.
       await page.goto(`${base}/design-system.html`);
       await page.getByTestId('catalogue').waitFor();

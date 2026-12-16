@@ -4,6 +4,7 @@ import { checkAuth, loadConfig, loadEnv } from './config.ts';
 import { openDb } from './db/open.ts';
 import { pickEngine } from './engines/pick.ts';
 import { resolvePaths } from './paths.ts';
+import { createPtySpawner } from './terminals/pty.ts';
 
 const paths = resolvePaths();
 const config = loadConfig(paths);
@@ -21,6 +22,7 @@ const { server, close } = createApp({
   paths,
   db,
   engine,
+  spawnPty: createPtySpawner(env),
   uiDist: join(import.meta.dirname, '../../ui/dist'),
 });
 

@@ -1,13 +1,20 @@
 import type { ReactNode } from 'react';
 import { ResizableGroup, ResizablePanel, ResizeHandle } from '../design-system/index.ts';
 
-type Props = { tree: ReactNode; inbox: ReactNode; conversation: ReactNode; composer: ReactNode };
+type Props = {
+  tree: ReactNode;
+  inbox: ReactNode;
+  conversation: ReactNode;
+  composer: ReactNode;
+  /** For a terminal session: shown instead of the conversation and composer. */
+  terminal?: ReactNode;
+};
 
 /**
  * Herdr-style layout (docs/PLAN.md §8a): a left column with the tree over the inbox,
  * and the selected session (history over the input box) filling the rest. Sizes are saved per browser.
  */
-export function Workbench({ tree, inbox, conversation, composer }: Props) {
+export function Workbench({ tree, inbox, conversation, composer, terminal }: Props) {
   return (
     <ResizableGroup id="iw-layout" orientation="horizontal">
       <ResizablePanel id="left" defaultSize="26" minSize="15">
@@ -23,15 +30,17 @@ export function Workbench({ tree, inbox, conversation, composer }: Props) {
       </ResizablePanel>
       <ResizeHandle />
       <ResizablePanel id="main" minSize="40">
-        <ResizableGroup id="iw-main" orientation="vertical">
-          <ResizablePanel id="conversation" minSize="20">
-            {conversation}
-          </ResizablePanel>
-          <ResizeHandle />
-          <ResizablePanel id="composer" defaultSize="20" minSize="10">
-            {composer}
-          </ResizablePanel>
-        </ResizableGroup>
+        {terminal ?? (
+          <ResizableGroup id="iw-main" orientation="vertical">
+            <ResizablePanel id="conversation" minSize="20">
+              {conversation}
+            </ResizablePanel>
+            <ResizeHandle />
+            <ResizablePanel id="composer" defaultSize="20" minSize="10">
+              {composer}
+            </ResizablePanel>
+          </ResizableGroup>
+        )}
       </ResizablePanel>
     </ResizableGroup>
   );

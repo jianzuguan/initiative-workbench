@@ -19,6 +19,8 @@ export type RouteDeps = {
   onSessionCreated(session: Session): void;
   /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
   fork(engineSessionId: string): Promise<string>;
+  /** Ends a terminal session's shell (`TerminalManager.kill`). */
+  killTerminal(sessionId: string): void;
 };
 
 const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
@@ -35,14 +37,16 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions', async (c) => {
     const parsed = CreateSessionRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const { title, ...ids } = parsed.data;
+    const { title, kind = 'main', ...ids } = parsed.data;
     const resolved = resolvePlacement(deps.db, ids);
     if (!resolved.ok) return c.json({ error: resolved.error }, 400);
     const cwd = resolved.initiative?.cwd ?? deps.defaultCwd;
     mkdirSync(cwd, { recursive: true });
     const session = createSession(deps.db, {
       id: randomUUID(),
-      engine: deps.health.engine,
+      // A terminal runs a shell, not an engine; its shell starts when the UI opens it.
+      engine: kind === 'terminal' ? 'shell' : deps.health.engine,
+      kind,
       title,
       cwd,
       ...resolved.placement,
@@ -67,6 +71,9 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
     if (getSession(deps.db, c.req.param('id'))?.archivedAt) return c.json({ error: 'This session is archived' }, 409);
     if (forking.has(c.req.param('id'))) return c.json({ error: 'Branching this session; send again in a moment' }, 409);
+    if (getSession(deps.db, c.req.param('id'))?.kind === 'terminal') {
+      return c.json({ error: 'This is a terminal: type into it instead' }, 400);
+    }
     const parsed = SendMessageRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // The turn streams over the WebSocket; the request only confirms it was accepted.
@@ -86,6 +93,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const supervisor = deps.registry.get(c.req.param('id'));
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
     await supervisor.stop();
+    deps.killTerminal(c.req.param('id'));
     return c.json({ stopped: true });
   });
 
@@ -96,6 +104,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const parsed = BranchSessionRequest.safeParse(await c.req.json().catch(() => ({})));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     if (parent.archivedAt) return c.json({ error: 'This session is archived' }, 409);
+    if (parent.kind === 'terminal') return c.json({ error: 'A terminal cannot be branched' }, 409);
     if (TURN_IN_FLIGHT.has(parent.status)) {
       return c.json({ error: 'Wait for the turn to end, or stop it, before branching' }, 409);
     }
@@ -140,6 +149,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (!getSession(deps.db, id)) return c.json({ error: 'Not found' }, 404);
     const changed = archiveSession(deps.db, id, new Date().toISOString());
     await Promise.all(changed.map((s) => deps.registry.retire(s.id)));
+    for (const s of changed) deps.killTerminal(s.id);
     for (const s of changed) deps.onSessionCreated(s);
     return c.json(changed);
   });

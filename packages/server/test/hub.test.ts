@@ -21,6 +21,55 @@ const event = (seq: number): StoredEvent => ({
   body: { type: 'user_message', text: String(seq) },
 });
 
+describe('Hub terminals', () => {
+  function setup() {
+    const calls: string[] = [];
+    const hub = new Hub(() => [], {
+      attach: (id) => (id === 't' ? 'old output' : undefined),
+      write: (id, data) => calls.push(`write ${id} ${data}`),
+      resize: (id, cols, rows) => calls.push(`resize ${id} ${cols}x${rows}`),
+    });
+    const client = fakeSocket();
+    hub.connect(client.socket);
+    const say = (message: object) => client.emit('message', JSON.stringify(message));
+    return { hub, calls, client, say };
+  }
+
+  it('replays a terminal’s recent output on subscribe, then streams new output', () => {
+    const { hub, client, say } = setup();
+    say({ type: 'subscribe', sessionId: 't', afterSeq: 0 });
+    hub.broadcastTerminal('t', 'new');
+    hub.broadcastTerminal('other', 'not mine');
+    expect(client.received).toEqual([
+      { type: 'terminal_output', sessionId: 't', data: 'old output', replay: true },
+      { type: 'terminal_output', sessionId: 't', data: 'new', replay: false },
+    ]);
+  });
+
+  it('sends no terminal output when subscribing to a Claude session', () => {
+    const { client, say } = setup();
+    say({ type: 'subscribe', sessionId: 'claude', afterSeq: 0 });
+    expect(client.received).toEqual([]);
+  });
+
+  it('passes keystrokes and sizes to the terminal', () => {
+    const { calls, say } = setup();
+    say({ type: 'terminal_input', sessionId: 't', data: 'ls\r' });
+    say({ type: 'terminal_resize', sessionId: 't', cols: 100, rows: 30 });
+    expect(calls).toEqual(['write t ls\r', 'resize t 100x30']);
+  });
+
+  it('ignores terminal messages when there are no terminals', () => {
+    const hub = new Hub(() => []);
+    const client = fakeSocket();
+    hub.connect(client.socket);
+    client.emit('message', JSON.stringify({ type: 'terminal_input', sessionId: 't', data: 'x' }));
+    client.emit('message', JSON.stringify({ type: 'terminal_resize', sessionId: 't', cols: 10, rows: 10 }));
+    client.emit('message', JSON.stringify({ type: 'subscribe', sessionId: 't', afterSeq: 0 }));
+    expect(client.received).toEqual([]);
+  });
+});
+
 describe('Hub', () => {
   it('replays history after afterSeq, then streams live events with no gap or duplicate', () => {
     const history = [event(1), event(2), event(3)];

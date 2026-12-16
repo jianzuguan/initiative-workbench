@@ -15,16 +15,32 @@ import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
 import type { Paths } from './paths.ts';
 import { listEvents } from './store/events.ts';
-import { markInterruptedSessions } from './store/sessions.ts';
+import { getSession, markInterruptedSessions } from './store/sessions.ts';
 import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
+import { createPtySpawner } from './terminals/pty.ts';
+import { type SpawnPty, TerminalManager } from './terminals/terminal-manager.ts';
 import { Hub } from './ws/hub.ts';
 
-export type AppDeps = { config: Config; paths: Paths; db: Db; engine: EngineAdapter; uiDist?: string; gh?: GhRunner };
+export type AppDeps = {
+  config: Config;
+  paths: Paths;
+  db: Db;
+  engine: EngineAdapter;
+  uiDist?: string;
+  gh?: GhRunner;
+  /** Starts terminal shells; defaults to real pseudo-terminals with this process's environment. */
+  spawnPty?: SpawnPty;
+};
 
 /** Wires the HTTP API, WebSocket hub, supervisors and (if built) the UI into one Node server. */
 export function createApp(deps: AppDeps): { server: Server; close(): Promise<void> } {
   markInterruptedSessions(deps.db);
-  const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq));
+  const terminals = new TerminalManager(
+    deps.spawnPty ?? createPtySpawner(process.env),
+    (id) => getSession(deps.db, id),
+    { onOutput: (sessionId, data) => hub.broadcastTerminal(sessionId, data) },
+  );
+  const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq), terminals);
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
     onEvents: (events) => hub.broadcastEvents(events),
     onSession: (session) => hub.broadcastSession(session),
@@ -43,6 +59,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       fork: (engineSessionId) => deps.engine.fork(engineSessionId),
+      killTerminal: (sessionId) => terminals.kill(sessionId),
       onSessionCreated: (session) => {
         hub.broadcastSession(session);
         hub.broadcastTree();
@@ -75,6 +92,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     server,
     async close() {
       prPoller.stop();
+      terminals.killAll();
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();
       wss.close();

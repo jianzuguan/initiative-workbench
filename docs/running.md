@@ -62,6 +62,12 @@ For UI development with hot reload: `pnpm dev` (server with `--watch`, Vite on h
 
 Secrets go in `env` (KEY=value lines), never in `config.json`.
 
+`host` must be a loopback address (127.0.0.1, localhost or ::1): the server runs Claude sessions and terminal shells, so it refuses to start on an address other machines could reach until it supports a bearer token.
+
+## Terminal nodes
+
+The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.
+
 ## Background service (Linux / WSL2)
 
 ```sh

@@ -6,6 +6,8 @@ type Handlers = {
   onDraft(sessionId: string, text: string): void;
   /** The organization changed: refetch the tree. */
   onTree(): void;
+  /** Terminal output; `replay` is the whole recent history, so clear the screen first. */
+  onTerminal?(sessionId: string, data: string, replay: boolean): void;
   onConnectionChange(connected: boolean): void;
 };
 
@@ -39,6 +41,7 @@ export function connectSocket(handlers: Handlers) {
       if (data.type === 'session') handlers.onSession(data.session);
       if (data.type === 'draft') handlers.onDraft(data.sessionId, data.text);
       if (data.type === 'tree') handlers.onTree();
+      if (data.type === 'terminal_output') handlers.onTerminal?.(data.sessionId, data.data, data.replay);
       if (data.type === 'event') {
         const seen = lastSeq.get(data.event.sessionId);
         if (seen === undefined || data.event.seq <= seen) return;
@@ -60,6 +63,17 @@ export function connectSocket(handlers: Handlers) {
       if (lastSeq.has(sessionId)) return;
       lastSeq.set(sessionId, 0);
       send({ type: 'subscribe', sessionId, afterSeq: 0 });
+    },
+    /** Subscribes to a terminal, even if already subscribed, so the server replays its screen. */
+    attachTerminal(sessionId: string) {
+      lastSeq.set(sessionId, lastSeq.get(sessionId) ?? 0);
+      send({ type: 'subscribe', sessionId, afterSeq: lastSeq.get(sessionId) ?? 0 });
+    },
+    terminalInput(sessionId: string, data: string) {
+      send({ type: 'terminal_input', sessionId, data });
+    },
+    terminalResize(sessionId: string, cols: number, rows: number) {
+      send({ type: 'terminal_resize', sessionId, cols, rows });
     },
     close() {
       closed = true;

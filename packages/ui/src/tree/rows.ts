@@ -25,6 +25,8 @@ export type Row = {
   orphaned?: boolean;
   /** A session forked from the session it sits under: kept (`branch`) or a throwaway (`temp`). */
   branch?: 'branch' | 'temp';
+  /** A shell rather than a Claude session. */
+  terminal?: boolean;
 };
 
 export const UNSORTED_KEY = 'unsorted:';
@@ -56,7 +58,8 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
         parentKey,
       };
       if (children.length) row.expanded = open(key);
-      if (s.kind !== 'main') row.branch = s.kind;
+      if (s.kind === 'branch' || s.kind === 'temp') row.branch = s.kind;
+      if (s.kind === 'terminal') row.terminal = true;
       if (parentKey === UNSORTED_KEY && (s.initiativeId || s.groupId || s.featureId)) row.orphaned = true;
       rows.push(row);
       if (row.expanded) for (const child of children) add(child, depth + 1, key);
