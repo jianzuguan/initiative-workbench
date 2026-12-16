@@ -127,7 +127,7 @@ describe('keepSelection', () => {
   });
 
   it('falls back to the last item when the one that went was last', () => {
-    expect(keepSelection(['a', 'b'], ['a', 'b', 'c'], 'c')).toBe('b');
+    expect(keepSelection(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], 'd')).toBe('c');
     expect(keepSelection([], ['a'], 'a')).toBeUndefined();
   });
 });
