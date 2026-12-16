@@ -123,5 +123,13 @@ Zo's tool is for real work, so a fresh install runs Claude, and refuses to start
 ## 2026-12-14: A steered turn counts as interrupted
 When a new prompt arrives before a turn's `final`, `render/turns.ts` closes the old turn as `interrupted` (no final answer) and starts a new one. Events before any prompt (e.g. a resumed session) go in a leading turn without one.
 
+## 2026-12-15: Scope decisions from Zo's grilling session
+Four open questions were answered one at a time (PLAN §8a):
+1. **Storage:** the initiative tree lives on the server in the same SQLite database as sessions, not on clients or synced. It follows from the client-server design, where clients are views.
+2. **Visible sessions:** only workbench-created sessions are recorded. Importing terminal sessions (possible via `listSessions` and hooks) is deferred to keep v1 simple.
+3. **Agent teams:** out of scope, because Zo doesn't use them yet and the SDK has no public teams API.
+4. **Branching:** a branch stays in the parent's worktree and shows up as a child node, because a branch is usually "same context, different direction". This replaces my recommendation of a new worktree per fork. Creating a worktree for a branch becomes an explicit option, not the default, so close-and-delete-workspace rarely has app-created worktrees to clean up from branching.
+Also added: tree nodes can be **terminal** nodes (an embedded shell) as well as Claude sessions.
+
 ## 2026-12-15: Quick idea capture is part of the voice milestone, storage first
 Zo wants to capture random ideas in one click, by voice, without breaking focus, and review them later. It reuses M6's recording and cleanup, so it lives in M6. The first iteration only stores ideas (their own `Idea` table, not inbox items, so they don't add to the attention queue) and lists them; how an agent picks one up is left open on purpose.
