@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { SessionStatus } from './events.ts';
 
 export const InboxItemType = z.enum(['question', 'permission', 'error', 'review']);
 export type InboxItemType = z.infer<typeof InboxItemType>;
@@ -37,9 +36,17 @@ export const InboxItem = z.object({
   state: z.enum(['open', 'snoozed', 'done']),
   snoozedUntil: z.string().nullable(),
   createdAt: z.string(),
-  /** A side session started to research this item, and its latest answer once a turn finishes. */
+  /**
+   * A side session started to research this item. `answered` once a turn finishes with text;
+   * `stopped` if it ended without one (then it can be researched again).
+   */
   research: z
-    .object({ sessionId: z.string(), title: z.string(), status: SessionStatus, answer: z.string().nullable() })
+    .object({
+      sessionId: z.string(),
+      title: z.string(),
+      state: z.enum(['working', 'answered', 'stopped']),
+      answer: z.string().nullable(),
+    })
     .nullable(),
 });
 export type InboxItem = z.infer<typeof InboxItem>;

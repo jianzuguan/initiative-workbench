@@ -297,6 +297,13 @@ try {
           timeout: 15_000,
         });
       await inbox.screenshot({ path: join(root, 'test-results/inbox-research.png') });
+      // The research session reports on the card only: it raises no review of its own.
+      assert.equal(await reviews.filter({ hasText: 'Research:' }).count(), 0);
+      await page
+        .getByRole('treeitem')
+        .filter({ hasText: 'Research: Finished' })
+        .getByText('research', { exact: true })
+        .waitFor();
       await mine.getByRole('button', { name: 'Send to session' }).click();
       await page
         .getByTestId('final-answer')

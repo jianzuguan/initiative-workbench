@@ -1,6 +1,6 @@
 import type { EngineEventBody, InboxItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { latestAnswer, researchPrompt, withoutResearchReview } from '../src/inbox/research.ts';
+import { latestAnswer, researchPrompt, researchState, withoutResearchReview } from '../src/inbox/research.ts';
 import type { InboxChange } from '../src/inbox/rules.ts';
 
 const text = (t: string, fromSubagent = false): EngineEventBody => ({
@@ -116,5 +116,32 @@ describe('withoutResearchReview', () => {
   it('drops only a research session’s own review items', () => {
     expect(withoutResearchReview([review, error, close], true)).toEqual([error, close]);
     expect(withoutResearchReview([review, error, close], false)).toEqual([review, error, close]);
+  });
+});
+
+describe('researchState', () => {
+  it('is working until a turn ends, including before anything has happened', () => {
+    expect(researchState([], 'idle')).toEqual({ state: 'working', answer: null });
+    expect(researchState([user('q'), text('half')], 'working')).toEqual({ state: 'working', answer: null });
+  });
+
+  it('is answered once a turn finishes with text, whatever happens next', () => {
+    expect(researchState([user('q'), text('a'), final()], 'ready_for_review')).toEqual({
+      state: 'answered',
+      answer: 'a',
+    });
+    expect(researchState([user('q'), text('a'), final(), user('more')], 'stopped')).toEqual({
+      state: 'answered',
+      answer: 'a',
+    });
+  });
+
+  it('is stopped when the turn ends without an answer or the process stops or fails', () => {
+    expect(researchState([user('q'), final('interrupted')], 'idle').state).toBe('stopped');
+    expect(researchState([user('q'), text('x'), final('error')], 'failed').state).toBe('stopped');
+    expect(researchState([user('q'), text('x')], 'stopped').state).toBe('stopped');
+    expect(researchState([user('q')], 'failed').state).toBe('stopped');
+    // A new message after a stopped turn is working again.
+    expect(researchState([user('q'), final('interrupted'), user('again')], 'working').state).toBe('working');
   });
 });

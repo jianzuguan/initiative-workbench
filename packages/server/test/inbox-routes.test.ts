@@ -219,10 +219,10 @@ describe('research this', () => {
     const [status, body] = await s.post(`/inbox/${item.id}/research`, {});
     expect(status).toBe(201);
     const [session] = s.created;
-    expect(session).toMatchObject({ title: 'Research: Bash: ls', cwd: '/w/app', engine: 'fake', kind: 'main' });
+    expect(session).toMatchObject({ title: 'Research: Bash: ls', cwd: '/w/app', engine: 'fake', kind: 'research' });
     expect(body).toMatchObject({
       id: item.id,
-      research: { sessionId: session?.id, title: 'Research: Bash: ls', status: 'idle', answer: null },
+      research: { sessionId: session?.id, title: 'Research: Bash: ls', state: 'working', answer: null },
     });
     expect(s.sent).toHaveLength(1);
     expect(s.sent[0]?.[0]).toBe(session?.id);
@@ -237,7 +237,7 @@ describe('research this', () => {
         { type: 'final', result: 'success' },
       ],
     });
-    expect((await s.list())[0]?.research?.answer).toBe('It only lists files: safe.');
+    expect((await s.list())[0]?.research).toMatchObject({ state: 'answered', answer: 'It only lists files: safe.' });
   });
 
   it('places the research session where the item’s session is', async () => {
@@ -268,6 +268,22 @@ describe('research this', () => {
     await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow' });
     expect(await s.post(`/inbox/${item.id}/research`, {})).toEqual([404, { error: 'Not found or already closed' }]);
     expect(s.created).toHaveLength(1);
+  });
+
+  it('lets research that stopped without an answer be tried again', async () => {
+    const s = setup();
+    const item = s.raise('s', permission);
+    await s.post(`/inbox/${item.id}/research`, {});
+    const first = s.created[0]?.id ?? '';
+    appendEvents(s.db, first, {
+      bodies: [
+        { type: 'user_message', text: 'q' },
+        { type: 'final', result: 'interrupted' },
+      ],
+    });
+    expect((await s.list())[0]?.research).toMatchObject({ sessionId: first, state: 'stopped', answer: null });
+    expect((await s.post(`/inbox/${item.id}/research`, {}))[0]).toBe(201);
+    expect((await s.list())[0]?.research?.sessionId).toBe(s.created[1]?.id);
   });
 
   it('drops the research when the item reopens for new work', async () => {

@@ -281,6 +281,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
 
 function trailing(row: Row): ReactNode {
   if (row.branch === 'temp') return <Tag>aside</Tag>;
+  if (row.research) return <Tag>research</Tag>;
   if (row.pr) return <PrBadge number={row.pr.prNumber} url={row.pr.prUrl} state={row.pr.prState} />;
   if (row.featureStatus) return <FeatureStatusBadge status={row.featureStatus} />;
   if (row.directionState) {

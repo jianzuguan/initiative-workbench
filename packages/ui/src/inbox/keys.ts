@@ -35,7 +35,7 @@ export function inboxCommand(press: KeyPress, item: InboxItem | undefined): Inbo
   if (!item) return undefined;
   if (key === 'Enter' || key === 'o') return { kind: 'open' };
   if (key === 's') return item.state === 'open' ? { kind: 'snooze' } : undefined;
-  if (key === 'r') return item.research ? undefined : { kind: 'research' };
+  if (key === 'r') return canResearch(item) ? { kind: 'research' } : undefined;
   const { payload } = item;
   // "Always allow" lasts, so it stays a deliberate click on the card, not a key.
   if (payload.type === 'permission') {
@@ -53,6 +53,9 @@ export function inboxCommand(press: KeyPress, item: InboxItem | undefined): Inbo
   }
   return key === 'e' ? { kind: 'done' } : undefined;
 }
+
+/** Whether an item can be researched: not yet, or the last try stopped without an answer. Pure. */
+export const canResearch = (item: InboxItem) => !item.research || item.research.state === 'stopped';
 
 /** The item `by` steps from the selected one, staying at the ends. No selection starts at the top. Pure. */
 export function moveSelection(ids: string[], selectedId: string | undefined, by: 1 | -1): string | undefined {

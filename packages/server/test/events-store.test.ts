@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { events, rawEvents } from '../src/db/schema.ts';
-import { appendEvents, listEvents } from '../src/store/events.ts';
+import { answerEvents, appendEvents, listEvents } from '../src/store/events.ts';
 import { createSession } from '../src/store/sessions.ts';
 
 function setup() {
@@ -60,5 +60,30 @@ describe('event store', () => {
       { type: 'user_message', text: 'b' },
       { type: 'user_message', text: 'c' },
     ]);
+  });
+});
+
+describe('answerEvents', () => {
+  it('reads only the latest messages, text and turn ends of one session, oldest first', () => {
+    const db = setup();
+    appendEvents(db, 's1', {
+      bodies: [
+        { type: 'user_message', text: 'q' },
+        { type: 'thinking', messageId: 'm', text: 'hmm' },
+        { type: 'text', messageId: 'm', text: 'one', fromSubagent: false },
+        { type: 'text', messageId: 'm', text: 'two', fromSubagent: false },
+        { type: 'final', result: 'success' },
+        { type: 'status', status: 'idle' },
+      ],
+    });
+    appendEvents(db, 's2', { bodies: [{ type: 'user_message', text: 'other' }] });
+    expect(answerEvents(db, 's1').map((e) => [e.seq, e.body.type])).toEqual([
+      [1, 'user_message'],
+      [3, 'text'],
+      [4, 'text'],
+      [5, 'final'],
+    ]);
+    expect(answerEvents(db, 's1', 2).map((e) => e.seq)).toEqual([4, 5]);
+    expect(answerEvents(db, 's1')[0]).toMatchObject({ sessionId: 's1', body: { type: 'user_message', text: 'q' } });
   });
 });

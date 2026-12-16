@@ -89,11 +89,14 @@ describe('inboxCommand', () => {
   it('starts research with r, once', () => {
     expect(inboxCommand(press('r'), permission)).toEqual({ kind: 'research' });
     expect(inboxCommand(press('r'), review)).toEqual({ kind: 'research' });
-    const researched = {
+    const research = (state: 'working' | 'answered' | 'stopped') => ({
       ...review,
-      research: { sessionId: 'r', title: 't', status: 'working' as const, answer: null },
-    };
-    expect(inboxCommand(press('r'), researched)).toBeUndefined();
+      research: { sessionId: 'r', title: 't', state, answer: state === 'answered' ? 'a' : null },
+    });
+    expect(inboxCommand(press('r'), research('working'))).toBeUndefined();
+    expect(inboxCommand(press('r'), research('answered'))).toBeUndefined();
+    // A try that stopped without an answer can be made again.
+    expect(inboxCommand(press('r'), research('stopped'))).toEqual({ kind: 'research' });
   });
 
   it('marks a review or an error done with e', () => {

@@ -1,4 +1,4 @@
-import type { EngineEventBody, InboxItem } from '@iw/shared';
+import type { EngineEventBody, InboxItem, SessionStatus } from '@iw/shared';
 import type { InboxChange } from './rules.ts';
 
 /**
@@ -14,6 +14,21 @@ export function latestAnswer(bodies: EngineEventBody[]): string | null {
     else if (body.type === 'final' && body.result === 'success' && last !== null) answer = last;
   }
   return answer;
+}
+
+/**
+ * Where a research session is: still working, answered, or stopped without an answer (its turn
+ * ended without text, or its process stopped or failed). Nothing yet counts as working. Pure.
+ */
+export function researchState(
+  bodies: EngineEventBody[],
+  status: SessionStatus,
+): { state: 'working' | 'answered' | 'stopped'; answer: string | null } {
+  const answer = latestAnswer(bodies);
+  if (answer !== null) return { state: 'answered', answer };
+  const last = bodies.findLast((b) => b.type === 'user_message' || b.type === 'final');
+  const ended = last?.type === 'final' || status === 'stopped' || status === 'failed';
+  return { state: ended ? 'stopped' : 'working', answer };
 }
 
 /** What a research session is asked: the item, where it came from, and to only look, not change. Pure. */

@@ -72,7 +72,10 @@ export function inboxRoutes(deps: InboxDeps): Hono {
   api.post('/inbox/:id/research', async (c) => {
     const item = live(c.req.param('id'));
     if (!item) return c.json({ error: 'Not found or already closed' }, 404);
-    if (item.research) return c.json({ error: 'This is already being researched' }, 409);
+    // Research that stopped without an answer can be tried again.
+    if (item.research && item.research.state !== 'stopped') {
+      return c.json({ error: 'This is already being researched' }, 409);
+    }
     const parent = getSession(deps.db, item.sessionId);
     if (!parent) return c.json({ error: 'Not found or already closed' }, 404);
     const lastAnswer = latestAnswer(listEvents(deps.db, parent.id).map((e) => e.body));
@@ -85,6 +88,7 @@ export function inboxRoutes(deps: InboxDeps): Hono {
     const session = createSession(deps.db, {
       id: randomUUID(),
       engine: deps.engine,
+      kind: 'research',
       title: `Research: ${item.summary}`.slice(0, 200),
       cwd: parent.cwd,
       ...placement,

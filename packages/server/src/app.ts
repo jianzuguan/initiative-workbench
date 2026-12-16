@@ -19,7 +19,7 @@ import { withoutResearchReview } from './inbox/research.ts';
 import { inboxChanges } from './inbox/rules.ts';
 import type { Paths } from './paths.ts';
 import { listEvents } from './store/events.ts';
-import { applyInboxChanges, expireAllRequests, isResearchSession } from './store/inbox.ts';
+import { applyInboxChanges, expireAllRequests } from './store/inbox.ts';
 import { getSession, markInterruptedSessions } from './store/sessions.ts';
 import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
 import { createPtySpawner } from './terminals/pty.ts';
@@ -52,7 +52,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       hub.broadcastEvents(events);
       const sessionId = events[0]?.sessionId;
       if (!sessionId) return;
-      const research = isResearchSession(deps.db, sessionId);
+      const research = getSession(deps.db, sessionId)?.kind === 'research';
       const changes = withoutResearchReview(events.flatMap(inboxChanges), research);
       const changed = applyInboxChanges(deps.db, sessionId, changes, new Date().toISOString());
       // A research session's progress shows on the card of the item it is researching.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SessionStatus } from './events.ts';
 
-export const SessionKind = z.enum(['main', 'branch', 'temp', 'terminal']);
+export const SessionKind = z.enum(['main', 'branch', 'temp', 'terminal', 'research']);
 export type SessionKind = z.infer<typeof SessionKind>;
 
 export const Session = z.object({

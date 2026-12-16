@@ -11,9 +11,9 @@ import {
   KeyHints,
   Panel,
   ResearchNote,
-  TextInput,
+  TextArea,
 } from '../design-system/index.ts';
-import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from './keys.ts';
+import { canResearch, INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from './keys.ts';
 import { researchMessage } from './research.ts';
 import { inboxView } from './view.ts';
 
@@ -133,7 +133,7 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
               </Button>
             </>
           )}
-          {!item.research && (
+          {canResearch(item) && (
             <Button
               size="xs"
               variant="ghost"
@@ -225,8 +225,9 @@ function Answers({ item, busy, onAnswer }: { item: InboxItem; busy: boolean; onA
             </Button>
           ))
         ) : (
-          <TextInput
+          <TextArea
             key={q.question}
+            size="compact"
             aria-label={q.question}
             placeholder={q.question}
             value={chosen[q.question] ?? ''}
@@ -264,7 +265,12 @@ function detail(item: InboxItem, onOpen: (sessionId: string) => void) {
     <>
       {reason}
       {research && (
-        <ResearchNote title={research.title} answer={research.answer} onOpen={() => onOpen(research.sessionId)} />
+        <ResearchNote
+          title={research.title}
+          state={research.state}
+          answer={research.answer}
+          onOpen={() => onOpen(research.sessionId)}
+        />
       )}
     </>
   );

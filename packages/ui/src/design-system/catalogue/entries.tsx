@@ -222,9 +222,11 @@ export const entries: Entry[] = [
     description: 'What a side session found out about an inbox item, or that it is still looking. Click to open it.',
     render: () => (
       <span className="flex flex-col gap-2">
-        <ResearchNote title="Research: Bash: rm -rf build" answer={null} onOpen={() => {}} />
+        <ResearchNote title="Research: Bash: rm -rf build" state="working" answer={null} onOpen={() => {}} />
+        <ResearchNote title="Research: Bash: rm -rf build" state="stopped" answer={null} onOpen={() => {}} />
         <ResearchNote
           title="Research: Bash: rm -rf build"
+          state="answered"
           answer={'It deletes the **build** folder, which `pnpm build` recreates. Safe to allow.'}
           onOpen={() => {}}
         />

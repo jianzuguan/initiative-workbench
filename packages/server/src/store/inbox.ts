@@ -3,9 +3,9 @@ import type { InboxItem, InboxItemType, InboxPayload } from '@iw/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { inboxItems, sessions } from '../db/schema.ts';
-import { latestAnswer } from '../inbox/research.ts';
+import { researchState } from '../inbox/research.ts';
 import type { InboxChange } from '../inbox/rules.ts';
-import { listEvents } from './events.ts';
+import { answerEvents } from './events.ts';
 import { getSession } from './sessions.ts';
 
 type Row = typeof inboxItems.$inferSelect;
@@ -22,12 +22,12 @@ const toItem = (row: Row, research: InboxItem['research'] = null): InboxItem => 
   research,
 });
 
-/** The research session's title, status and latest answer, read when the item is listed. */
+/** The research session's title, where it is, and its latest answer, read when the item is listed. */
 function research(db: Db, sessionId: string | null): InboxItem['research'] {
   const session = sessionId ? getSession(db, sessionId) : undefined;
   if (!session) return null;
-  const answer = latestAnswer(listEvents(db, session.id, 0).map((e) => e.body));
-  return { sessionId: session.id, title: session.title, status: session.status, answer };
+  const bodies = answerEvents(db, session.id).map((e) => e.body);
+  return { sessionId: session.id, title: session.title, ...researchState(bodies, session.status) };
 }
 
 const REQUESTS = ['question', 'permission'];
@@ -104,11 +104,6 @@ export function getInboxItem(db: Db, id: string): InboxItem | undefined {
 /** Links the side session researching an item. */
 export function setResearchSession(db: Db, id: string, sessionId: string): void {
   db.update(inboxItems).set({ researchSessionId: sessionId }).where(eq(inboxItems.id, id)).run();
-}
-
-/** Whether a session was started to research an inbox item. */
-export function isResearchSession(db: Db, sessionId: string): boolean {
-  return !!db.select({ id: inboxItems.id }).from(inboxItems).where(eq(inboxItems.researchSessionId, sessionId)).get();
 }
 
 /** Closes one item (answered, or marked done). Returns false if it was already closed. */
