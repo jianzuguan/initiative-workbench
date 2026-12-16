@@ -89,7 +89,7 @@ echo "IW_SERVER_TOKEN=$(openssl rand -hex 32)" >> ~/.config/initiative-workbench
 
 Then set `"host"` in `config.json` to the address other machines should use (for example your Tailscale IP, or `0.0.0.0`) and restart. The server refuses a non-loopback host without a token, and a token shorter than 32 letters, digits, `-` or `_`.
 
-With a token set, every API request and the WebSocket must carry it, from this machine too. The first time you open the app in a browser it asks for the token and keeps it in that browser (per server address); the sign-out button in the top bar forgets it. Scripts send `Authorization: Bearer <token>`. Sessions and terminal shells don't get the token in their environment.
+With a token set, every API request and the WebSocket must carry it, from this machine too. The first time you open the app in a browser it asks for the token and keeps it in that browser (per server address); the sign-out button in the top bar forgets it. Scripts send `Authorization: Bearer <token>`. Sessions and terminal shells don't get the token in their environment, but they run as you and could read it from the env file: the token keeps other machines out, not your own agents.
 
 The server speaks plain HTTP, so the token is only as private as the network. Use it over Tailscale (or another WireGuard VPN) or an SSH tunnel (`ssh -L 4317:127.0.0.1:4317 <host>`, which needs no token at all), never across the open internet.
 
