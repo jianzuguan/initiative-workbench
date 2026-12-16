@@ -83,13 +83,16 @@ If `whisper-cli` is missing, the button says so instead of failing silently. **V
 
 The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.
 
-## Background service (Linux / WSL2)
+## Background service
 
 ```sh
 scripts/install-service.sh
 ```
 
-This installs a systemd **user** unit using the Node binary on your PATH, starts it, and enables lingering so it keeps running without a login session.
+It installs the server so it starts at login and restarts if it crashes, using the Node binary on your PATH, and starts it now. Re-run it after changing Node versions or moving the checkout. `scripts/install-service.sh --print` shows the file it would install without installing anything.
+
+- **Linux and WSL2:** a systemd **user** unit, with lingering on so it keeps running without a login session. Status: `systemctl --user status initiative-workbench`; logs: `journalctl --user -u initiative-workbench -f`.
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH (and any `XDG_*` folders) you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`.
 
 ### WSL2 specifics
 
@@ -103,6 +106,10 @@ This installs a systemd **user** unit using the Node binary on your PATH, starts
    then from Windows: `wsl --shutdown`, and open the distro again.
 2. Keep repos in the Linux filesystem (`~/…`), not `/mnt/c`.
 3. The UI runs in a Windows browser at http://localhost:4317 (WSL2 forwards localhost).
-4. The distro only runs when something starts it. A Windows login task that runs `wsl.exe -d <distro> --exec true` keeps it up; a script for that comes in milestone 7.
+4. WSL stops a distro shortly after its last Windows-side process ends, which stops the server too. To keep it up while you're logged in to Windows, run this once in PowerShell from the checkout (use your distro's name from `wsl --list`):
 
-macOS (launchd) is milestone 7.
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File \\wsl$\Ubuntu\home\<you>\initiative-workbench\service\windows\install-wsl-login-task.ps1 -Distro Ubuntu
+   ```
+
+   It adds a Task Scheduler task that starts a hidden `sleep infinity` in the distro at each logon, so the distro (and the systemd service in it) stays running.
