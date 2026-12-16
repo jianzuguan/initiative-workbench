@@ -171,6 +171,7 @@ describe('connectSocket', () => {
       groupId: null,
       featureId: null,
       workItemId: null,
+      directionId: null,
       kind: 'main',
       parentSessionId: null,
       archivedAt: null,

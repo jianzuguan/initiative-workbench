@@ -14,6 +14,23 @@ export const Initiative = z.object({
 });
 export type Initiative = z.infer<typeof Initiative>;
 
+/** exploring: being tried; chosen: the way forward; dropped: kept for the record, dimmed. */
+export const DirectionState = z.enum(['exploring', 'chosen', 'dropped']);
+export type DirectionState = z.infer<typeof DirectionState>;
+
+/** One of several ways an initiative might go. An initiative with one way needs none. */
+export const Direction = z.object({
+  id: z.string(),
+  initiativeId: z.string(),
+  name: z.string(),
+  description: z.string(),
+  state: DirectionState,
+  order: z.number().int(),
+  createdAt: z.string(),
+  archivedAt: z.string().nullable(),
+});
+export type Direction = z.infer<typeof Direction>;
+
 export const Group = z.object({
   id: z.string(),
   initiativeId: z.string(),
@@ -31,6 +48,8 @@ export type FeatureStatus = z.infer<typeof FeatureStatus>;
 export const Feature = z.object({
   id: z.string(),
   initiativeId: z.string(),
+  /** Null: directly under the initiative. */
+  directionId: z.string().nullable(),
   name: z.string(),
   description: z.string(),
   order: z.number().int(),
@@ -110,10 +129,22 @@ export const TreeGroup = z.object({
 });
 export type TreeGroup = z.infer<typeof TreeGroup>;
 
-/** Sessions with a feature sit under it; otherwise under their group; otherwise directly under the initiative. */
+export const TreeDirection = z.object({
+  direction: Direction,
+  counts: StatusCounts,
+  features: z.array(TreeFeature),
+  sessions: z.array(Session),
+});
+export type TreeDirection = z.infer<typeof TreeDirection>;
+
+/**
+ * Sessions with a feature sit under it; otherwise under their group; otherwise under their direction;
+ * otherwise directly under the initiative. Features sit under their direction, if any.
+ */
 export const TreeInitiative = z.object({
   initiative: Initiative,
   counts: StatusCounts,
+  directions: z.array(TreeDirection),
   groups: z.array(TreeGroup),
   features: z.array(TreeFeature),
   sessions: z.array(Session),
@@ -161,8 +192,24 @@ export type CreateGroupRequest = z.infer<typeof CreateGroupRequest>;
 export const UpdateGroupRequest = z.object({ name: Name.optional() });
 export type UpdateGroupRequest = z.infer<typeof UpdateGroupRequest>;
 
+export const CreateDirectionRequest = z.object({
+  initiativeId: z.string(),
+  name: Name,
+  description: Description.optional(),
+});
+export type CreateDirectionRequest = z.infer<typeof CreateDirectionRequest>;
+
+export const UpdateDirectionRequest = z.object({
+  name: Name.optional(),
+  description: Description.optional(),
+  state: DirectionState.optional(),
+});
+export type UpdateDirectionRequest = z.infer<typeof UpdateDirectionRequest>;
+
 export const CreateFeatureRequest = z.object({
   initiativeId: z.string(),
+  /** A direction of that initiative; omit to put the feature directly under it. */
+  directionId: z.string().optional(),
   name: Name,
   description: Description.optional(),
 });
@@ -179,11 +226,12 @@ export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequest>;
 
 /**
  * `POST /api/move`: put a node at `index` among its new siblings.
- * `parentId`: for a group, a group or its own initiative; for a session, an initiative, group or feature, or null for
- * Unsorted. Initiatives have no parent; groups and features stay in their initiative.
+ * `parentId`: for a group, a group or its own initiative; for a feature, its initiative or one of its directions;
+ * for a session, an initiative, direction, group or feature, or null for Unsorted. Initiatives have no parent;
+ * directions, groups and features stay in their initiative.
  */
 export const MoveRequest = z.object({
-  kind: z.enum(['initiative', 'group', 'feature', 'session']),
+  kind: z.enum(['initiative', 'direction', 'group', 'feature', 'session']),
   id: z.string(),
   parentId: z.string().nullable().optional(),
   index: z.number().int().nonnegative(),

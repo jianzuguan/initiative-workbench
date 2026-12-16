@@ -1,10 +1,11 @@
-import type { CreateSessionRequest, Repo } from '@iw/shared';
+import type { CreateSessionRequest, DirectionState, Repo } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/http.ts';
 import { upsertSession } from '../api/live.tsx';
 import {
   Button,
+  DirectionStateBadge,
   type DropPosition,
   EmptyState,
   FeatureStatusBadge,
@@ -24,13 +25,14 @@ import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
-/** What is being named in place: an initiative or repo (at the top), or a group, feature or branch under a row. */
-type Adding = { kind: 'initiative' | 'repo' } | { kind: 'group' | 'feature' | 'branch'; under: Row };
-type UnderKind = 'group' | 'feature' | 'branch';
+/** What is being named in place: an initiative or repo (at the top), or a direction, group, feature or branch under a row. */
+type Adding = { kind: 'initiative' | 'repo' } | { kind: UnderKind; under: Row };
+type UnderKind = 'direction' | 'group' | 'feature' | 'branch';
 
 const placeholder: Record<Adding['kind'], string> = {
   initiative: 'New initiative name',
   repo: 'Repo folder, e.g. /home/me/code/app',
+  direction: 'New direction name',
   group: 'New group name',
   feature: 'New feature name',
   branch: 'Branch name',
@@ -71,7 +73,11 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
         return api.createWorkItem({ featureId: what.under.id, repoId, branch: name });
       }
       const initiativeId = what.under.initiativeId ?? '';
-      if (what.kind === 'feature') return api.createFeature({ initiativeId, name });
+      if (what.kind === 'direction') return api.createDirection({ initiativeId, name });
+      if (what.kind === 'feature') {
+        const directionId = what.under.kind === 'direction' ? what.under.id : undefined;
+        return api.createFeature({ initiativeId, name, ...(directionId ? { directionId } : {}) });
+      }
       const parentGroupId = what.under.kind === 'group' ? what.under.id : undefined;
       return api.createGroup({ initiativeId, name, ...(parentGroupId ? { parentGroupId } : {}) });
     },
@@ -100,6 +106,14 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       for (const session of sessions) upsertSession(queryClient, session);
       const [first] = sessions;
       if ((action === 'branch' || action === 'aside') && first) onSelect(first.id);
+    },
+    onSettled: refresh,
+  });
+
+  const direction = useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: DirectionAction }) => {
+      if (action === 'archive') await api.archiveDirection(id);
+      else await api.updateDirection(id, { state: action });
     },
     onSettled: refresh,
   });
@@ -140,6 +154,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
   const sessionIn = (row: Row): Omit<CreateSessionRequest, 'title'> => {
     if (row.kind === 'feature') return { featureId: row.id };
     if (row.kind === 'group') return { groupId: row.id };
+    if (row.kind === 'direction') return { directionId: row.id };
     if (row.kind === 'initiative') return { initiativeId: row.id };
     return {};
   };
@@ -216,7 +231,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
               onToggle={() => toggle(row.key)}
               selected={row.kind === 'session' && row.id === selectedId}
               onSelect={row.kind === 'session' ? () => onSelect(row.id) : undefined}
-              muted={row.kind === 'unsorted'}
+              muted={row.kind === 'unsorted' || row.directionState === 'dropped'}
               drag={dragFor(row)}
               trailing={trailing(row)}
               actions={
@@ -235,6 +250,8 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
                 ) : (
                   <RowActions
                     row={row}
+                    busy={direction.isPending}
+                    onDirection={(action) => direction.mutate({ id: row.id, action })}
                     onNewSession={() => addSession(sessionIn(row))}
                     onNewTerminal={() => addSession({ ...sessionIn(row), kind: 'terminal' })}
                     onAdd={(kind) => startAdding({ kind, under: row })}
@@ -253,6 +270,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
+      {direction.error && <EmptyState>Couldn't update that direction: {direction.error.message}</EmptyState>}
       {sessionAction.error && <EmptyState>Couldn't do that: {sessionAction.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
         <EmptyState>No initiatives yet. Add one, or start a session.</EmptyState>
@@ -265,6 +283,14 @@ function trailing(row: Row): ReactNode {
   if (row.branch === 'temp') return <Tag>aside</Tag>;
   if (row.pr) return <PrBadge number={row.pr.prNumber} url={row.pr.prUrl} state={row.pr.prState} />;
   if (row.featureStatus) return <FeatureStatusBadge status={row.featureStatus} />;
+  if (row.directionState) {
+    return (
+      <>
+        {row.counts && <StatusCounts counts={row.counts} />}
+        <DirectionStateBadge state={row.directionState} />
+      </>
+    );
+  }
   return row.counts && <StatusCounts counts={row.counts} />;
 }
 
@@ -274,6 +300,8 @@ function icon(row: Row): ReactNode {
       return <Icons.Branch size={14} />;
     case 'initiative':
       return <Icons.Initiative size={14} />;
+    case 'direction':
+      return <Icons.Direction size={14} />;
     case 'group':
       return <Icons.Group size={14} />;
     case 'feature':
@@ -285,14 +313,27 @@ function icon(row: Row): ReactNode {
   }
 }
 
+type DirectionAction = DirectionState | 'archive';
+
+const directionActions: { action: DirectionAction; label: string; icon: ReactNode }[] = [
+  { action: 'exploring', label: 'Mark exploring', icon: <Icons.Explore size={14} /> },
+  { action: 'chosen', label: 'Choose', icon: <Icons.Choose size={14} /> },
+  { action: 'dropped', label: 'Drop', icon: <Icons.Drop size={14} /> },
+  { action: 'archive', label: 'Archive', icon: <Icons.Archive size={14} /> },
+];
+
 function RowActions({
   row,
+  busy,
+  onDirection,
   onNewSession,
   onNewTerminal,
   onAdd,
   onCollapseOthers,
 }: {
   row: Row;
+  busy: boolean;
+  onDirection(action: DirectionAction): void;
   onNewSession(): void;
   onNewTerminal(): void;
   onAdd(kind: UnderKind): void;
@@ -312,10 +353,35 @@ function RowActions({
         </Button>
       )}
       {row.kind === 'initiative' && (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`New direction in ${row.label}`}
+          onClick={() => onAdd('direction')}
+        >
+          <Icons.Direction size={14} />
+        </Button>
+      )}
+      {(row.kind === 'initiative' || row.kind === 'direction') && (
         <Button variant="ghost" size="icon" aria-label={`New feature in ${row.label}`} onClick={() => onAdd('feature')}>
           <Icons.Feature size={14} />
         </Button>
       )}
+      {row.directionState &&
+        directionActions
+          .filter(({ action }) => action !== row.directionState)
+          .map(({ action, label, icon }) => (
+            <Button
+              key={action}
+              variant="ghost"
+              size="icon"
+              aria-label={`${label} ${row.label}`}
+              disabled={busy}
+              onClick={() => onDirection(action)}
+            >
+              {icon}
+            </Button>
+          ))}
       {row.kind === 'feature' && (
         <Button variant="ghost" size="icon" aria-label={`Add branch to ${row.label}`} onClick={() => onAdd('branch')}>
           <Icons.Branch size={14} />

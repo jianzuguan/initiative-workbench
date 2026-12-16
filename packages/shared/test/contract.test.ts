@@ -65,6 +65,7 @@ describe('shared contract', () => {
       groupId: null,
       featureId: null,
       workItemId: null,
+      directionId: null,
       kind: 'main',
       parentSessionId: null,
       archivedAt: null,
@@ -102,6 +103,23 @@ describe('shared contract', () => {
             archivedAt: null,
           },
           counts,
+          directions: [
+            {
+              direction: {
+                id: 'd',
+                initiativeId: 'i',
+                name: 'd',
+                description: '',
+                state: 'exploring',
+                order: 0,
+                createdAt: 't',
+                archivedAt: null,
+              },
+              counts,
+              features: [],
+              sessions: [],
+            },
+          ],
           groups: [
             {
               group,

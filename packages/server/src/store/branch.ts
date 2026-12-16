@@ -22,6 +22,7 @@ export function createBranch(
       title: branch.title,
       cwd: parent.cwd,
       initiativeId: parent.initiativeId,
+      directionId: parent.directionId,
       groupId: parent.groupId,
       featureId: parent.featureId,
       workItemId: parent.workItemId,

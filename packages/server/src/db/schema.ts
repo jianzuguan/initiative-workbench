@@ -17,6 +17,7 @@ export const sessions = sqliteTable('sessions', {
   groupId: text('group_id').references((): AnySQLiteColumn => groups.id),
   featureId: text('feature_id').references((): AnySQLiteColumn => features.id),
   workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
+  directionId: text('direction_id').references((): AnySQLiteColumn => directions.id),
   order: integer('order').notNull().default(0),
   /** main = started on its own; branch / temp = forked from `parentSessionId` (temp: a throwaway side question). */
   kind: text('kind').notNull().default('main'),
@@ -31,6 +32,21 @@ export const initiatives = sqliteTable('initiatives', {
   description: text('description').notNull().default(''),
   order: integer('order').notNull().default(0),
   cwd: text('cwd').notNull(),
+  createdAt: text('created_at').notNull().default(now),
+  archivedAt: text('archived_at'),
+});
+
+/** One of several ways an initiative might go, holding its own features and sessions. */
+export const directions = sqliteTable('directions', {
+  id: text('id').primaryKey(),
+  initiativeId: text('initiative_id')
+    .notNull()
+    .references(() => initiatives.id),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  /** exploring, chosen or dropped. */
+  state: text('state').notNull().default('exploring'),
+  order: integer('order').notNull().default(0),
   createdAt: text('created_at').notNull().default(now),
   archivedAt: text('archived_at'),
 });
@@ -51,6 +67,8 @@ export const features = sqliteTable('features', {
   initiativeId: text('initiative_id')
     .notNull()
     .references(() => initiatives.id),
+  /** Null: directly under the initiative. */
+  directionId: text('direction_id').references((): AnySQLiteColumn => directions.id),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   order: integer('order').notNull().default(0),

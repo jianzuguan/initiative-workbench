@@ -11,11 +11,11 @@ const toSession = (row: Row): Session => ({
   kind: row.kind as SessionKind,
 });
 
-export type Placement = Pick<Session, 'initiativeId' | 'groupId' | 'featureId'>;
+export type Placement = Pick<Session, 'initiativeId' | 'directionId' | 'groupId' | 'featureId'>;
 
 /**
  * The sessions sharing a tree position with `placement`, in the tree's rule: a session sits under
- * its feature, else its group, else its initiative (or Unsorted). Branches sit under their parent
+ * its feature, else its group, else its direction, else its initiative (or Unsorted). Branches sit under their parent
  * session instead, and archived sessions are out of the tree, so neither counts.
  */
 export function siblingSessions(db: Db, placement: Placement): { id: string; order: number }[] {
@@ -23,11 +23,14 @@ export function siblingSessions(db: Db, placement: Placement): { id: string; ord
     ? eq(sessions.featureId, placement.featureId)
     : placement.groupId
       ? and(eq(sessions.groupId, placement.groupId), isNull(sessions.featureId))
-      : and(
-          placement.initiativeId ? eq(sessions.initiativeId, placement.initiativeId) : isNull(sessions.initiativeId),
-          isNull(sessions.groupId),
-          isNull(sessions.featureId),
-        );
+      : placement.directionId
+        ? and(eq(sessions.directionId, placement.directionId), isNull(sessions.groupId), isNull(sessions.featureId))
+        : and(
+            placement.initiativeId ? eq(sessions.initiativeId, placement.initiativeId) : isNull(sessions.initiativeId),
+            isNull(sessions.directionId),
+            isNull(sessions.groupId),
+            isNull(sessions.featureId),
+          );
   return db
     .select({ id: sessions.id, order: sessions.order })
     .from(sessions)

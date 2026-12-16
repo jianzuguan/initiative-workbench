@@ -9,6 +9,7 @@ export const CreateSessionRequest = z.object({
   initiativeId: z.string().optional(),
   groupId: z.string().optional(),
   featureId: z.string().optional(),
+  directionId: z.string().optional(),
   /** `terminal` opens a shell in the session's folder instead of a Claude session. */
   kind: z.enum(['main', 'terminal']).optional(),
 });

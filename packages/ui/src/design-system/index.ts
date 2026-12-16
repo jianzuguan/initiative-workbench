@@ -3,6 +3,7 @@
 export { AppFrame } from './AppFrame.tsx';
 export { Button } from './Button.tsx';
 export { ConnectionStatus } from './ConnectionStatus.tsx';
+export { DirectionStateBadge } from './DirectionStateBadge.tsx';
 export { EmptyState } from './EmptyState.tsx';
 export { FeatureStatusBadge } from './FeatureStatusBadge.tsx';
 export { FinalAnswer } from './FinalAnswer.tsx';
