@@ -318,7 +318,7 @@ describe('work items', () => {
   if (feature) {
     feature.workItems = [
       item('w1', 'feat/a', { prNumber: 7, prUrl: 'https://x/pull/7', prState: 'approved' }),
-      item('w2', 'feat/b'),
+      item('w2', 'feat/b', { worktreeId: 'wt-2' }),
     ];
   }
   const rows = toRows(withItems, new Set());
@@ -331,7 +331,9 @@ describe('work items', () => {
       id: 'w1',
       initiativeId: 'i',
       pr: { prNumber: 7, prUrl: 'https://x/pull/7', prState: 'approved' },
+      worktreeId: null,
     });
+    expect(rows.find((r) => r.key === 'workItem:w2')?.worktreeId).toBe('wt-2');
     expect(rows.find((r) => r.key === 'workItem:w2')?.pr).toEqual({ prNumber: null, prUrl: null, prState: null });
   });
 

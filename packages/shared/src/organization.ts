@@ -266,3 +266,18 @@ export const CreateWorkItemRequest = z.object({
   stackedOnWorkItemId: z.string().optional(),
 });
 export type CreateWorkItemRequest = z.infer<typeof CreateWorkItemRequest>;
+
+/** `POST /api/worktrees/:id/close`: `force` deletes the folder even with uncommitted or unpushed work. */
+export const CloseWorktreeRequest = z.object({ force: z.boolean().default(false) });
+export type CloseWorktreeRequest = z.input<typeof CloseWorktreeRequest>;
+
+/** What closing a worktree would do: which sessions it archives, and whether it deletes the folder. */
+export const WorktreeClosePreview = z.object({
+  worktree: Worktree,
+  /** Only worktrees the app created are deleted; registered ones are just closed. */
+  deletesFolder: z.boolean(),
+  /** Uncommitted changes or unpushed commits: closing then needs `force`. */
+  problems: z.array(z.string()),
+  sessions: z.array(z.object({ id: z.string(), title: z.string() })),
+});
+export type WorktreeClosePreview = z.infer<typeof WorktreeClosePreview>;

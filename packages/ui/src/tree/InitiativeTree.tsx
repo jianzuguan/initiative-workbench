@@ -21,6 +21,7 @@ import {
   TreeField,
   TreeRow,
 } from '../design-system/index.ts';
+import { CloseWorkspaceDialog } from '../workspace/CloseWorkspaceDialog.tsx';
 import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
@@ -88,12 +89,15 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     },
   });
   const workItem = useMutation({
-    mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' }) => {
+    mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' | 'worktree' }) => {
       if (action === 'refresh') await api.refreshWorkItem(id);
+      else if (action === 'worktree') await api.createWorktree(id);
       else await api.deleteWorkItem(id);
     },
     onSettled: refresh,
   });
+  // The work item whose workspace the close dialog is open for.
+  const [closing, setClosing] = useState<{ worktreeId: string; label: string }>();
 
   const sessionAction = useMutation({
     mutationFn: ({ row, action }: { row: Row; action: SessionAction }) =>
@@ -245,7 +249,11 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
                   <WorkItemActions
                     row={row}
                     busy={workItem.isPending}
-                    onAction={(action) => workItem.mutate({ id: row.id, action })}
+                    onAction={(action) =>
+                      action === 'close' && row.worktreeId
+                        ? setClosing({ worktreeId: row.worktreeId, label: row.label })
+                        : action !== 'close' && workItem.mutate({ id: row.id, action })
+                    }
                   />
                 ) : (
                   <RowActions
@@ -270,6 +278,13 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
+      {closing && (
+        <CloseWorkspaceDialog
+          worktreeId={closing.worktreeId}
+          label={closing.label}
+          onClose={() => setClosing(undefined)}
+        />
+      )}
       {direction.error && <EmptyState>Couldn't update that direction: {direction.error.message}</EmptyState>}
       {sessionAction.error && <EmptyState>Couldn't do that: {sessionAction.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
@@ -430,10 +445,33 @@ function WorkItemActions({
 }: {
   row: Row;
   busy: boolean;
-  onAction(action: 'refresh' | 'remove'): void;
+  onAction(action: 'refresh' | 'remove' | 'worktree' | 'close'): void;
 }) {
   return (
     <>
+      {row.worktreeId ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Close workspace ${row.label}`}
+          title="Close workspace: archive its sessions and remove the worktree"
+          disabled={busy}
+          onClick={() => onAction('close')}
+        >
+          <Icons.CloseWorkspace size={14} />
+        </Button>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={`Create worktree for ${row.label}`}
+          title="Create a worktree for this branch"
+          disabled={busy}
+          onClick={() => onAction('worktree')}
+        >
+          <Icons.AddWorktree size={14} />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon"

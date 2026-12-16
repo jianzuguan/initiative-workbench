@@ -2,8 +2,8 @@
 // drives it over HTTP and WebSocket, then loads the built UI in headless Chromium.
 // Run `pnpm build` first. Set CHROMIUM_PATH to use a locally installed browser.
 import assert from 'node:assert/strict';
-import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerMessage, Session, StoredEvent } from '@iw/shared';
@@ -12,6 +12,15 @@ import WebSocket from 'ws';
 
 const root = join(import.meta.dirname, '..');
 const home = mkdtempSync(join(tmpdir(), 'iw-smoke-'));
+// A small git repo for the branch and worktree steps.
+const repoDir = join(home, 'app');
+mkdirSync(repoDir);
+const git = (...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Smoke', '-c', 'user.email=smoke@example.com', ...args], { cwd: repoDir });
+git('init', '-q', '-b', 'main');
+writeFileSync(join(repoDir, 'README.md'), 'smoke\n');
+git('add', '.');
+git('commit', '-q', '-m', 'first');
 const xdg = {
   XDG_CONFIG_HOME: join(home, 'config'),
   XDG_DATA_HOME: join(home, 'data'),
@@ -194,7 +203,7 @@ try {
       assert.equal(await loose.getAttribute('aria-level'), '2');
       // Register a repo, add a feature, and put a branch on it: it shows with no PR yet.
       await page.getByRole('button', { name: 'Add repo' }).click();
-      await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(home);
+      await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(repoDir);
       await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
       await initiative.hover();
       await page.getByRole('button', { name: 'New feature in Smoke initiative' }).click();
@@ -208,6 +217,24 @@ try {
       const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });
       await branch.getByText('no PR').waitFor();
       assert.equal(await branch.getAttribute('aria-level'), '3');
+      // Its own worktree, made by the app; closing it previews what happens, then deletes the folder.
+      await branch.hover();
+      await page.getByRole('button', { name: 'Create worktree for smoke/branch' }).click();
+      await branch.hover();
+      await page.getByRole('button', { name: 'Close workspace smoke/branch' }).click();
+      const closeDialog = page.getByRole('dialog', { name: 'Close workspace: smoke/branch' });
+      await closeDialog.getByText('Deletes the folder', { exact: false }).waitFor();
+      const worktreeDir = join(home, 'data', 'initiative-workbench', 'worktrees');
+      assert.ok(existsSync(worktreeDir));
+      await closeDialog.screenshot({ path: join(root, 'test-results/close-workspace.png') });
+      await closeDialog.getByRole('button', { name: 'Close workspace' }).click();
+      await closeDialog.waitFor({ state: 'detached' });
+      await branch.hover();
+      await page.getByRole('button', { name: 'Create worktree for smoke/branch' }).waitFor();
+      assert.equal(
+        execFileSync('git', ['worktree', 'list'], { cwd: repoDir, encoding: 'utf8' }).trim().split('\n').length,
+        1,
+      );
       // A second way to go: a direction holds its own features; choosing it marks it.
       await initiative.hover();
       await page.getByRole('button', { name: 'New direction in Smoke initiative' }).click();

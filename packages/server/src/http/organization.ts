@@ -214,7 +214,7 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     return changed(c, createRepo(db, { id: randomUUID(), path, remoteUrl, defaultBranch, label }), 201);
   });
 
-  // Registers a worktree that already exists. Creating one with git is a later milestone.
+  // Registers a worktree that already exists (the app makes its own with POST /work-items/:id/worktree).
   api.post('/worktrees', async (c) => {
     const body = await parse(c, CreateWorktreeRequest);
     if (!body.ok) return body.response;
