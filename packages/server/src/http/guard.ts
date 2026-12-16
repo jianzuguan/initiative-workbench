@@ -22,7 +22,7 @@ export function refuseRequest(
 ): string | undefined {
   const host = request.host ? hostnameOf(`http://${request.host}`) : undefined;
   if (!host || (!remote && !isLoopback(host))) return 'Host must be this machine';
-  if (request.origin !== undefined && !allowedOrigin(request.origin, request.host ?? '', remote)) {
+  if (request.origin !== undefined && !allowedOrigin(request.origin, request.host ?? '')) {
     return 'Cross-site request refused';
   }
   const changes = request.method !== 'GET' && request.method !== 'HEAD';
@@ -32,11 +32,14 @@ export function refuseRequest(
   return undefined;
 }
 
-/** A loopback page may talk to a loopback server (the Vite dev server runs on another port). */
-function allowedOrigin(origin: string, host: string, remote: boolean): boolean {
+/**
+ * A loopback page may talk to a loopback server (the Vite dev server runs on another port);
+ * any other page only to its own server. (Without a token the Host rule has already
+ * refused every server that isn't loopback.) `host` has already parsed as a URL host.
+ */
+function allowedOrigin(origin: string, host: string): boolean {
   if (isLoopback(hostnameOf(origin)) && isLoopback(hostnameOf(`http://${host}`))) return true;
-  const own = hostOf(`http://${host}`);
-  return remote && own !== undefined && hostOf(origin) === own;
+  return hostOf(origin) === hostOf(`http://${host}`);
 }
 
 /** WebSocket subprotocol prefix that carries the token, since browsers can't set headers on a WebSocket. */

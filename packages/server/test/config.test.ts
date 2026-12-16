@@ -26,7 +26,14 @@ describe('checkAuth', () => {
   it('refuses a server token that is short or could not travel in a WebSocket subprotocol', () => {
     const fake = Config.parse({ engine: 'fake' });
     expect(checkAuth(fake, { IW_SERVER_TOKEN: `${'aB3_-'.repeat(7)}xy` })).toEqual([]);
-    for (const weak of ['', 'a'.repeat(31), `${'a'.repeat(32)} b`, `${'a'.repeat(32)},b`, `${'a'.repeat(32)}=`]) {
+    for (const weak of [
+      '',
+      'a'.repeat(31),
+      `=${'a'.repeat(32)}`,
+      `${'a'.repeat(32)} b`,
+      `${'a'.repeat(32)},b`,
+      `${'a'.repeat(32)}=`,
+    ]) {
       expect(checkAuth(fake, { IW_SERVER_TOKEN: weak }, '/cfg/env')).toEqual([
         'IW_SERVER_TOKEN in /cfg/env is too weak: use at least 32 letters, digits, "-" or "_". ' +
           'Make one with `openssl rand -hex 32`.',
