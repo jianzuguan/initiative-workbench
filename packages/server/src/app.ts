@@ -12,7 +12,7 @@ import type { EngineAdapter } from './engines/types.ts';
 import { type RunGit, runGit } from './git/worktrees.ts';
 import { runGh } from './github/gh.ts';
 import { type GhRunner, PrPoller } from './github/pr-poller.ts';
-import { refuseRequest } from './http/guard.ts';
+import { presentedToken, refuseRequest, tokenMatches } from './http/guard.ts';
 import { ideasRoutes } from './http/ideas.ts';
 import { inboxRoutes } from './http/inbox.ts';
 import { organizationRoutes } from './http/organization.ts';
@@ -46,7 +46,11 @@ export type AppDeps = {
   transcribe?: Transcriber;
   /** Starts terminal shells; defaults to real pseudo-terminals with this process's environment. */
   spawnPty?: SpawnPty;
+  /** IW_SERVER_TOKEN: when set, every API request and WebSocket must carry it, and other machines may connect. */
+  token?: string;
 };
+
+const SIGN_IN = 'Sign in with the server token';
 
 /** Wires the HTTP API, WebSocket hub, supervisors and (if built) the UI into one Node server. */
 export function createApp(deps: AppDeps): { server: Server; close(): Promise<void> } {
@@ -78,14 +82,21 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   prPoller.start(deps.config.prPollMinutes);
 
   const app = new Hono();
+  const token = deps.token;
   app.use('/api/*', async (c, next) => {
-    const refused = refuseRequest({
-      method: c.req.method,
-      host: c.req.header('host'),
-      origin: c.req.header('origin'),
-      contentType: c.req.header('content-type'),
-    });
+    const refused = refuseRequest(
+      {
+        method: c.req.method,
+        host: c.req.header('host'),
+        origin: c.req.header('origin'),
+        contentType: c.req.header('content-type'),
+      },
+      token !== undefined,
+    );
     if (refused) return c.json({ error: refused }, 403);
+    if (token !== undefined && !tokenMatches(token, presentedToken(c.req.header('authorization'), undefined))) {
+      return c.json({ error: SIGN_IN }, 401);
+    }
     await next();
   });
   app.route(
@@ -161,17 +172,24 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   }
 
   const server = createHttpServer(getRequestListener(app.fetch));
-  const wss = new WebSocketServer({ noServer: true });
+  // The browser offers `iw` plus `iw-token.<token>`; answer `iw` so the token is never echoed back.
+  const wss = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (protocols) => (protocols.has('iw') ? 'iw' : false),
+  });
   server.on('upgrade', (request, socket, head) => {
     if (request.url !== '/ws') return socket.destroy();
-    const refused = refuseRequest({
-      method: 'GET',
-      host: request.headers.host,
-      origin: request.headers.origin,
-      contentType: undefined,
-    });
+    const refused = refuseRequest(
+      { method: 'GET', host: request.headers.host, origin: request.headers.origin, contentType: undefined },
+      token !== undefined,
+    );
     if (refused) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    const presented = presentedToken(request.headers.authorization, request.headers['sec-websocket-protocol']);
+    if (token !== undefined && !tokenMatches(token, presented)) {
+      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       return;
     }
     wss.handleUpgrade(request, socket, head, (ws) => hub.connect(ws));

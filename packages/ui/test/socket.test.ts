@@ -1,6 +1,8 @@
 import type { ServerMessage, StoredEvent } from '@iw/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectSocket } from '../src/api/socket.ts';
+import { saveToken } from '../src/api/token.ts';
+import { memoryStorage } from './memory-storage.ts';
 
 /** Minimal stand-in for the browser WebSocket; tests drive it by hand. */
 class FakeWebSocket {
@@ -12,9 +14,11 @@ class FakeWebSocket {
   onmessage: ((message: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
   readonly url: string;
+  readonly protocols: string[];
 
-  constructor(url: URL) {
+  constructor(url: URL, protocols: string[]) {
     this.url = String(url);
+    this.protocols = protocols;
     FakeWebSocket.instances.push(this);
   }
   send(data: string) {
@@ -73,6 +77,7 @@ describe('connectSocket', () => {
     FakeWebSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeWebSocket);
     vi.stubGlobal('window', { location: { href: 'https://workbench.test/app' } });
+    vi.stubGlobal('localStorage', memoryStorage());
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -145,6 +150,15 @@ describe('connectSocket', () => {
     vi.stubGlobal('window', { location: { href: 'http://127.0.0.1:4317/' } });
     connect();
     expect(latest().url).toBe('ws://127.0.0.1:4317/ws');
+  });
+
+  it('offers the saved server token as a subprotocol, read again on every reconnect', () => {
+    connect();
+    expect(latest().protocols).toEqual([]);
+    saveToken('t'.repeat(32));
+    latest().drop();
+    vi.advanceTimersByTime(500);
+    expect(latest().protocols).toEqual(['iw', `iw-token.${'t'.repeat(32)}`]);
   });
 
   it('passes session updates on, and ignores messages that do not match the contract', () => {

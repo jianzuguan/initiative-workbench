@@ -33,6 +33,9 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         setConnected(isConnected);
         // Drafts aren't replayed: drop them rather than show stale text after a reconnect.
         setDrafts({});
+        // A refused WebSocket (the token changed) only shows as a close: re-check health, which
+        // brings up the sign-in page on a 401.
+        if (!isConnected) queryClient.invalidateQueries({ queryKey: ['health'] });
         if (isConnected) {
           queryClient.invalidateQueries({ queryKey: ['sessions'] });
           queryClient.invalidateQueries({ queryKey: ['tree'] });

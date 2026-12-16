@@ -464,6 +464,36 @@ try {
   await stop(server.child);
 }
 
+await step('with a server token, the UI asks for it and then works', async () => {
+  const token = 'smoke'.repeat(8);
+  const guarded = startServer({ IW_SERVER_TOKEN: token });
+  const guardedBase = await guarded.url;
+  const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  try {
+    assert.equal((await fetch(`${guardedBase}/api/health`)).status, 401);
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 } });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(guardedBase);
+    const field = page.getByLabel('Server token');
+    await field.fill('wrong'.repeat(8));
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByText("That token didn't work").waitFor();
+    await page.screenshot({ path: join(root, 'test-results/sign-in.png') });
+    await field.fill(token);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    // The panels load over HTTP, and "Connected" means the WebSocket took the token too.
+    await page.getByTestId('panel-tree').waitFor();
+    await page.getByText('Connected').waitFor();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByLabel('Server token').waitFor();
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await stop(guarded.child);
+  }
+});
+
 await step('refuses to start when ANTHROPIC_API_KEY is set in oauth mode', async () => {
   const refused = startServer({ ANTHROPIC_API_KEY: 'sk-smoke' });
   await assert.rejects(refused.url, /Refusing to start: ANTHROPIC_API_KEY/);

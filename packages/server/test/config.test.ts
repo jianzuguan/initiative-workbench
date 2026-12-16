@@ -10,12 +10,38 @@ const apiKeyMode = Config.parse({ authMode: 'api-key' });
 const token = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' };
 
 describe('checkAuth', () => {
-  it('refuses a host other machines could reach, until requests need a token', () => {
+  it('refuses a host other machines could reach unless requests need the server token', () => {
     for (const host of ['127.0.0.1', 'localhost', '::1']) {
       expect(checkAuth(Config.parse({ host, engine: 'fake' }), {})).toEqual([]);
     }
-    expect(checkAuth(Config.parse({ host: '0.0.0.0', engine: 'fake' }), {})).toEqual([
-      '"host" is "0.0.0.0", which other machines could reach. Use 127.0.0.1 (or localhost / ::1) until the server supports a bearer token.',
+    expect(checkAuth(Config.parse({ host: '0.0.0.0', engine: 'fake' }), {}, '/cfg/env')).toEqual([
+      '"host" is "0.0.0.0", which other machines could reach. Set IW_SERVER_TOKEN in /cfg/env first ' +
+        '(see docs/running.md, Remote access), or use 127.0.0.1 (or localhost / ::1).',
+    ]);
+    const serverToken = { IW_SERVER_TOKEN: 'a'.repeat(32) };
+    expect(checkAuth(Config.parse({ host: '0.0.0.0', engine: 'fake' }), serverToken)).toEqual([]);
+    expect(checkAuth(Config.parse({ host: '100.64.0.7', engine: 'fake' }), serverToken)).toEqual([]);
+  });
+
+  it('refuses a server token that is short or could not travel in a WebSocket subprotocol', () => {
+    const fake = Config.parse({ engine: 'fake' });
+    expect(checkAuth(fake, { IW_SERVER_TOKEN: `${'aB3_-'.repeat(7)}xy` })).toEqual([]);
+    for (const weak of [
+      '',
+      'a'.repeat(31),
+      `=${'a'.repeat(32)}`,
+      `${'a'.repeat(32)} b`,
+      `${'a'.repeat(32)},b`,
+      `${'a'.repeat(32)}=`,
+    ]) {
+      expect(checkAuth(fake, { IW_SERVER_TOKEN: weak }, '/cfg/env')).toEqual([
+        'IW_SERVER_TOKEN in /cfg/env is too weak: use at least 32 letters, digits, "-" or "_". ' +
+          'Make one with `openssl rand -hex 32`.',
+      ]);
+    }
+    // On an open host, a weak token is reported once, as weak (that alone stops the server).
+    expect(checkAuth(Config.parse({ host: '0.0.0.0', engine: 'fake' }), { IW_SERVER_TOKEN: 'short' })).toEqual([
+      expect.stringContaining('too weak'),
     ]);
   });
 

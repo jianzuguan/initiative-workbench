@@ -1,18 +1,30 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from './api/http.ts';
 import { LiveProvider, useLive } from './api/live.tsx';
+import { forgetToken, SignInNeeded, savedToken } from './api/token.ts';
 import { Composer } from './composer/Composer.tsx';
 import { ConversationPanel } from './conversation/ConversationPanel.tsx';
-import { AppFrame, ConnectionStatus } from './design-system/index.ts';
+import { AppFrame, Button, ConnectionStatus, Icons } from './design-system/index.ts';
 import { IdeasButton } from './ideas/IdeasDialog.tsx';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
+import { SignIn } from './signin/SignIn.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
 import { InitiativeTree } from './tree/InitiativeTree.tsx';
 import { VocabularyButton } from './voice/VocabularyButton.tsx';
 
 export function App() {
+  const queryClient = useQueryClient();
+  const health = useQuery({
+    queryKey: ['health'],
+    queryFn: api.health,
+    retry: (failures, error) => !(error instanceof SignInNeeded) && failures < 3,
+  });
+  if (health.error instanceof SignInNeeded) return <SignIn onSignedIn={() => queryClient.resetQueries()} />;
+  // Until the first answer, don't open the workbench: it may need a token first. A server that
+  // is down fails fast, and then the workbench opens showing it is reconnecting.
+  if (health.isPending && health.failureCount === 0) return null;
   return (
     <LiveProvider>
       <Shell />
@@ -32,6 +44,7 @@ function Shell() {
         <>
           <VocabularyButton />
           <IdeasButton />
+          {savedToken() && <SignOutButton />}
         </>
       }
     >
@@ -47,5 +60,19 @@ function Shell() {
         }
       />
     </AppFrame>
+  );
+}
+
+/** Forgets this browser's server token; the sign-in page comes back. */
+function SignOutButton() {
+  const queryClient = useQueryClient();
+  const signOut = () => {
+    forgetToken();
+    queryClient.resetQueries();
+  };
+  return (
+    <Button variant="ghost" size="icon" aria-label="Sign out" title="Sign out" onClick={signOut}>
+      <Icons.SignOut size={14} />
+    </Button>
   );
 }
