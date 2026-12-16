@@ -1,9 +1,10 @@
-import type { EngineAdapter, EngineBatch, EngineSession } from './types.ts';
+import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession } from './types.ts';
 
 /**
  * A scripted engine for tests and for trying the UI without spending tokens.
  * Each message produces: running → a tool call and result → an echoed answer, typed word by word
  * as a live draft → success → idle. An interrupt ends the turn at the next step as `interrupted`.
+ * A message containing "[ask]" makes the tool call wait for a permission answer first.
  */
 export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdapter {
   let forks = 0;
@@ -17,6 +18,7 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
     async start(spec, onBatch, onDraft) {
       let turn = 0;
       let interrupted = false;
+      let waiting: { requestId: string; resolve: (response: AnswerPayload | undefined) => void } | undefined;
       const emit = (raw: Record<string, unknown>, bodies: EngineBatch['bodies']) => onBatch({ raw, bodies });
       /** Waits one step; true if the turn was interrupted meanwhile (and has been ended). */
       const step = async () => {
@@ -40,8 +42,33 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
             { type: 'tool_call', toolUseId, name: 'Echo', input: { text }, fromSubagent: false },
           ]);
           if (await step()) return;
-          emit({ kind: 'tool_result', turn }, [{ type: 'tool_result', toolUseId, output: text, isError: false }]);
-          const answer = `You said: ${text}`;
+          // "[ask]" in a message makes the tool call wait for permission, like Claude Code's prompts.
+          let allowed = true;
+          if (text.includes('[ask]')) {
+            const requestId = `ask-${turn}`;
+            const decision = new Promise<AnswerPayload | undefined>((resolve) => {
+              waiting = { requestId, resolve };
+            });
+            emit({ kind: 'permission', turn }, [
+              { type: 'permission', requestId, toolName: 'Echo', input: { text } },
+              { type: 'status', status: 'requires_action' },
+            ]);
+            const response = await decision;
+            waiting = undefined;
+            if (!response) {
+              emit({ kind: 'cancelled', requestId }, [
+                { type: 'meta', kind: 'request_cancelled', data: { requestId, reason: 'Interrupted by user' } },
+              ]);
+            } else {
+              emit({ kind: 'answered', requestId }, [{ type: 'status', status: 'running' }]);
+            }
+            allowed = response?.kind === 'permission' && response.decision === 'allow';
+            if (await step()) return;
+          }
+          emit({ kind: 'tool_result', turn }, [
+            { type: 'tool_result', toolUseId, output: allowed ? text : 'Denied', isError: !allowed },
+          ]);
+          const answer = allowed ? `You said: ${text}` : 'I was not allowed to echo that.';
           const words = answer.split(' ');
           for (let i = 1; i <= words.length; i++) {
             if (await step()) return;
@@ -55,8 +82,12 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
         },
         async interrupt() {
           interrupted = true;
+          waiting?.resolve(undefined);
         },
-        async answer() {},
+        async answer(requestId, response) {
+          if (waiting?.requestId !== requestId) throw new Error(`No pending request ${requestId}`);
+          waiting.resolve(response);
+        },
         async setPermissionMode() {},
         async stop() {
           emit({ kind: 'stopped' }, [{ type: 'status', status: 'stopped' }]);

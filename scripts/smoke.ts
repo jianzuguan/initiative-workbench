@@ -221,6 +221,27 @@ try {
       await working.getByRole('button', { expanded: false }).click();
       await tool.waitFor();
       assert.equal(await working.getByRole('button').getAttribute('aria-expanded'), 'true');
+
+      // The inbox: a tool call that needs permission waits there until allowed; finished turns wait for review.
+      const inbox = page.getByTestId('panel-inbox');
+      await page.getByLabel('Message').fill('go [ask]');
+      await page.getByLabel('Message').press('Control+Enter');
+      const request = inbox.getByTestId('inbox-permission');
+      await request.waitFor({ timeout: 10_000 });
+      await page.screenshot({ path: join(root, 'test-results/inbox-permission.png') });
+      await request.getByRole('button', { name: 'Allow', exact: true }).click();
+      await request.waitFor({ state: 'detached', timeout: 10_000 });
+      await page.getByTestId('final-answer').getByText('You said: go [ask]').waitFor({ timeout: 10_000 });
+      const reviews = inbox.getByTestId('inbox-review');
+      await reviews.first().waitFor({ timeout: 10_000 });
+      const before = await reviews.count();
+      await reviews.first().getByRole('button', { name: 'Done' }).click();
+      await page.waitForFunction(
+        (n) => document.querySelectorAll('[data-testid="panel-inbox"] [data-testid="inbox-review"]').length === n - 1,
+        before,
+      );
+      await page.screenshot({ path: join(root, 'test-results/inbox.png') });
+      assert.deepEqual(errors, []);
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });
       assert.deepEqual(errors, []);

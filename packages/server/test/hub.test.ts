@@ -71,6 +71,16 @@ describe('Hub terminals', () => {
 });
 
 describe('Hub', () => {
+  it('tells every client when the inbox changed', () => {
+    const hub = new Hub(() => []);
+    const a = fakeSocket();
+    const b = fakeSocket();
+    hub.connect(a.socket);
+    hub.connect(b.socket);
+    hub.broadcastInbox();
+    expect([a.received, b.received]).toEqual([[{ type: 'inbox' }], [{ type: 'inbox' }]]);
+  });
+
   it('replays history after afterSeq, then streams live events with no gap or duplicate', () => {
     const history = [event(1), event(2), event(3)];
     const hub = new Hub((_, afterSeq) => history.filter((e) => e.seq > afterSeq));

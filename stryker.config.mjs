@@ -12,6 +12,7 @@ export default {
     'packages/ui/src/api/**/*.ts',
     'packages/ui/src/render/**/*.ts',
     'packages/ui/src/tree/**/*.ts',
+    'packages/ui/src/inbox/**/*.ts',
     // Entry points, wiring and thin I/O wrappers: the smoke test drives these through the real server.
     '!packages/server/src/main.ts',
     '!packages/server/src/app.ts',

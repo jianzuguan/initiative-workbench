@@ -12,10 +12,13 @@ import type { EngineAdapter } from './engines/types.ts';
 import { runGh } from './github/gh.ts';
 import { type GhRunner, PrPoller } from './github/pr-poller.ts';
 import { refuseRequest } from './http/guard.ts';
+import { inboxRoutes } from './http/inbox.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
+import { inboxChanges } from './inbox/rules.ts';
 import type { Paths } from './paths.ts';
 import { listEvents } from './store/events.ts';
+import { applyInboxChanges, expireAllRequests } from './store/inbox.ts';
 import { getSession, markInterruptedSessions } from './store/sessions.ts';
 import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
 import { createPtySpawner } from './terminals/pty.ts';
@@ -36,6 +39,7 @@ export type AppDeps = {
 /** Wires the HTTP API, WebSocket hub, supervisors and (if built) the UI into one Node server. */
 export function createApp(deps: AppDeps): { server: Server; close(): Promise<void> } {
   markInterruptedSessions(deps.db);
+  expireAllRequests(deps.db, new Date().toISOString());
   const terminals = new TerminalManager(
     deps.spawnPty ?? createPtySpawner(process.env),
     (id) => getSession(deps.db, id),
@@ -43,7 +47,12 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   );
   const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq), terminals);
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
-    onEvents: (events) => hub.broadcastEvents(events),
+    onEvents: (events) => {
+      hub.broadcastEvents(events);
+      const changes = events.flatMap(inboxChanges);
+      const sessionId = events[0]?.sessionId;
+      if (sessionId && applyInboxChanges(deps.db, sessionId, changes, new Date().toISOString())) hub.broadcastInbox();
+    },
     onSession: (session) => hub.broadcastSession(session),
     onDraft: (sessionId, text) => hub.broadcastDraft(sessionId, text),
   });
@@ -86,6 +95,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       refreshWorkItem: (id) => prPoller.refresh(id),
     }),
   );
+  app.route('/api', inboxRoutes({ db: deps.db, registry, onInboxChanged: () => hub.broadcastInbox() }));
   if (deps.uiDist && existsSync(deps.uiDist)) {
     const root = relative(process.cwd(), deps.uiDist) || '.';
     app.use('/*', serveStatic({ root }));

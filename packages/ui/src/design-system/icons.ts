@@ -1,6 +1,7 @@
 // The icon set: Lucide (https://lucide.dev, ISC). Feature code uses icons from here, so the
 // set stays small and consistent. Need another one? Re-export it below and it appears in the catalogue.
 export {
+  AlarmClock as Snooze,
   Archive,
   Bell,
   Check,

@@ -7,6 +7,8 @@ import {
   FeatureStatusBadge,
   FinalAnswer,
   Icons,
+  InboxCard,
+  InboxList,
   List,
   ListItem,
   LiveDraft,
@@ -145,6 +147,59 @@ export const entries: Entry[] = [
           onResize={() => {}}
         />
       </div>
+    ),
+  },
+  {
+    name: 'InboxCard',
+    description: 'One thing waiting for you: its kind, the session (click to open it), what it needs, and actions.',
+    render: () => (
+      <InboxList>
+        <InboxCard
+          type="permission"
+          session="Fix Safari export"
+          summary="Bash: pnpm test"
+          actions={
+            <>
+              <Button variant="primary" size="xs">
+                Allow
+              </Button>
+              <Button size="xs">Deny</Button>
+            </>
+          }
+          onOpen={() => {}}
+        />
+        <InboxCard
+          type="question"
+          session="Plan the inbox"
+          summary="Which database?"
+          actions={<Button size="xs">SQLite</Button>}
+          onOpen={() => {}}
+        />
+        <InboxCard
+          type="error"
+          session="Nightly"
+          summary="Rate limited"
+          actions={<Button size="xs">Done</Button>}
+          onOpen={() => {}}
+        />
+        <InboxCard
+          type="review"
+          session="Tree drag"
+          summary="Finished, ready for review"
+          actions={<Button size="xs">Done</Button>}
+          onOpen={() => {}}
+          snoozedNote="until 14:00"
+        />
+      </InboxList>
+    ),
+  },
+  {
+    name: 'InboxList',
+    description: 'A scrolling column of inbox cards (see InboxCard).',
+    render: () => (
+      <InboxList>
+        <InboxCard type="review" session="Session" summary="Finished" actions={null} onOpen={() => {}} />
+      </InboxList>
     ),
   },
   {

@@ -27,7 +27,7 @@ function Shell() {
     <AppFrame status={<ConnectionStatus connected={connected} />}>
       <Workbench
         tree={<InitiativeTree selectedId={selectedId} onSelect={setSelectedId} />}
-        inbox={<InboxPanel />}
+        inbox={<InboxPanel onOpen={setSelectedId} />}
         conversation={<ConversationPanel sessionId={selectedId} />}
         composer={<Composer sessionId={selectedId} />}
         terminal={

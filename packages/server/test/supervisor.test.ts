@@ -76,6 +76,24 @@ describe('SessionSupervisor with the fake engine', () => {
     expect(listEvents(db, 's1').some((e) => e.body.type === 'text' || e.body.type === 'final')).toBe(false);
   });
 
+  it('passes answers to the running process, and refuses when none is running', async () => {
+    const db = openDb(':memory:');
+    createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+    const registry = new SupervisorRegistry(db, createFakeEngine(), {
+      onEvents: (events) => {
+        if (events.some((e) => e.body.type === 'permission')) {
+          void registry.get('s1')?.answer('ask-1', { kind: 'permission', decision: 'allow' });
+        }
+      },
+      onSession: () => {},
+    });
+    await expect(registry.get('s1')?.answer('x', { kind: 'permission', decision: 'allow' })).rejects.toThrow(
+      'The session is not running',
+    );
+    await registry.get('s1')?.send('go [ask]');
+    expect(listEvents(db, 's1').some((e) => e.body.type === 'text' && e.body.text === 'You said: go [ask]')).toBe(true);
+  });
+
   it('retires a session: stops its process and starts afresh next time', async () => {
     const db = openDb(':memory:');
     createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
@@ -272,6 +290,32 @@ describe('SessionSupervisor engine ids', () => {
     };
     return { engine, specs, end: () => end?.() };
   }
+
+  it('ignores what a replaced process says late, such as its own "stopped"', async () => {
+    const db = openDb(':memory:');
+    createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+    const base = createFakeEngine();
+    const ends: (() => void)[] = [];
+    const engine = {
+      ...base,
+      start: async (spec: Parameters<typeof base.start>[0], onBatch: Parameters<typeof base.start>[1]) => {
+        const session = await base.start(spec, onBatch);
+        ends.push(() => onBatch({ raw: { late: true }, bodies: [{ type: 'status', status: 'stopped' }] }));
+        // stop() ends the old process without it saying so yet: its "stopped" comes later.
+        return { ...session, stop: async () => {} };
+      },
+    };
+    const registry = new SupervisorRegistry(db, engine, { onEvents: () => {}, onSession: () => {} });
+    const supervisor = registry.get('s1');
+    await supervisor?.send('one');
+    await supervisor?.stop();
+    await supervisor?.send('two');
+    const before = listEvents(db, 's1').length;
+    ends[0]?.();
+    expect(listEvents(db, 's1')).toHaveLength(before);
+    ends[1]?.();
+    expect(listEvents(db, 's1').at(-1)?.body).toEqual({ type: 'status', status: 'stopped' });
+  });
 
   it('does not resume a conversation written by another engine', async () => {
     const db = openDb(':memory:');

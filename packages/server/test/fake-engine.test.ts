@@ -51,3 +51,68 @@ describe('fake engine', () => {
     expect(bodies.at(-2)).toEqual({ type: 'final', result: 'success', durationMs: 0 });
   });
 });
+
+describe('fake engine permission requests', () => {
+  async function asking(
+    respond: (session: Awaited<ReturnType<ReturnType<typeof createFakeEngine>['start']>>) => Promise<void>,
+  ) {
+    const bodies: EngineEventBody[] = [];
+    let asked: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => (asked = resolve));
+    const session = await createFakeEngine().start(
+      { sessionId: 's', cwd: '/', additionalDirectories: [], permissionMode: 'default' },
+      (batch) => {
+        bodies.push(...batch.bodies);
+        if (batch.bodies.some((b) => b.type === 'permission')) asked();
+      },
+    );
+    const turn = session.send('echo [ask]');
+    await waiting;
+    await respond(session);
+    await turn;
+    return bodies;
+  }
+
+  it('waits for permission, then runs the tool when allowed', async () => {
+    const bodies = await asking((s) => s.answer('ask-1', { kind: 'permission', decision: 'allow' }));
+    expect(bodies).toContainEqual({
+      type: 'permission',
+      requestId: 'ask-1',
+      toolName: 'Echo',
+      input: { text: 'echo [ask]' },
+    });
+    expect(bodies).toContainEqual({
+      type: 'text',
+      messageId: 'm1b',
+      text: 'You said: echo [ask]',
+      fromSubagent: false,
+    });
+    expect(bodies.at(-2)).toMatchObject({ type: 'final', result: 'success' });
+  });
+
+  it('reports a denied tool call', async () => {
+    const bodies = await asking((s) => s.answer('ask-1', { kind: 'permission', decision: 'deny' }));
+    expect(bodies).toContainEqual({ type: 'tool_result', toolUseId: 'tool-1', output: 'Denied', isError: true });
+    expect(bodies).toContainEqual({
+      type: 'text',
+      messageId: 'm1b',
+      text: 'I was not allowed to echo that.',
+      fromSubagent: false,
+    });
+  });
+
+  it('refuses an answer to a request it is not waiting on, and cancels the request on interrupt', async () => {
+    const bodies = await asking(async (s) => {
+      await expect(s.answer('other', { kind: 'permission', decision: 'allow' })).rejects.toThrow(
+        'No pending request other',
+      );
+      await s.interrupt();
+    });
+    expect(bodies).toContainEqual({
+      type: 'meta',
+      kind: 'request_cancelled',
+      data: { requestId: 'ask-1', reason: 'Interrupted by user' },
+    });
+    expect(bodies.at(-2)).toMatchObject({ type: 'final', result: 'interrupted' });
+  });
+});
