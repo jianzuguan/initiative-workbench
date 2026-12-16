@@ -8,13 +8,15 @@ import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
 /** An engine the test drives by hand: it emits batches and drafts when told to, and counts interrupts and stops. */
 function handEngine() {
-  let batch: ((b: EngineBatch) => void) | undefined;
+  const batches: ((b: EngineBatch) => void)[] = [];
   let draft: ((text: string) => void) | undefined;
-  const calls = { interrupt: 0, stop: 0 };
+  const calls = { interrupt: 0, stop: 0, starts: 0 };
+  let failInterrupt = false;
   const engine: EngineAdapter = {
     id: 'fake',
     async start(spec, onBatch, onDraft) {
-      batch = onBatch;
+      batches.push(onBatch);
+      calls.starts += 1;
       draft = onDraft;
       return {
         engineSessionId: `fake-${spec.sessionId}`,
@@ -23,6 +25,7 @@ function handEngine() {
         },
         async interrupt() {
           calls.interrupt += 1;
+          if (failInterrupt) throw new Error('process is dying');
         },
         async answer() {},
         async setPermissionMode() {},
@@ -36,8 +39,12 @@ function handEngine() {
   return {
     engine,
     calls,
-    emit: (...bodies: EngineEventBody[]) => batch?.({ raw: {}, bodies }),
+    emit: (...bodies: EngineEventBody[]) => batches.at(-1)?.({ raw: {}, bodies }),
+    emitFrom: (start: number, ...bodies: EngineEventBody[]) => batches[start]?.({ raw: {}, bodies }),
     type: (text: string) => draft?.(text),
+    failInterrupts: () => {
+      failInterrupt = true;
+    },
   };
 }
 
@@ -176,5 +183,67 @@ describe('interrupt', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not touch the next turn when the interrupted one ended in time', async () => {
+    vi.useFakeTimers();
+    try {
+      const { db, supervisor, calls, emit } = setup(1000);
+      await supervisor.send('one');
+      await supervisor.interrupt();
+      emit({ type: 'final', result: 'interrupted' });
+      await supervisor.send('two');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(calls.stop).toBe(0);
+      expect(getSession(db, 's1')?.status).toBe('working');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores what the closed process says about the turn after the fallback ended it', async () => {
+    vi.useFakeTimers();
+    try {
+      const { db, supervisor, drafts, emit, type } = setup(10);
+      await supervisor.send('hi');
+      await supervisor.interrupt();
+      await vi.advanceTimersByTimeAsync(10);
+      emit({ type: 'final', result: 'interrupted' });
+      emit({ type: 'error', code: 'engine_failed', message: 'closed', retryable: false });
+      type('late');
+      const bodies = listEvents(db, 's1', 0).map((e) => e.body);
+      expect(bodies.filter((b) => b.type === 'final')).toHaveLength(1);
+      expect(bodies.some((b) => b.type === 'error')).toBe(false);
+      expect(drafts.some(([, text]) => text === 'late')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still ends the turn when the engine fails to interrupt', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const { supervisor, calls, failInterrupts } = setup(10);
+      await supervisor.send('hi');
+      failInterrupts();
+      await expect(supervisor.interrupt()).resolves.toBeUndefined();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(calls.stop).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('keeps a new process when the old one reports it stopped late', async () => {
+    const { db, supervisor, calls, emitFrom } = setup();
+    await supervisor.send('one');
+    await supervisor.stop();
+    await supervisor.send('two');
+    emitFrom(0, { type: 'status', status: 'stopped' });
+    await supervisor.send('three');
+    expect(calls.starts).toBe(2);
+    expect(getSession(db, 's1')?.status).toBe('working');
   });
 });
