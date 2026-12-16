@@ -59,7 +59,7 @@ Setting        key, value_json                                     -- auth mode,
 - **Session status** comes from engine events (§3): `working` while a turn runs, `needs_input` while any inbox question/permission for it is open, `ready_for_review` after a clean turn end, `failed` on error result, `done` when closed.
 - **Feature status** = `status_override` if set, otherwise the most advanced of:
   needs_input (any session) → working (any session) → PR ready for you (any work item `review_requested` / `approved`) → in review (any PR `open`) → merged (all work items merged) → planned.
-- PR state is polled with `gh api` per work item (M3), never a webhook in v1.
+- PR state is polled with the `gh` CLI per work item (M3; `gh pr list --head`, see DECISIONS), never a webhook in v1.
 - **Tree roll-ups**: every node shows counts per status of its descendants, computed server-side and pushed over the WebSocket.
 
 ## 2. Engine adapter (`packages/server/src/engines/types.ts`)

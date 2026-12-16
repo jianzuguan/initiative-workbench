@@ -29,3 +29,7 @@ export function getWorktree(db: Db, id: string): Worktree | undefined {
 export function getWorktreeByPath(db: Db, path: string): Worktree | undefined {
   return db.select().from(worktrees).where(eq(worktrees.path, path)).get();
 }
+
+export function listRepos(db: Db): Repo[] {
+  return db.select().from(repos).all();
+}

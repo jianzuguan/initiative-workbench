@@ -207,3 +207,14 @@ export const CreateWorktreeRequest = z.object({
   label: z.string().min(1).optional(),
 });
 export type CreateWorktreeRequest = z.infer<typeof CreateWorktreeRequest>;
+
+/** Ties a branch (and so its PR) in a repo to a feature. The PR state is polled from GitHub. */
+export const CreateWorkItemRequest = z.object({
+  featureId: z.string(),
+  repoId: z.string(),
+  branch: z.string().min(1),
+  worktreeId: z.string().optional(),
+  /** The work item this branch is stacked on, for stacked PRs. */
+  stackedOnWorkItemId: z.string().optional(),
+});
+export type CreateWorkItemRequest = z.infer<typeof CreateWorkItemRequest>;

@@ -54,7 +54,13 @@ describe('loadConfig', () => {
   it('uses defaults when there is no config file, and reads one when there is', () => {
     const home = mkdtempSync(join(tmpdir(), 'iw-config-'));
     const paths = resolvePaths({}, home);
-    expect(loadConfig(paths)).toEqual({ host: '127.0.0.1', port: 4317, authMode: 'oauth', engine: 'claude-sdk' });
+    expect(loadConfig(paths)).toEqual({
+      host: '127.0.0.1',
+      port: 4317,
+      authMode: 'oauth',
+      engine: 'claude-sdk',
+      prPollMinutes: 5,
+    });
     mkdirSync(paths.config, { recursive: true });
     writeFileSync(join(paths.config, 'config.json'), JSON.stringify({ port: 5000 }));
     expect(loadConfig(paths).port).toBe(5000);

@@ -5,6 +5,7 @@ import {
   CreateGroupRequest,
   CreateInitiativeRequest,
   CreateRepoRequest,
+  CreateWorkItemRequest,
   CreateWorktreeRequest,
   MoveRequest,
   UpdateFeatureRequest,
@@ -25,10 +26,18 @@ import {
   updateInitiative,
 } from '../store/initiatives.ts';
 import { moveNode } from '../store/move.ts';
-import { createRepo, createWorktree, getRepo, getRepoByPath, getWorktree, getWorktreeByPath } from '../store/repos.ts';
+import {
+  createRepo,
+  createWorktree,
+  getRepo,
+  getRepoByPath,
+  getWorktree,
+  getWorktreeByPath,
+  listRepos,
+} from '../store/repos.ts';
 import { linkWorktree, listSessionWorktrees, unlinkWorktree } from '../store/session-worktrees.ts';
 import { getSession, listSessions, nextOrder } from '../store/sessions.ts';
-import { listWorkItems } from '../store/work-items.ts';
+import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems } from '../store/work-items.ts';
 
 export type OrganizationDeps = {
   db: Db;
@@ -36,6 +45,8 @@ export type OrganizationDeps = {
   initiativesRoot: string;
   /** Called after every change, so clients refetch the tree. */
   onTreeChanged(): void;
+  /** Checks a work item's PR on GitHub now (the PR poller). */
+  refreshWorkItem(id: string): Promise<unknown>;
 };
 
 /** Initiatives, groups, features, repos, worktrees and the tree that ties them together. */
@@ -151,6 +162,8 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     return result.ok ? changed(c, { moved: true }) : c.json({ error: result.error }, result.status);
   });
 
+  api.get('/repos', (c) => c.json(listRepos(db)));
+
   api.post('/repos', async (c) => {
     const body = await parse(c, CreateRepoRequest);
     if (!body.ok) return body.response;
@@ -169,6 +182,48 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     const worktree = createWorktree(db, { id: randomUUID(), repoId, path, branch, label, createdByApp: false });
     return changed(c, worktree, 201);
   });
+
+  api.post('/work-items', async (c) => {
+    const body = await parse(c, CreateWorkItemRequest);
+    if (!body.ok) return body.response;
+    const { featureId, repoId, branch, worktreeId = null, stackedOnWorkItemId = null } = body.data;
+    const feature = getFeature(db, featureId);
+    if (!feature || feature.closedAt) return c.json({ error: 'Unknown or closed feature' }, 400);
+    if (!getRepo(db, repoId)) return c.json({ error: 'Unknown repo' }, 400);
+    if (worktreeId && getWorktree(db, worktreeId)?.repoId !== repoId) {
+      return c.json({ error: 'Worktree must belong to the repo' }, 400);
+    }
+    if (stackedOnWorkItemId && getWorkItem(db, stackedOnWorkItemId)?.featureId !== featureId) {
+      return c.json({ error: 'A work item can only stack on one in the same feature' }, 400);
+    }
+    const siblings = listWorkItems(db).filter((w) => w.featureId === featureId);
+    if (siblings.some((w) => w.repoId === repoId && w.branch === branch)) {
+      return c.json({ error: 'That branch is already in this feature' }, 409);
+    }
+    const workItem = createWorkItem(db, {
+      id: randomUUID(),
+      featureId,
+      repoId,
+      branch,
+      worktreeId,
+      stackedOnWorkItemId,
+      order: nextOrder(siblings),
+    });
+    // Look the PR up straight away; the answer arrives as a tree change.
+    deps.refreshWorkItem(workItem.id).catch(() => {});
+    return changed(c, workItem, 201);
+  });
+
+  api.post('/work-items/:id/refresh', async (c) => {
+    const id = c.req.param('id');
+    if (!getWorkItem(db, id)) return c.json({ error: 'Not found' }, 404);
+    await deps.refreshWorkItem(id);
+    return c.json(getWorkItem(db, id));
+  });
+
+  api.delete('/work-items/:id', (c) =>
+    deleteWorkItem(db, c.req.param('id')) ? changed(c, { deleted: true }) : c.json({ error: 'Not found' }, 404),
+  );
 
   api.get('/sessions/:id/worktrees', (c) => c.json(listSessionWorktrees(db, c.req.param('id'))));
 
