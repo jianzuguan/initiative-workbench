@@ -437,7 +437,10 @@ describe('Claude SDK engine: one-off completions', () => {
     );
     expect(fake.seen).toHaveLength(1);
     expect(fake.seen[0]?.prompt).toBe('um add a dark theme');
-    expect(fake.seen[0]?.options).toEqual({
+    const { abortController, ...options } = fake.seen[0]?.options ?? {};
+    expect(abortController).toBeInstanceOf(AbortController);
+    expect(abortController?.signal.aborted).toBe(false);
+    expect(options).toEqual({
       systemPrompt: 'Clean it up.',
       tools: [],
       maxTurns: 1,
@@ -475,5 +478,35 @@ describe('Claude SDK engine: one-off completions', () => {
       'Claude could not answer (success)',
     );
     await expect(failing([{ type: 'assistant' }])).rejects.toThrow('Claude ended without an answer');
+    const broken = (() =>
+      (async function* () {
+        yield* [];
+        throw new Error('spawn failed');
+      })()) as unknown as QueryFn;
+    await expect(
+      createClaudeSdkEngine({ env: {}, authMode: 'oauth', query: broken }).complete({ system: 's', prompt: 'p' }),
+    ).rejects.toThrow('spawn failed');
+  });
+
+  it('stops a call that takes too long', async () => {
+    // Like the SDK: the query ends with an abort error once its controller is aborted.
+    const stalled = ((args: { options: Options }) =>
+      (async function* () {
+        await new Promise((_, reject) =>
+          args.options.abortController?.signal.addEventListener('abort', () => reject(new Error('aborted'))),
+        );
+        yield* [];
+      })()) as unknown as QueryFn;
+    const engine = createClaudeSdkEngine({ env: {}, authMode: 'oauth', query: stalled, completeTimeoutMs: 20 });
+    await expect(engine.complete({ system: 's', prompt: 'p' })).rejects.toThrow('Claude took too long to answer');
+    // A query that keeps yielding after the abort is cut off too, without waiting for its result.
+    const chatty = ((args: { options: Options }) =>
+      (async function* () {
+        await new Promise((resolve) => args.options.abortController?.signal.addEventListener('abort', resolve));
+        yield { type: 'assistant' };
+        yield { type: 'result', subtype: 'success', is_error: false, result: 'late' };
+      })()) as unknown as QueryFn;
+    const late = createClaudeSdkEngine({ env: {}, authMode: 'oauth', query: chatty, completeTimeoutMs: 20 });
+    await expect(late.complete({ system: 's', prompt: 'p' })).rejects.toThrow('Claude took too long to answer');
   });
 });

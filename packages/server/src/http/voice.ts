@@ -3,7 +3,7 @@ import { CreateVocabularyTermRequest, MAX_AUDIO_BASE64, PolishRequest, Transcrib
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
 import { addVocabularyTerm, listVocabulary, removeVocabularyTerm } from '../store/vocabulary.ts';
-import { cleanPolished, polishSystemPrompt } from '../voice/polish.ts';
+import { cleanPolished, polishPrompt, polishSystemPrompt } from '../voice/polish.ts';
 import { tidy, vocabularyPrompt } from '../voice/tidy.ts';
 import { type Transcriber, VoiceUnavailable } from '../voice/whisper.ts';
 
@@ -57,7 +57,7 @@ export function voiceRoutes(deps: VoiceDeps): Hono {
     if (!parsed.success) return c.json({ error: 'Nothing to polish, or too much at once' }, 400);
     const terms = listVocabulary(deps.db).map((t) => t.term);
     try {
-      const text = cleanPolished(await deps.complete(polishSystemPrompt(terms), parsed.data.text));
+      const text = cleanPolished(await deps.complete(polishSystemPrompt(terms), polishPrompt(parsed.data.text)));
       return text ? c.json({ text }) : c.json({ error: 'Claude returned nothing' }, 502);
     } catch (error) {
       console.error('polish failed:', error);

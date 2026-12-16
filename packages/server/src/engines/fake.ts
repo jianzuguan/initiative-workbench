@@ -18,9 +18,9 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
       forks += 1;
       return `${engineSessionId}-fork-${forks}`;
     },
-    // Marks the text instead of rewriting it, so tests can see it went through the engine.
+    // Marks the text (without any tags around it) instead of rewriting it, so tests can see it went through the engine.
     async complete(request) {
-      return `Polished: ${request.prompt}`;
+      return `Polished: ${request.prompt.replace(/<\/?[a-z]+>/g, '').trim()}`;
     },
     async start(spec, onBatch, onDraft) {
       let turn = 0;

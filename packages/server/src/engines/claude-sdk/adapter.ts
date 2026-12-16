@@ -42,6 +42,8 @@ export function createClaudeSdkEngine(opts: {
   authMode: 'oauth' | 'api-key';
   query?: QueryFn;
   forkSession?: ForkFn;
+  /** How long a one-off `complete` may take before it is stopped. Default one minute. */
+  completeTimeoutMs?: number;
 }): EngineAdapter {
   const query = opts.query ?? sdkQuery;
   const forkSession = opts.forkSession ?? sdkForkSession;
@@ -68,26 +70,39 @@ export function createClaudeSdkEngine(opts: {
     // Option names checked against the SDK reference (code.claude.com/docs/en/agent-sdk/typescript)
     // and its types: `tools: []` turns off every built-in tool, `settingSources: []` reads no
     // settings or CLAUDE.md, `persistSession: false` saves no transcript.
+    // A stalled call is stopped after `completeTimeoutMs` (abortController ends the subprocess).
     async complete(request: CompleteRequest) {
-      const q = query({
-        prompt: request.prompt,
-        options: {
-          systemPrompt: request.system,
-          tools: [],
-          maxTurns: 1,
-          settingSources: [],
-          persistSession: false,
-          thinking: { type: 'disabled' },
-          env: sessionEnv(),
-          ...(request.model ? { model: request.model } : {}),
-        },
-      });
-      for await (const message of q) {
-        if (message.type !== 'result') continue;
-        if (message.subtype === 'success' && !message.is_error) return message.result.trim();
-        throw new Error(`Claude could not answer (${message.subtype})`);
+      const abortController = new AbortController();
+      const timer = setTimeout(() => abortController.abort(), opts.completeTimeoutMs ?? 60_000);
+      try {
+        const q = query({
+          prompt: request.prompt,
+          options: {
+            systemPrompt: request.system,
+            tools: [],
+            maxTurns: 1,
+            settingSources: [],
+            persistSession: false,
+            thinking: { type: 'disabled' },
+            env: sessionEnv(),
+            abortController,
+            ...(request.model ? { model: request.model } : {}),
+          },
+        });
+        for await (const message of q) {
+          if (abortController.signal.aborted) break;
+          if (message.type !== 'result') continue;
+          if (message.subtype === 'success' && !message.is_error) return message.result.trim();
+          throw new Error(`Claude could not answer (${message.subtype})`);
+        }
+      } catch (error) {
+        if (!abortController.signal.aborted) throw error;
+      } finally {
+        clearTimeout(timer);
       }
-      throw new Error('Claude ended without an answer');
+      throw new Error(
+        abortController.signal.aborted ? 'Claude took too long to answer' : 'Claude ended without an answer',
+      );
     },
     async start(
       spec: SessionSpec,

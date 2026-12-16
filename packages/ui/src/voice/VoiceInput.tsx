@@ -16,6 +16,8 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
   // Claude's version, only once you ask for it (it uses a little of your Claude usage).
   const [polished, setPolished] = useState<string>();
   const [polishing, setPolishing] = useState(false);
+  // Counts polish requests: a reply is used only if nothing replaced or closed its transcript meanwhile.
+  const polishRun = useRef(0);
   const [error, setError] = useState<string>();
   const recording = useRef<Recording | undefined>(undefined);
   // True while the microphone is being opened, so a second click can't open a second one.
@@ -29,6 +31,13 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
     [],
   );
 
+  // Drops Claude's version and ignores a polish still on its way. Refs and setters only, so stable.
+  const forgetPolish = useCallback(() => {
+    polishRun.current += 1;
+    setPolished(undefined);
+    setPolishing(false);
+  }, []);
+
   // Uses refs and setters only, so it is stable and the time limit below can call it.
   const stop = useCallback(async () => {
     const current = recording.current;
@@ -39,15 +48,15 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
       const audio = await current.stop();
       const heard = await api.transcribe({ audio });
       if (unmounted.current) return;
+      forgetPolish();
       setTranscript(heard);
-      setPolished(undefined);
       setChosen('tidy');
     } catch (e) {
       if (!unmounted.current) setError((e as Error).message);
     } finally {
       if (!unmounted.current) setState('idle');
     }
-  }, []);
+  }, [forgetPolish]);
 
   // A recording stops itself at the limit the server accepts, so a long one is never lost.
   useEffect(() => {
@@ -65,6 +74,7 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
         const started = await startRecording();
         if (unmounted.current) return started.cancel();
         recording.current = started;
+        forgetPolish();
         setTranscript(undefined);
         setState('recording');
       } catch (e) {
@@ -78,22 +88,24 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
   };
 
   const polish = async (from: Transcript) => {
+    const run = ++polishRun.current;
+    const current = () => run === polishRun.current && !unmounted.current;
     setError(undefined);
     setPolishing(true);
     try {
       const { text: better } = await api.polish({ text: polishSource(from) });
-      if (unmounted.current) return;
+      if (!current()) return;
       setPolished(better);
       setChosen('polished');
     } catch (e) {
-      if (!unmounted.current) setError((e as Error).message);
+      if (current()) setError((e as Error).message);
     } finally {
-      if (!unmounted.current) setPolishing(false);
+      if (current()) setPolishing(false);
     }
   };
   const close = () => {
+    forgetPolish();
     setTranscript(undefined);
-    setPolished(undefined);
   };
 
   const versions = transcript ? transcriptVersions(transcript, polished) : [];

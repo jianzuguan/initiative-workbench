@@ -25,7 +25,9 @@ describe('fake engine', () => {
   });
 
   it('answers a one-off request by marking the prompt, without spending anything', async () => {
-    expect(await createFakeEngine().complete({ system: 'Clean it up.', prompt: 'add a test' })).toBe(
+    const engine = createFakeEngine();
+    expect(await engine.complete({ system: 'Clean it up.', prompt: 'add a test' })).toBe('Polished: add a test');
+    expect(await engine.complete({ system: 's', prompt: '<transcript>\n add a test \n</transcript>' })).toBe(
       'Polished: add a test',
     );
   });
