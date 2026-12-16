@@ -121,7 +121,11 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   );
   app.route(
     '/api',
-    voiceRoutes({ db: deps.db, transcribe: deps.transcribe ?? transcriberFor(deps.config, deps.paths) }),
+    voiceRoutes({
+      db: deps.db,
+      transcribe: deps.transcribe ?? transcriberFor(deps.config, deps.paths),
+      complete: (system, prompt) => deps.engine.complete({ system, prompt, model: deps.config.voice.polishModel }),
+    }),
   );
   app.route('/api', ideasRoutes({ db: deps.db, onIdeasChanged: () => hub.broadcastIdeas() }));
   if (deps.uiDist && existsSync(deps.uiDist)) {

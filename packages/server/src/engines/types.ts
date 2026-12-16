@@ -12,6 +12,8 @@ export type SessionSpec = {
   resume?: { engineSessionId: string; fork?: { upToMessageId?: string } };
 };
 
+export type CompleteRequest = { system: string; prompt: string; model?: string };
+
 export type AnswerPayload =
   | { kind: 'permission'; decision: 'allow' | 'deny'; message?: string; remember?: boolean }
   | { kind: 'question'; answers: Record<string, string> };
@@ -40,6 +42,11 @@ export interface EngineAdapter {
    * which `start` can then resume. Used to branch a session at its current point.
    */
   fork(engineSessionId: string): Promise<string>;
+  /**
+   * A one-off answer to a small text job (such as polishing a transcript): no tools, no settings
+   * files, nothing saved as a session. Resolves to the reply's text.
+   */
+  complete(request: CompleteRequest): Promise<string>;
   start(
     spec: SessionSpec,
     onBatch: (batch: EngineBatch) => void,
