@@ -100,7 +100,7 @@ export type AnswerPayload =
 
 `EngineEventBody` types: `status`, `user_message`, `text`, `thinking`, `tool_call`, `tool_result`, `question`, `permission`, `final`, `error`, `meta`. See `packages/shared/src/events.ts`.
 
-Event pipeline: `adapter → SessionSupervisor.record → store.appendEvents (one transaction, assigns seq) → hub → UI`. A reconnecting UI subscribes with `afterSeq` and gets the rest replayed, then live, with no gap. Partial text deltas (M2) are broadcast live without a seq and not stored; only completed text is.
+Event pipeline: `adapter → SessionSupervisor.record → store.appendEvents (one transaction, assigns seq) → hub → UI`. A reconnecting UI subscribes with `afterSeq` and gets the rest replayed, then live, with no gap. Partial text is broadcast live as a `draft` message (the block so far, not a delta) without a seq and not stored; only completed text is.
 
 - The two planned CLI backends fit: stream-json emits the same message shapes; the PTY backend would produce `tool_call`/`permission` from hooks and `text` from the transcript file.
 
@@ -112,7 +112,7 @@ Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (curr
 | ---------------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `system` / `init`                                                                        | `meta:init` + `status:idle`                  | Gives `session_id`, `cwd`, `tools`, `model`, `apiKeySource` (used to assert auth mode) |
 | `system` / `session_state_changed` (`idle`/`running`/`requires_action`)                  | `status`                                     | Primary source of working/idle                                                         |
-| `stream_event` (partial deltas)                                                          | `text` with `partial: true`                  | Only with `includePartialMessages: true`; UI shows live typing                         |
+| `stream_event` (partial deltas) | live `draft` message (not an event, not stored) | Top-level text blocks only; the finished block still arrives as `text` |
 | `assistant` → content block `text`                                                       | `text` (`partial: false`)                    | `parent_tool_use_id != null` ⇒ `fromSubagent: true`                                    |
 | `assistant` → `thinking`                                                                 | `thinking`                                   | Folded with working-out                                                                |
 | `assistant` → `tool_use`                                                                 | `tool_call`                                  |                                                                                        |
@@ -133,7 +133,7 @@ Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (curr
 ## 4. How the SDK is driven (verified option names)
 
 - One long-lived `query({ prompt: AsyncIterable<SDKUserMessage>, options })` per running session, fed by an input queue (streaming input). This allows sending while a turn runs and `query.interrupt()` / `query.setPermissionMode()`.
-- Options used: `cwd`, `additionalDirectories`, `settingSources: ['user','project','local']`, `canUseTool`, `permissionMode`, `includePartialMessages: false` (whole messages only until the UI streams text), `systemPrompt: { type:'preset', preset:'claude_code' }`, `env`, `model`; plus `sessionId`, `resume`, `forkSession`, `resumeSessionAt`. Checked against the 0.3.347 type definitions. Stopping uses `query.close()`, so no `abortController`.
+- Options used: `cwd`, `additionalDirectories`, `settingSources: ['user','project','local']`, `canUseTool`, `permissionMode`, `includePartialMessages: true` (stream events feed the live draft and are not stored), `systemPrompt: { type:'preset', preset:'claude_code' }`, `env`, `model`; plus `sessionId`, `resume`, `forkSession`, `resumeSessionAt`. Checked against the 0.3.347 type definitions. Stopping uses `query.close()`, so no `abortController`.
 - New session: pass our own `sessionId` so the engine id is known before the first message.
 - Resume after server restart: `resume: engineSessionId`.
 - **Branch**: `resume: parentEngineId, forkSession: true, sessionId: newId` (plus optional `resumeSessionAt` for a fork point). The standalone `forkSession(id, { upToMessageId })` function is the fallback if we fork without starting a process.
@@ -248,4 +248,4 @@ Prompt templates and workspace cleanup could move earlier (after M4) if you want
 7. **WSL2 systemd** requires `systemd=true` in `/etc/wsl.conf` and the distro to be running; documented in M1, Windows login task in M7.
 8. **whisper.cpp CUDA in WSL2** build varies by driver; CPU fallback. Alternative worth trying: NVIDIA's streaming Nemotron ASR (as used by AgentsInTheCloud) for live text.
 9. **`gh` PR polling** needs `gh` authenticated on the server machine; without it, feature status falls back to session-derived only.
-10. **Unverified live behaviour (M2).** Not exercised against a real session yet: that `init.apiKeySource` reads `none`/oauth with the token; that `session_state_changed` arrives (it may need a newer Claude Code); that `interrupt()` ends the turn with an `error_during_execution` result (the adapter maps the next result after an interrupt to `interrupted`); and that a new session's `sessionId` must be a UUID (ours are).
+10. **Unverified live behaviour (M2).** Not exercised against a real session yet: that `init.apiKeySource` reads `none`/oauth with the token; that `session_state_changed` arrives (it may need a newer Claude Code); that `interrupt()` ends the turn with an `error_during_execution` result (the adapter maps the next result after an interrupt to `interrupted`); if it doesn't within 5 seconds, the supervisor closes the process instead; and that a new session's `sessionId` must be a UUID (ours are).

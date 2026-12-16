@@ -1,13 +1,23 @@
 import { useEffect, useRef } from 'react';
-import { useSessionEvents } from '../api/live.tsx';
-import { EmptyState, FinalAnswer, Message, Panel, ToolCall, Transcript, WorkingOut } from '../design-system/index.ts';
+import { useDraft, useSessionEvents } from '../api/live.tsx';
+import {
+  EmptyState,
+  FinalAnswer,
+  LiveDraft,
+  Message,
+  Panel,
+  ToolCall,
+  Transcript,
+  WorkingOut,
+} from '../design-system/index.ts';
 import { compact, endNotice, summarize, type Turn, toTurns, type WorkItem } from '../render/turns.ts';
 
 export function ConversationPanel({ sessionId }: { sessionId: string | undefined }) {
   const turns = toTurns(useSessionEvents(sessionId));
+  const draft = useDraft(sessionId);
   const end = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
-  const lastKey = last && `${last.key}:${last.working.length}:${last.state}`;
+  const lastKey = last && `${last.key}:${last.working.length}:${last.state}:${draft.length}`;
   // Keep the newest turn in view whenever it changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: lastKey is the trigger, not a value used inside.
   useEffect(() => {
@@ -21,6 +31,7 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
           {turns.map((turn) => (
             <TurnView key={turn.key} turn={turn} />
           ))}
+          {draft && <LiveDraft text={draft} />}
           <div ref={end} />
         </Transcript>
       ) : (

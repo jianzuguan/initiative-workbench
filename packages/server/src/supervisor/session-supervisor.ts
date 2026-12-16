@@ -1,4 +1,4 @@
-import type { Session, StoredEvent } from '@iw/shared';
+import type { EngineEventBody, Session, StoredEvent } from '@iw/shared';
 import type { Db } from '../db/open.ts';
 import type { EngineAdapter, EngineBatch, EngineSession } from '../engines/types.ts';
 import { appendEvents } from '../store/events.ts';
@@ -8,28 +8,72 @@ import { nextStatus } from './status.ts';
 export type SupervisorListener = {
   onEvents(events: StoredEvent[]): void;
   onSession(session: Session): void;
+  /** The text Claude is typing in a session right now; `''` clears it. Live only, never stored. */
+  onDraft?(sessionId: string, text: string): void;
 };
+
+export type SupervisorOptions = {
+  /** How long an interrupted turn may take to end before the engine process is closed. */
+  interruptGraceMs?: number;
+};
+
+const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
 
 /** Owns one session's engine process: starts it on demand, stores its events, keeps status current. */
 export class SessionSupervisor {
   private engineSession: EngineSession | undefined;
   private starting: Promise<EngineSession> | undefined;
   private session: Session;
+  private draft = '';
+  /** Counts turns, so a late interrupt fallback can tell its turn has already been replaced. */
+  private turn = 0;
+  /** The current engine process. `muted` once the supervisor has ended its turn itself. */
+  private run: { muted: boolean } | undefined;
   private readonly db: Db;
   private readonly engine: EngineAdapter;
   private readonly listener: SupervisorListener;
+  private readonly interruptGraceMs: number;
 
-  constructor(db: Db, engine: EngineAdapter, session: Session, listener: SupervisorListener) {
+  constructor(
+    db: Db,
+    engine: EngineAdapter,
+    session: Session,
+    listener: SupervisorListener,
+    options: SupervisorOptions = {},
+  ) {
     this.db = db;
     this.engine = engine;
     this.session = session;
     this.listener = listener;
+    this.interruptGraceMs = options.interruptGraceMs ?? 5000;
   }
 
   async send(text: string): Promise<void> {
+    this.turn += 1;
     this.record(undefined, [{ type: 'user_message', text }]);
     const engineSession = await this.ensureStarted();
     await engineSession.send(text);
+  }
+
+  /**
+   * Stops the current turn and keeps the process for the next message. If the turn hasn't ended
+   * within the grace period, the process is closed: the turn is recorded as interrupted and the
+   * next message resumes the conversation.
+   */
+  async interrupt(): Promise<void> {
+    const engineSession = this.engineSession;
+    const run = this.run;
+    if (!engineSession || !run || !TURN_IN_FLIGHT.has(this.session.status)) return;
+    const turn = this.turn;
+    setTimeout(() => {
+      if (this.turn !== turn || this.run !== run || !TURN_IN_FLIGHT.has(this.session.status)) return;
+      this.record(undefined, [{ type: 'final', result: 'interrupted' }]);
+      // Whatever the old process still says about this turn (a late result, a close error) is moot now.
+      run.muted = true;
+      this.stop().catch((error: unknown) => console.error('stop after interrupt failed', error));
+    }, this.interruptGraceMs).unref?.();
+    // A failed interrupt is left to the fallback above, which always ends the turn.
+    await engineSession.interrupt().catch((error: unknown) => console.error('interrupt failed', error));
   }
 
   async stop(): Promise<void> {
@@ -41,7 +85,9 @@ export class SessionSupervisor {
 
   private ensureStarted(): Promise<EngineSession> {
     if (this.engineSession) return Promise.resolve(this.engineSession);
-    this.starting ??= this.engine
+    if (this.starting) return this.starting;
+    const run = { muted: false };
+    this.starting = this.engine
       .start(
         {
           sessionId: this.session.id,
@@ -53,10 +99,15 @@ export class SessionSupervisor {
             ? { resume: { engineSessionId: this.session.engineSessionId } }
             : {}),
         },
-        (batch) => this.record(batch.raw, batch.bodies),
+        (batch) =>
+          this.record(batch.raw, run.muted ? batch.bodies.filter((b) => b.type === 'status') : batch.bodies, run),
+        (text) => {
+          if (!run.muted) this.setDraft(text);
+        },
       )
       .then((engineSession) => {
         this.engineSession = engineSession;
+        this.run = run;
         return engineSession;
       })
       .finally(() => {
@@ -65,7 +116,7 @@ export class SessionSupervisor {
     return this.starting;
   }
 
-  private record(raw: EngineBatch['raw'] | undefined, bodies: EngineBatch['bodies']): void {
+  private record(raw: EngineBatch['raw'] | undefined, bodies: EngineBatch['bodies'], run?: { muted: boolean }): void {
     // Save the engine's conversation id only once a turn has finished, so the transcript exists:
     // resuming an id whose first run failed before writing anything would fail forever.
     const id = this.engineSession?.engineSessionId;
@@ -77,7 +128,8 @@ export class SessionSupervisor {
       this.setSession(updateSession(this.db, this.session.id, { engineSessionId: id, engine: this.engine.id }));
     }
     // The engine process ended (crash, exit or stop): drop it so the next send starts or resumes a new one.
-    if (raw !== undefined && bodies.some((b) => b.type === 'status' && b.status === 'stopped')) {
+    // An old process ending after a new one started must not drop the new one.
+    if (run === this.run && bodies.some((b) => b.type === 'status' && b.status === 'stopped')) {
       this.engineSession = undefined;
     }
     const stored = appendEvents(this.db, this.session.id, {
@@ -85,8 +137,20 @@ export class SessionSupervisor {
       bodies,
     });
     if (stored.length) this.listener.onEvents(stored);
+    // The finished text (or the end of the turn) replaces whatever was being typed.
+    const ends = (b: EngineEventBody) =>
+      (b.type === 'text' && !b.fromSubagent) || b.type === 'final' || (b.type === 'status' && b.status === 'stopped');
+    if (bodies.some(ends)) {
+      this.setDraft('');
+    }
     const status = bodies.reduce(nextStatus, this.session.status);
     if (status !== this.session.status) this.setSession(updateSession(this.db, this.session.id, { status }));
+  }
+
+  private setDraft(text: string): void {
+    if (text === this.draft) return;
+    this.draft = text;
+    this.listener.onDraft?.(this.session.id, text);
   }
 
   private setSession(session: Session): void {
@@ -101,11 +165,13 @@ export class SupervisorRegistry {
   private readonly db: Db;
   private readonly engine: EngineAdapter;
   private readonly listener: SupervisorListener;
+  private readonly options: SupervisorOptions;
 
-  constructor(db: Db, engine: EngineAdapter, listener: SupervisorListener) {
+  constructor(db: Db, engine: EngineAdapter, listener: SupervisorListener, options: SupervisorOptions = {}) {
     this.db = db;
     this.engine = engine;
     this.listener = listener;
+    this.options = options;
   }
 
   get(sessionId: string): SessionSupervisor | undefined {
@@ -113,7 +179,7 @@ export class SupervisorRegistry {
     if (existing) return existing;
     const session = getSession(this.db, sessionId);
     if (!session) return undefined;
-    const supervisor = new SessionSupervisor(this.db, this.engine, session, this.listener);
+    const supervisor = new SessionSupervisor(this.db, this.engine, session, this.listener, this.options);
     this.supervisors.set(sessionId, supervisor);
     return supervisor;
   }

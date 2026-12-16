@@ -40,6 +40,11 @@ export class Hub {
     for (const socket of this.clients) send(socket, { type: 'session', session });
   }
 
+  /** Sends what Claude is typing to the session's subscribers. Not stored, so not replayed. */
+  broadcastDraft(sessionId: string, text: string): void {
+    for (const socket of this.subscribers.get(sessionId) ?? []) send(socket, { type: 'draft', sessionId, text });
+  }
+
   /** Tells every client the organization changed. Clients refetch `GET /api/tree`. */
   broadcastTree(): void {
     for (const socket of this.clients) send(socket, { type: 'tree' });

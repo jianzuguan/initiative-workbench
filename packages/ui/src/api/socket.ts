@@ -3,6 +3,7 @@ import { type ClientMessage, ServerMessage, type Session, type StoredEvent } fro
 type Handlers = {
   onEvent(event: StoredEvent): void;
   onSession(session: Session): void;
+  onDraft(sessionId: string, text: string): void;
   onConnectionChange(connected: boolean): void;
 };
 
@@ -34,6 +35,7 @@ export function connectSocket(handlers: Handlers) {
       if (!parsed.success) return;
       const data = parsed.data;
       if (data.type === 'session') handlers.onSession(data.session);
+      if (data.type === 'draft') handlers.onDraft(data.sessionId, data.text);
       if (data.type === 'event') {
         const seen = lastSeq.get(data.event.sessionId);
         if (seen === undefined || data.event.seq <= seen) return;

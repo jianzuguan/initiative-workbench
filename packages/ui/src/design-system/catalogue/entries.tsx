@@ -8,6 +8,7 @@ import {
   Icons,
   List,
   ListItem,
+  LiveDraft,
   Message,
   Panel,
   ResizableGroup,
@@ -192,6 +193,15 @@ export const entries: Entry[] = [
         <Message kind="assistant">Let me look at it first.</Message>
         <Message kind="tool">Read {'{"path":"config.ts"}'}</Message>
         <Message kind="notice">Turn ended: error</Message>
+      </Transcript>
+    ),
+  },
+  {
+    name: 'LiveDraft',
+    description: 'What Claude is typing right now. The finished message replaces it.',
+    render: () => (
+      <Transcript>
+        <LiveDraft text="I'll start with the config loader, then" />
       </Transcript>
     ),
   },

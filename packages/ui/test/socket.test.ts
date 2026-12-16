@@ -47,12 +47,14 @@ const latest = () => FakeWebSocket.instances.at(-1) as FakeWebSocket;
 function connect() {
   const events: StoredEvent[] = [];
   const connection: boolean[] = [];
+  const drafts: [string, string][] = [];
   const socket = connectSocket({
     onEvent: (e) => events.push(e),
     onSession: () => {},
+    onDraft: (sessionId, text) => drafts.push([sessionId, text]),
     onConnectionChange: (c) => connection.push(c),
   });
-  return { socket, events, connection };
+  return { socket, events, connection, drafts };
 }
 
 describe('connectSocket', () => {
@@ -121,6 +123,13 @@ describe('connectSocket', () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
+  it('passes drafts on', () => {
+    const { drafts } = connect();
+    latest().open();
+    latest().receive({ type: 'draft', sessionId: 's1', text: 'Hel' });
+    expect(drafts).toEqual([['s1', 'Hel']]);
+  });
+
   it('connects with ws: on plain http', () => {
     vi.stubGlobal('window', { location: { href: 'http://127.0.0.1:4317/' } });
     connect();
@@ -130,7 +139,12 @@ describe('connectSocket', () => {
   it('passes session updates on, and ignores messages that do not match the contract', () => {
     const sessions: unknown[] = [];
     const events: unknown[] = [];
-    connectSocket({ onEvent: (e) => events.push(e), onSession: (s) => sessions.push(s), onConnectionChange: () => {} });
+    connectSocket({
+      onEvent: (e) => events.push(e),
+      onSession: (s) => sessions.push(s),
+      onDraft: () => {},
+      onConnectionChange: () => {},
+    });
     latest().open();
     const session = {
       id: 's1',

@@ -5,10 +5,13 @@ import { createFakeEngine } from '../src/engines/fake.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
-function setup() {
+function setup(delayMs = 0) {
   const db = openDb(':memory:');
   const created: Session[] = [];
-  const registry = new SupervisorRegistry(db, createFakeEngine(), { onEvents: () => {}, onSession: () => {} });
+  const registry = new SupervisorRegistry(db, createFakeEngine({ delayMs }), {
+    onEvents: () => {},
+    onSession: () => {},
+  });
   const app = apiRoutes({
     db,
     registry,
@@ -74,6 +77,7 @@ describe('API routes', () => {
       await app.request('/sessions/missing'),
       await post('/sessions/missing/messages', '{"text":"hi"}'),
       await post('/sessions/missing/stop', '{}'),
+      await post('/sessions/missing/interrupt', '{}'),
     ]) {
       expect(response.status).toBe(404);
       expect(await response.json()).toEqual({ error: 'Not found' });
@@ -103,6 +107,22 @@ describe('API routes', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ stopped: true });
     expect((await app.request(`/sessions/${session.id}`)).status).toBe(200);
+  });
+
+  it('interrupts a running turn, which ends as interrupted and leaves the session idle', async () => {
+    const { app, post } = setup(20);
+    const session = await createSession(post);
+    await post(`/sessions/${session.id}/messages`, '{"text":"hi"}');
+    const current = async () => (await (await app.request(`/sessions/${session.id}`)).json()) as Session;
+    await waitFor(async () => (await current()).status === 'working');
+    const response = await post(`/sessions/${session.id}/interrupt`, '{}');
+    expect(await response.json()).toEqual({ interrupted: true });
+    const events = async () => (await (await app.request(`/sessions/${session.id}/events`)).json()) as StoredEvent[];
+    await waitFor(async () => (await events()).some((e) => e.body.type === 'final'));
+    expect((await events()).map((e) => e.body).filter((b) => b.type === 'final')).toEqual([
+      { type: 'final', result: 'interrupted', durationMs: 0 },
+    ]);
+    await waitFor(async () => (await current()).status === 'idle');
   });
 
   it('logs a send that fails after the request was accepted', async () => {
