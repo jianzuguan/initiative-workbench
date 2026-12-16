@@ -4,6 +4,7 @@ import { templateProblem } from '../src/templates/form.ts';
 describe('templateProblem', () => {
   it('needs a label and text', () => {
     expect(templateProblem('', 'x')).toBe('Give it a label and the text to insert.');
+    expect(templateProblem('   ', 'x')).toBe('Give it a label and the text to insert.');
     expect(templateProblem('Wrap up', '  ')).toBe('Give it a label and the text to insert.');
     expect(templateProblem('Wrap up', 'Wrap it up.')).toBeUndefined();
   });
