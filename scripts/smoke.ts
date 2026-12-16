@@ -172,6 +172,22 @@ try {
       await loose.dragTo(initiative);
       await page.getByRole('treeitem', { name: 'Unsorted' }).waitFor({ state: 'detached', timeout: 10_000 });
       assert.equal(await loose.getAttribute('aria-level'), '2');
+      // Register a repo, add a feature, and put a branch on it: it shows with no PR yet.
+      await page.getByRole('button', { name: 'Add repo' }).click();
+      await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(home);
+      await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
+      await initiative.hover();
+      await page.getByRole('button', { name: 'New feature in Smoke initiative' }).click();
+      await page.getByLabel('New feature name').fill('Smoke feature');
+      await page.getByLabel('New feature name').press('Enter');
+      const feature = page.getByRole('treeitem').filter({ hasText: 'Smoke feature' });
+      await feature.hover();
+      await page.getByRole('button', { name: 'Add branch to Smoke feature' }).click();
+      await page.getByLabel('Branch name').fill('smoke/branch');
+      await page.getByLabel('Branch name').press('Enter');
+      const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });
+      await branch.getByText('no PR').waitFor();
+      assert.equal(await branch.getAttribute('aria-level'), '3');
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
       // The answer is typed live, then the finished answer replaces the draft.

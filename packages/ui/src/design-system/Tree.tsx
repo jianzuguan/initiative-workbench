@@ -143,12 +143,13 @@ export function TreeRow({
   );
 }
 
-/** A tree row that is a text field, for naming a new node in place. `error` shows under the field. */
+/** A tree row that is a text field, for naming a new node in place. `before` goes left of it; `error` under it. */
 export function TreeField({
   depth,
   error,
+  before,
   ...input
-}: { depth: number; error?: string } & ComponentProps<typeof TextInput>) {
+}: { depth: number; error?: string; before?: ReactNode } & ComponentProps<typeof TextInput>) {
   return (
     <div
       role="treeitem"
@@ -157,7 +158,10 @@ export function TreeField({
       className="flex flex-col gap-1 py-0.5 pr-1"
       style={{ paddingLeft: `${depth * 14 + 24}px` }}
     >
-      <TextInput aria-invalid={error ? true : undefined} {...input} />
+      <span className="flex items-center gap-1">
+        {before}
+        <TextInput aria-invalid={error ? true : undefined} {...input} />
+      </span>
       {error && (
         <span role="alert" className="text-xs text-status-failed">
           {error}

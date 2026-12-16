@@ -2,15 +2,19 @@ import type {
   CreateFeatureRequest,
   CreateGroupRequest,
   CreateInitiativeRequest,
+  CreateRepoRequest,
   CreateSessionRequest,
+  CreateWorkItemRequest,
   Feature,
   Group,
   Health,
   Initiative,
   MoveRequest,
+  Repo,
   SendMessageRequest,
   Session,
   Tree,
+  WorkItem,
 } from '@iw/shared';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -40,6 +44,13 @@ export const api = {
   createGroup: (body: CreateGroupRequest) => request<Group>('/groups', { method: 'POST', body: JSON.stringify(body) }),
   createFeature: (body: CreateFeatureRequest) =>
     request<Feature>('/features', { method: 'POST', body: JSON.stringify(body) }),
+  repos: () => request<Repo[]>('/repos'),
+  createRepo: (body: Omit<CreateRepoRequest, 'defaultBranch'> & { defaultBranch?: string }) =>
+    request<Repo>('/repos', { method: 'POST', body: JSON.stringify(body) }),
+  createWorkItem: (body: CreateWorkItemRequest) =>
+    request<WorkItem>('/work-items', { method: 'POST', body: JSON.stringify(body) }),
+  refreshWorkItem: (id: string) => request<WorkItem>(`/work-items/${id}/refresh`, { method: 'POST', body: '{}' }),
+  deleteWorkItem: (id: string) => request<{ deleted: true }>(`/work-items/${id}`, { method: 'DELETE' }),
   move: (body: MoveRequest) => request<{ moved: true }>('/move', { method: 'POST', body: JSON.stringify(body) }),
   interrupt: (sessionId: string) =>
     request<{ interrupted: true }>(`/sessions/${sessionId}/interrupt`, { method: 'POST', body: '{}' }),

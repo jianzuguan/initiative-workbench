@@ -1,4 +1,4 @@
-import type { CreateSessionRequest } from '@iw/shared';
+import type { CreateSessionRequest, Repo } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/http.ts';
@@ -10,7 +10,9 @@ import {
   FeatureStatusBadge,
   Icons,
   Panel,
+  PrBadge,
   type RowDrag,
+  Select,
   StatusCounts,
   StatusDot,
   Tree,
@@ -21,8 +23,17 @@ import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
-/** What is being named in place: a new initiative (at the top) or a group or feature under a row. */
-type Adding = { kind: 'initiative' } | { kind: 'group' | 'feature'; under: Row };
+/** What is being named in place: an initiative or repo (at the top), or a group, feature or branch under a row. */
+type Adding = { kind: 'initiative' | 'repo' } | { kind: 'group' | 'feature' | 'branch'; under: Row };
+type UnderKind = 'group' | 'feature' | 'branch';
+
+const placeholder: Record<Adding['kind'], string> = {
+  initiative: 'New initiative name',
+  repo: 'Repo folder, e.g. /home/me/code/app',
+  group: 'New group name',
+  feature: 'New feature name',
+  branch: 'Branch name',
+};
 
 const STORAGE_KEY = 'iw-tree-collapsed';
 
@@ -30,6 +41,7 @@ const STORAGE_KEY = 'iw-tree-collapsed';
 export function InitiativeTree({ selectedId, onSelect }: Props) {
   const queryClient = useQueryClient();
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
+  const repos = useQuery({ queryKey: ['repos'], queryFn: api.repos });
   const [collapsed, setCollapsed] = useCollapsed();
   const [adding, setAdding] = useState<Adding>();
   const [dragging, setDragging] = useState<string>();
@@ -46,17 +58,31 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     },
   });
   const create = useMutation({
-    mutationFn: async ({ what, name }: { what: Adding; name: string }) => {
-      if (what.kind === 'initiative') return api.createInitiative({ name });
+    mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
+      if (!('under' in what)) {
+        return what.kind === 'initiative' ? api.createInitiative({ name }) : api.createRepo({ path: name });
+      }
+      if (what.kind === 'branch') {
+        if (!repoId) throw new Error('Add a repo first (the folder button at the top).');
+        return api.createWorkItem({ featureId: what.under.id, repoId, branch: name });
+      }
       const initiativeId = what.under.initiativeId ?? '';
       if (what.kind === 'feature') return api.createFeature({ initiativeId, name });
       const parentGroupId = what.under.kind === 'group' ? what.under.id : undefined;
       return api.createGroup({ initiativeId, name, ...(parentGroupId ? { parentGroupId } : {}) });
     },
-    onSuccess: () => {
+    onSuccess: (_, { what }) => {
       setAdding(undefined);
       refresh();
+      if (what.kind === 'repo') queryClient.invalidateQueries({ queryKey: ['repos'] });
     },
+  });
+  const workItem = useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' }) => {
+      if (action === 'refresh') await api.refreshWorkItem(id);
+      else await api.deleteWorkItem(id);
+    },
+    onSettled: refresh,
   });
 
   const move = useMutation({
@@ -88,7 +114,8 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     });
   const expand = (key: string) => setCollapsed((all) => new Set([...all].filter((k) => k !== key)));
   const startAdding = (what: Adding) => {
-    if (what.kind !== 'initiative') expand(what.under.key);
+    create.reset();
+    if ('under' in what) expand(what.under.key);
     setAdding(what);
   };
   const sessionIn = (row: Row): Omit<CreateSessionRequest, 'title'> => {
@@ -102,15 +129,16 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     <NameField
       key="adding"
       depth={depth}
-      placeholder={`New ${what.kind} name`}
+      placeholder={placeholder[what.kind]}
+      repos={what.kind === 'branch' ? (repos.data ?? []) : undefined}
       busy={create.isPending}
       error={create.error?.message}
       onCancel={() => {
         create.reset();
         setAdding(undefined);
       }}
-      onSubmit={(name) => {
-        if (!create.isPending) create.mutate({ what, name });
+      onSubmit={(name, repoId) => {
+        if (!create.isPending) create.mutate({ what, name, repoId });
       }}
     />
   );
@@ -128,9 +156,12 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
             variant="ghost"
             size="icon"
             aria-label="New initiative"
-            onClick={() => setAdding({ kind: 'initiative' })}
+            onClick={() => startAdding({ kind: 'initiative' })}
           >
             <Icons.Initiative size={14} />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Add repo" onClick={() => startAdding({ kind: 'repo' })}>
+            <Icons.AddRepo size={14} />
           </Button>
           <Button
             variant="ghost"
@@ -145,7 +176,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       }
     >
       <Tree label="Initiatives">
-        {adding?.kind === 'initiative' && nameField(adding, 0)}
+        {adding && !('under' in adding) && nameField(adding, 0)}
         {rows.flatMap((row) => {
           const out: ReactNode[] = [
             <TreeRow
@@ -159,15 +190,15 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
               onSelect={row.kind === 'session' ? () => onSelect(row.id) : undefined}
               muted={row.kind === 'unsorted'}
               drag={dragFor(row)}
-              trailing={
-                row.featureStatus ? (
-                  <FeatureStatusBadge status={row.featureStatus} />
-                ) : (
-                  row.counts && <StatusCounts counts={row.counts} />
-                )
-              }
+              trailing={trailing(row)}
               actions={
-                row.kind === 'session' ? undefined : (
+                row.kind === 'session' ? undefined : row.kind === 'workItem' ? (
+                  <WorkItemActions
+                    row={row}
+                    busy={workItem.isPending}
+                    onAction={(action) => workItem.mutate({ id: row.id, action })}
+                  />
+                ) : (
                   <RowActions
                     row={row}
                     onNewSession={() => addSession(sessionIn(row))}
@@ -178,7 +209,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
               }
             />,
           ];
-          if (adding && adding.kind !== 'initiative' && adding.under.key === row.key) {
+          if (adding && 'under' in adding && adding.under.key === row.key) {
             out.push(nameField(adding, row.depth + 1));
           }
           return out;
@@ -186,6 +217,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       </Tree>
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
+      {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
         <EmptyState>No initiatives yet. Add one, or start a session.</EmptyState>
       )}
@@ -193,8 +225,16 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
   );
 }
 
+function trailing(row: Row): ReactNode {
+  if (row.pr) return <PrBadge number={row.pr.prNumber} url={row.pr.prUrl} state={row.pr.prState} />;
+  if (row.featureStatus) return <FeatureStatusBadge status={row.featureStatus} />;
+  return row.counts && <StatusCounts counts={row.counts} />;
+}
+
 function icon(row: Row): ReactNode {
   switch (row.kind) {
+    case 'workItem':
+      return <Icons.Branch size={14} />;
     case 'initiative':
       return <Icons.Initiative size={14} />;
     case 'group':
@@ -216,7 +256,7 @@ function RowActions({
 }: {
   row: Row;
   onNewSession(): void;
-  onAdd(kind: 'group' | 'feature'): void;
+  onAdd(kind: UnderKind): void;
   onCollapseOthers(): void;
 }) {
   return (
@@ -234,6 +274,11 @@ function RowActions({
           <Icons.Feature size={14} />
         </Button>
       )}
+      {row.kind === 'feature' && (
+        <Button variant="ghost" size="icon" aria-label={`Add branch to ${row.label}`} onClick={() => onAdd('branch')}>
+          <Icons.Branch size={14} />
+        </Button>
+      )}
       {row.kind === 'initiative' && (
         <Button variant="ghost" size="icon" aria-label={`Collapse others`} onClick={onCollapseOthers}>
           <Icons.Collapse size={14} />
@@ -243,9 +288,43 @@ function RowActions({
   );
 }
 
+function WorkItemActions({
+  row,
+  busy,
+  onAction,
+}: {
+  row: Row;
+  busy: boolean;
+  onAction(action: 'refresh' | 'remove'): void;
+}) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Check PR for ${row.label}`}
+        disabled={busy}
+        onClick={() => onAction('refresh')}
+      >
+        <Icons.Refresh size={14} />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`Remove ${row.label}`}
+        disabled={busy}
+        onClick={() => onAction('remove')}
+      >
+        <Icons.Close size={14} />
+      </Button>
+    </>
+  );
+}
+
 function NameField({
   depth,
   placeholder,
+  repos,
   busy,
   error,
   onSubmit,
@@ -253,12 +332,16 @@ function NameField({
 }: {
   depth: number;
   placeholder: string;
+  /** For a branch: the repos to pick from. */
+  repos?: Repo[];
   busy: boolean;
   error: string | undefined;
-  onSubmit(name: string): void;
+  onSubmit(name: string, repoId?: string): void;
   onCancel(): void;
 }) {
   const [name, setName] = useState('');
+  const [repoId, setRepoId] = useState<string>();
+  const chosen = repoId ?? repos?.[0]?.id;
   return (
     <TreeField
       depth={depth}
@@ -268,14 +351,25 @@ function NameField({
       maxLength={200}
       readOnly={busy}
       error={error}
+      before={
+        repos && repos.length > 1 ? (
+          <Select
+            aria-label="Repo"
+            value={chosen}
+            onChange={(e) => setRepoId(e.target.value)}
+            options={repos.map((r) => ({ value: r.id, label: r.label }))}
+          />
+        ) : undefined
+      }
       value={name}
       onChange={(e) => setName(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && name.trim()) onSubmit(name.trim());
+        if (e.key === 'Enter' && name.trim()) onSubmit(name.trim(), chosen);
         if (e.key === 'Escape') onCancel();
       }}
-      onBlur={() => {
-        if (!name.trim()) onCancel();
+      onBlur={(e) => {
+        // Moving focus to the repo picker isn't leaving the field.
+        if (!name.trim() && !e.currentTarget.parentElement?.contains(e.relatedTarget)) onCancel();
       }}
     />
   );
