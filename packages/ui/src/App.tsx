@@ -10,6 +10,7 @@ import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
 import { InitiativeTree } from './tree/InitiativeTree.tsx';
+import { VocabularyButton } from './voice/VocabularyButton.tsx';
 
 export function App() {
   return (
@@ -25,7 +26,15 @@ function Shell() {
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const selected = sessions.data?.find((s) => s.id === selectedId);
   return (
-    <AppFrame status={<ConnectionStatus connected={connected} />} actions={<IdeasButton />}>
+    <AppFrame
+      status={<ConnectionStatus connected={connected} />}
+      actions={
+        <>
+          <VocabularyButton />
+          <IdeasButton />
+        </>
+      }
+    >
       <Workbench
         tree={<InitiativeTree selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel onOpen={setSelectedId} />}

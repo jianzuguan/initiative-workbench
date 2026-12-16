@@ -17,12 +17,16 @@ export const Idea = z.object({
 });
 export type Idea = z.infer<typeof Idea>;
 
-const IdeaText = z.string().trim().min(1).max(10_000);
+/** The longest idea and the longest kept transcript, so the pop-up can warn before saving. */
+export const IDEA_TEXT_MAX = 10_000;
+export const RAW_TRANSCRIPT_MAX = 20_000;
+
+const IdeaText = z.string().trim().min(1).max(IDEA_TEXT_MAX);
 
 export const CreateIdeaRequest = z.object({
   text: IdeaText,
   /** What was heard, before cleanup, when the idea was spoken. */
-  rawTranscript: z.string().max(20_000).optional(),
+  rawTranscript: z.string().max(RAW_TRANSCRIPT_MAX).optional(),
   source: z.enum(['voice', 'typed']).default('typed'),
 });
 export type CreateIdeaRequest = z.input<typeof CreateIdeaRequest>;

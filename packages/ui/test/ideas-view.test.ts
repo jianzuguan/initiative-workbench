@@ -1,6 +1,6 @@
 import type { Idea } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { ideaNote, ideasView, savesIdea } from '../src/ideas/view.ts';
+import { ideaNote, ideasView, ideaTooLong, savesIdea } from '../src/ideas/view.ts';
 
 const idea = (id: string, more: Partial<Idea> = {}): Idea => ({
   id,
@@ -43,5 +43,19 @@ describe('savesIdea', () => {
     expect(savesIdea({ key: 'Enter', ctrlKey: false, metaKey: true })).toBe(true);
     expect(savesIdea({ key: 'Enter', ctrlKey: false, metaKey: false })).toBe(false);
     expect(savesIdea({ key: 'n', ctrlKey: true, metaKey: false })).toBe(false);
+  });
+});
+
+describe('ideaTooLong', () => {
+  it('allows ideas up to the limits the server keeps', () => {
+    expect(ideaTooLong('x'.repeat(10_000), 'y'.repeat(20_000))).toBeUndefined();
+    expect(ideaTooLong(`  ${'x'.repeat(10_000)}  `, undefined)).toBeUndefined();
+  });
+
+  it('says why when the text or what was heard is too long', () => {
+    expect(ideaTooLong('x'.repeat(10_001), undefined)).toBe("It's too long to save: 10,000 characters at most.");
+    expect(ideaTooLong('short', 'y'.repeat(20_001))).toBe(
+      'Too much was recorded for one idea: save it in parts, or clear the box and start again.',
+    );
   });
 });

@@ -8,6 +8,7 @@ import type {
   CreateInitiativeRequest,
   CreateRepoRequest,
   CreateSessionRequest,
+  CreateVocabularyTermRequest,
   CreateWorkItemRequest,
   Direction,
   Feature,
@@ -20,9 +21,12 @@ import type {
   Repo,
   SendMessageRequest,
   Session,
+  TranscribeRequest,
+  Transcript,
   Tree,
   UpdateDirectionRequest,
   UpdateIdeaRequest,
+  VocabularyTerm,
   WorkItem,
 } from '@iw/shared';
 
@@ -71,6 +75,12 @@ export const api = {
   keepSession: (sessionId: string) => request<Session>(`/sessions/${sessionId}/keep`, { method: 'POST', body: '{}' }),
   archiveSession: (sessionId: string) =>
     request<Session[]>(`/sessions/${sessionId}/archive`, { method: 'POST', body: '{}' }),
+  transcribe: (body: TranscribeRequest) =>
+    request<Transcript>('/voice/transcribe', { method: 'POST', body: JSON.stringify(body) }),
+  vocabulary: () => request<VocabularyTerm[]>('/vocabulary'),
+  addVocabulary: (body: CreateVocabularyTermRequest) =>
+    request<VocabularyTerm>('/vocabulary', { method: 'POST', body: JSON.stringify(body) }),
+  removeVocabulary: (id: string) => request<{ removed: true }>(`/vocabulary/${id}`, { method: 'DELETE' }),
   ideas: () => request<Idea[]>('/ideas'),
   createIdea: (body: CreateIdeaRequest) => request<Idea>('/ideas', { method: 'POST', body: JSON.stringify(body) }),
   updateIdea: (id: string, body: UpdateIdeaRequest) =>

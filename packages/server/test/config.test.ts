@@ -69,10 +69,12 @@ describe('loadConfig', () => {
       authMode: 'oauth',
       engine: 'claude-sdk',
       prPollMinutes: 5,
+      voice: { whisperBinary: 'whisper-cli', language: 'en' },
     });
     mkdirSync(paths.config, { recursive: true });
-    writeFileSync(join(paths.config, 'config.json'), JSON.stringify({ port: 5000 }));
+    writeFileSync(join(paths.config, 'config.json'), JSON.stringify({ port: 5000, voice: { model: '/m.bin' } }));
     expect(loadConfig(paths).port).toBe(5000);
+    expect(loadConfig(paths).voice).toEqual({ whisperBinary: 'whisper-cli', model: '/m.bin', language: 'en' });
   });
 
   it('reports a config file it cannot read or parse instead of using defaults', () => {

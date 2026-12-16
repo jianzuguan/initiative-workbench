@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, Icons, Panel, TextArea } from '../design-system/index.ts';
+import { VoiceInput } from '../voice/VoiceInput.tsx';
+import { appendText } from '../voice/versions.ts';
 
 export function Composer({ sessionId }: { sessionId: string | undefined }) {
   const [text, setText] = useState('');
@@ -29,6 +31,7 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
         }}
       />
+      {sessionId && <VoiceInput onUse={(spoken) => setText((current) => appendText(current, spoken))} />}
       {turnRunning && (
         <Button variant="danger" onClick={() => stop.mutate()} disabled={stop.isPending}>
           <Icons.Stop size={14} />

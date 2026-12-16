@@ -15,6 +15,14 @@ export const Config = z.object({
   engine: z.enum(['fake', 'claude-sdk']).default('claude-sdk'),
   /** How often to check work items' PRs on GitHub with the `gh` CLI. 0 turns it off. */
   prPollMinutes: z.number().min(0).max(1440).default(5),
+  /** Speech to text with whisper.cpp. `model` defaults to `<data>/whisper/ggml-base.en.bin`. */
+  voice: z
+    .object({
+      whisperBinary: z.string().default('whisper-cli'),
+      model: z.string().optional(),
+      language: z.string().default('en'),
+    })
+    .default({ whisperBinary: 'whisper-cli', language: 'en' }),
 });
 export type Config = z.infer<typeof Config>;
 
