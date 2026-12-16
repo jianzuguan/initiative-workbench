@@ -11,6 +11,8 @@ export const Config = z.object({
   authMode: z.enum(['oauth', 'api-key']).default('oauth'),
   /** `claude-sdk` runs real Claude Code sessions; `fake` is a scripted engine for tests and UI work. */
   engine: z.enum(['fake', 'claude-sdk']).default('claude-sdk'),
+  /** How often to check work items' PRs on GitHub with the `gh` CLI. 0 turns it off. */
+  prPollMinutes: z.number().min(0).default(5),
 });
 export type Config = z.infer<typeof Config>;
 

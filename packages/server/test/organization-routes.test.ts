@@ -18,10 +18,12 @@ let app: Hono;
 let db: ReturnType<typeof openDb>;
 let treeChanges: number;
 let root: string;
+let refreshed: string[];
 
 beforeEach(() => {
   db = openDb(':memory:');
   treeChanges = 0;
+  refreshed = [];
   root = mkdtempSync(join(tmpdir(), 'iw-org-'));
   const registry = new SupervisorRegistry(db, createFakeEngine(), { onEvents: () => {}, onSession: () => {} });
   app = new Hono();
@@ -35,7 +37,17 @@ beforeEach(() => {
       onSessionCreated: () => {},
     }),
   );
-  app.route('/api', organizationRoutes({ db, initiativesRoot: root, onTreeChanged: () => treeChanges++ }));
+  app.route(
+    '/api',
+    organizationRoutes({
+      db,
+      initiativesRoot: root,
+      onTreeChanged: () => treeChanges++,
+      refreshWorkItem: async (id) => {
+        refreshed.push(id);
+      },
+    }),
+  );
 });
 
 async function call<T = unknown>(method: string, path: string, body?: unknown): Promise<{ status: number; json: T }> {
@@ -508,5 +520,110 @@ describe('slugify', () => {
     expect(slugify('Café')).toBe('cafe');
     expect(slugify('!!!')).toBe('initiative');
     expect(slugify(`${'a'.repeat(59)} b`)).toBe('a'.repeat(59));
+  });
+});
+
+describe('work items', () => {
+  async function setupFeature() {
+    const a = await newInitiative('a');
+    const f = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f' })).json;
+    const repo = (await call<{ id: string }>('POST', '/repos', { path: '/src/app' })).json;
+    return { a, f, repo };
+  }
+
+  it('lists repos', async () => {
+    const { repo } = await setupFeature();
+    expect((await call<{ id: string; label: string }[]>('GET', '/repos')).json).toEqual([
+      { id: repo.id, path: '/src/app', remoteUrl: null, defaultBranch: 'main', label: 'app' },
+    ]);
+  });
+
+  it('adds a branch to a feature, checks its PR straight away, and shows it in the tree', async () => {
+    const { f, repo } = await setupFeature();
+    const before = treeChanges;
+    const created = await call<{ id: string; order: number }>('POST', '/work-items', {
+      featureId: f.id,
+      repoId: repo.id,
+      branch: 'feat/x',
+    });
+    expect(created.status).toBe(201);
+    expect(created.json).toMatchObject({ branch: 'feat/x', prState: null, worktreeId: null, order: 0 });
+    expect(refreshed).toEqual([created.json.id]);
+    expect(treeChanges).toBe(before + 1);
+    const second = await call<{ order: number }>('POST', '/work-items', {
+      featureId: f.id,
+      repoId: repo.id,
+      branch: 'y',
+    });
+    expect(second.json.order).toBe(1);
+    expect((await tree()).initiatives[0]?.features[0]?.workItems.map((w) => w.branch)).toEqual(['feat/x', 'y']);
+  });
+
+  it('refuses bad work items with a reason', async () => {
+    const { a, f, repo } = await setupFeature();
+    const error = (message: string, status: number) => ({ status, json: { error: message } });
+    const add = (body: object) =>
+      call('POST', '/work-items', { featureId: f.id, repoId: repo.id, branch: 'b', ...body });
+    expect(await add({ featureId: 'nope' })).toEqual(error('Unknown or closed feature', 400));
+    expect(await add({ repoId: 'nope' })).toEqual(error('Unknown repo', 400));
+    expect(await add({ worktreeId: 'nope' })).toEqual(error('Worktree must belong to the repo', 400));
+    expect(await add({ stackedOnWorkItemId: 'nope' })).toEqual(
+      error('A work item can only stack on one in the same feature', 400),
+    );
+    expect((await add({ branch: '' })).status).toBe(400);
+    await add({});
+    expect(await add({})).toEqual(error('That branch is already in this feature', 409));
+    const other = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'g' })).json;
+    const elsewhere = (
+      await call<{ id: string }>('POST', '/work-items', { featureId: other.id, repoId: repo.id, branch: 'b' })
+    ).json;
+    expect(await add({ branch: 'c', stackedOnWorkItemId: elsewhere.id })).toEqual(
+      error('A work item can only stack on one in the same feature', 400),
+    );
+    await call('DELETE', `/features/${f.id}`);
+    expect(await add({ branch: 'd' })).toEqual(error('Unknown or closed feature', 400));
+  });
+
+  it('stacks a branch on another and links a worktree of the same repo', async () => {
+    const { f, repo } = await setupFeature();
+    const base = (
+      await call<{ id: string }>('POST', '/work-items', { featureId: f.id, repoId: repo.id, branch: 'base' })
+    ).json;
+    const wt = (await call<Worktree>('POST', '/worktrees', { repoId: repo.id, path: '/src/wt', branch: 'top' })).json;
+    const top = await call('POST', '/work-items', {
+      featureId: f.id,
+      repoId: repo.id,
+      branch: 'top',
+      worktreeId: wt.id,
+      stackedOnWorkItemId: base.id,
+    });
+    expect(top.json).toMatchObject({ stackedOnWorkItemId: base.id, worktreeId: wt.id });
+  });
+
+  it('refreshes on demand and deletes, letting go of sessions and stacked branches', async () => {
+    const { f, repo } = await setupFeature();
+    const base = (
+      await call<{ id: string }>('POST', '/work-items', { featureId: f.id, repoId: repo.id, branch: 'base' })
+    ).json;
+    const top = (
+      await call<{ id: string }>('POST', '/work-items', {
+        featureId: f.id,
+        repoId: repo.id,
+        branch: 'top',
+        stackedOnWorkItemId: base.id,
+      })
+    ).json;
+    const s = (await call<Session>('POST', '/sessions', { title: 's', featureId: f.id })).json;
+    db.update(sessions).set({ workItemId: base.id }).where(eq(sessions.id, s.id)).run();
+    refreshed = [];
+    expect(await call('POST', `/work-items/${base.id}/refresh`)).toMatchObject({ status: 200, json: { id: base.id } });
+    expect(refreshed).toEqual([base.id]);
+    expect((await call('POST', '/work-items/nope/refresh')).status).toBe(404);
+    expect(await call('DELETE', `/work-items/${base.id}`)).toEqual({ status: 200, json: { deleted: true } });
+    expect(getSession(db, s.id)?.workItemId).toBeNull();
+    expect((await tree()).initiatives[0]?.features[0]?.workItems).toEqual([
+      expect.objectContaining({ id: top.id, stackedOnWorkItemId: null }),
+    ]);
+    expect(await call('DELETE', `/work-items/${base.id}`)).toEqual({ status: 404, json: { error: 'Not found' } });
   });
 });

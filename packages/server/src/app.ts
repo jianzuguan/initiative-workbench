@@ -9,6 +9,8 @@ import pkg from '../package.json' with { type: 'json' };
 import type { Config } from './config.ts';
 import type { Db } from './db/open.ts';
 import type { EngineAdapter } from './engines/types.ts';
+import { runGh } from './github/gh.ts';
+import { type GhRunner, PrPoller } from './github/pr-poller.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
 import type { Paths } from './paths.ts';
@@ -17,7 +19,7 @@ import { markInterruptedSessions } from './store/sessions.ts';
 import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
 import { Hub } from './ws/hub.ts';
 
-export type AppDeps = { config: Config; paths: Paths; db: Db; engine: EngineAdapter; uiDist?: string };
+export type AppDeps = { config: Config; paths: Paths; db: Db; engine: EngineAdapter; uiDist?: string; gh?: GhRunner };
 
 /** Wires the HTTP API, WebSocket hub, supervisors and (if built) the UI into one Node server. */
 export function createApp(deps: AppDeps): { server: Server; close(): Promise<void> } {
@@ -28,6 +30,9 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     onSession: (session) => hub.broadcastSession(session),
     onDraft: (sessionId, text) => hub.broadcastDraft(sessionId, text),
   });
+
+  const prPoller = new PrPoller(deps.db, deps.gh ?? runGh, () => hub.broadcastTree());
+  prPoller.start(deps.config.prPollMinutes);
 
   const app = new Hono();
   app.route(
@@ -49,6 +54,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       initiativesRoot: deps.paths.initiatives,
       onTreeChanged: () => hub.broadcastTree(),
+      refreshWorkItem: (id) => prPoller.refresh(id),
     }),
   );
   if (deps.uiDist && existsSync(deps.uiDist)) {
@@ -67,6 +73,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   return {
     server,
     async close() {
+      prPoller.stop();
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();
       wss.close();

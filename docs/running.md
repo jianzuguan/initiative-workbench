@@ -30,6 +30,10 @@ The server reads that `env` file on start (`pnpm start` and the systemd service 
 
 The server also refuses to start if `ANTHROPIC_API_KEY` is set while `authMode` is `oauth`, because the key would silently override your subscription token, and it strips that key from the agents' environment. To pay per token instead, set `"authMode": "api-key"` and put `ANTHROPIC_API_KEY` in the `env` file.
 
+## PR status
+
+A feature's status follows the PRs of its work items (branches). The server checks them every `prPollMinutes` (default 5, `0` turns it off) with the GitHub CLI, run in the repo's folder: install `gh` and sign in once with `gh auth login`. Without it, work items simply show no PR state and the server logs why.
+
 ## Choosing the engine
 
 `"engine"` in `config.json`:
@@ -53,7 +57,7 @@ For UI development with hot reload: `pnpm dev` (server with `--watch`, Vite on h
 `config.json` (all optional):
 
 ```json
-{ "host": "127.0.0.1", "port": 4317, "authMode": "oauth", "engine": "claude-sdk" }
+{ "host": "127.0.0.1", "port": 4317, "authMode": "oauth", "engine": "claude-sdk", "prPollMinutes": 5 }
 ```
 
 Secrets go in `env` (KEY=value lines), never in `config.json`.
