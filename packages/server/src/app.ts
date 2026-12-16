@@ -11,6 +11,7 @@ import type { Db } from './db/open.ts';
 import type { EngineAdapter } from './engines/types.ts';
 import { runGh } from './github/gh.ts';
 import { type GhRunner, PrPoller } from './github/pr-poller.ts';
+import { refuseRequest } from './http/guard.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
 import type { Paths } from './paths.ts';
@@ -51,6 +52,16 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   prPoller.start(deps.config.prPollMinutes);
 
   const app = new Hono();
+  app.use('/api/*', async (c, next) => {
+    const refused = refuseRequest({
+      method: c.req.method,
+      host: c.req.header('host'),
+      origin: c.req.header('origin'),
+      contentType: c.req.header('content-type'),
+    });
+    if (refused) return c.json({ error: refused }, 403);
+    await next();
+  });
   app.route(
     '/api',
     apiRoutes({
@@ -85,6 +96,16 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (request, socket, head) => {
     if (request.url !== '/ws') return socket.destroy();
+    const refused = refuseRequest({
+      method: 'GET',
+      host: request.headers.host,
+      origin: request.headers.origin,
+      contentType: undefined,
+    });
+    if (refused) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
     wss.handleUpgrade(request, socket, head, (ws) => hub.connect(ws));
   });
 

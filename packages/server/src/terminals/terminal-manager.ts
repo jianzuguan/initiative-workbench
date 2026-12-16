@@ -68,7 +68,11 @@ export class TerminalManager {
   kill(sessionId: string): void {
     const terminal = this.terminals.get(sessionId);
     this.terminals.delete(sessionId);
-    terminal?.pty?.kill();
+    const pty = terminal?.pty;
+    if (!terminal || !pty) return;
+    // Detach first, so the dying shell's last output and exit don't reach anyone.
+    terminal.pty = undefined;
+    pty.kill();
   }
 
   killAll(): void {
@@ -88,7 +92,14 @@ export class TerminalManager {
   }
 
   private start(sessionId: string, terminal: Terminal): void {
-    const pty = this.spawn({ cwd: terminal.cwd, cols: terminal.cols, rows: terminal.rows });
+    let pty: Pty;
+    try {
+      pty = this.spawn({ cwd: terminal.cwd, cols: terminal.cols, rows: terminal.rows });
+    } catch (error) {
+      // A missing folder or shell must not take the server down: say so on the screen instead.
+      this.output(sessionId, terminal, `\r\n[Could not start a shell: ${(error as Error).message}]\r\n`);
+      return;
+    }
     terminal.pty = pty;
     pty.onData((data) => {
       if (terminal.pty !== pty) return;

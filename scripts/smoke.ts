@@ -103,6 +103,24 @@ try {
     assert.deepEqual([health.ok, health.engine], [true, 'fake']);
   });
 
+  await step('refuses requests a web page could forge', async () => {
+    const forged = await fetch(`${base}/api/sessions`, {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: '{"title":"x","kind":"terminal"}',
+    });
+    assert.equal(forged.status, 403);
+    const crossSite = await fetch(`${base}/api/sessions`, { headers: { origin: 'https://evil.example' } });
+    assert.equal(crossSite.status, 403);
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, {
+      headers: { origin: 'https://evil.example' },
+    } as never);
+    await new Promise<void>((resolve, reject) => {
+      socket.onerror = () => resolve();
+      socket.onopen = () => reject(new Error('a cross-site WebSocket was accepted'));
+    });
+  });
+
   await step('session turn streams over WebSocket in order', async () => {
     sessionId = (await json<Session>(`${base}/api/sessions`, { method: 'POST', body: '{"title":"smoke"}' })).id;
     const live = collect(base, sessionId, 0, turnDone);

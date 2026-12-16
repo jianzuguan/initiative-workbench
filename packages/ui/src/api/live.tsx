@@ -65,7 +65,10 @@ export function LiveProvider({ children }: { children: ReactNode }) {
         set.add(sink);
         sinks.current.set(sessionId, set);
         socket?.attachTerminal(sessionId);
-        return () => set.delete(sink);
+        return () => {
+          set.delete(sink);
+          if (!set.size) socket?.detachTerminal(sessionId);
+        };
       },
       input: (data) => socket?.terminalInput(sessionId, data),
       resize: (cols, rows) => socket?.terminalResize(sessionId, cols, rows),

@@ -17,6 +17,8 @@ type Handlers = {
  */
 export function connectSocket(handlers: Handlers) {
   const lastSeq = new Map<string, number>();
+  /** The last screen size of each open terminal, resent on reconnect so a new shell starts at it. */
+  const sizes = new Map<string, { cols: number; rows: number }>();
   let socket: WebSocket | undefined;
   let retryMs = 500;
   let closed = false;
@@ -32,7 +34,11 @@ export function connectSocket(handlers: Handlers) {
     socket.onopen = () => {
       retryMs = 500;
       handlers.onConnectionChange(true);
-      for (const [sessionId, afterSeq] of lastSeq) send({ type: 'subscribe', sessionId, afterSeq });
+      for (const [sessionId, afterSeq] of lastSeq) {
+        const size = sizes.get(sessionId);
+        if (size) send({ type: 'terminal_resize', sessionId, ...size });
+        send({ type: 'subscribe', sessionId, afterSeq });
+      }
     };
     socket.onmessage = (message) => {
       const parsed = ServerMessage.safeParse(JSON.parse(String(message.data)));
@@ -73,7 +79,14 @@ export function connectSocket(handlers: Handlers) {
       send({ type: 'terminal_input', sessionId, data });
     },
     terminalResize(sessionId: string, cols: number, rows: number) {
+      sizes.set(sessionId, { cols, rows });
       send({ type: 'terminal_resize', sessionId, cols, rows });
+    },
+    /** The terminal's screen closed: stop its output, and don't resubscribe it after a reconnect. */
+    detachTerminal(sessionId: string) {
+      lastSeq.delete(sessionId);
+      sizes.delete(sessionId);
+      send({ type: 'unsubscribe', sessionId });
     },
     close() {
       closed = true;

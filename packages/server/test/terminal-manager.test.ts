@@ -104,6 +104,33 @@ describe('TerminalManager', () => {
     expect(ptys[1]?.calls).toEqual(['write pwd\r']);
   });
 
+  it('shows why a shell could not start, without throwing, and tries again on the next keystroke', () => {
+    let fail = true;
+    const output: string[] = [];
+    const manager = new TerminalManager(
+      () => {
+        if (fail) throw new Error('ENOENT /gone');
+        return fakePty().pty;
+      },
+      () => ({ id: 't', kind: 'terminal', cwd: '/gone', archivedAt: null }) as Session,
+      { onOutput: (_, data) => output.push(data) },
+    );
+    expect(manager.attach('t')).toBe('\r\n[Could not start a shell: ENOENT /gone]\r\n');
+    fail = false;
+    manager.write('t', 'x');
+    expect(output).toHaveLength(1);
+  });
+
+  it('drops what a killed shell says on its way out', () => {
+    const { manager, ptys, output } = setup();
+    manager.attach('t');
+    manager.kill('t');
+    ptys[0]?.print('last words');
+    ptys[0]?.exit(0);
+    expect(output).toEqual([]);
+    expect(manager.attach('t')).toBe('');
+  });
+
   it('kills a shell and forgets its history; killAll ends every one', () => {
     const { manager, ptys } = setup([
       { id: 'a', kind: 'terminal', cwd: '/', archivedAt: null },

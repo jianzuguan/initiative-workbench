@@ -220,6 +220,16 @@ describe('connectSocket', () => {
     latest().drop();
     vi.advanceTimersByTime(500);
     latest().open();
-    expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 't', afterSeq: 0 }]);
+    expect(latest().sent).toEqual([
+      { type: 'terminal_resize', sessionId: 't', cols: 100, rows: 30 },
+      { type: 'subscribe', sessionId: 't', afterSeq: 0 },
+    ]);
+    // Once its screen closes, it is unsubscribed and left alone after reconnects.
+    socket.detachTerminal('t');
+    expect(latest().sent.at(-1)).toEqual({ type: 'unsubscribe', sessionId: 't' });
+    latest().drop();
+    vi.advanceTimersByTime(1000);
+    latest().open();
+    expect(latest().sent).toEqual([]);
   });
 });
