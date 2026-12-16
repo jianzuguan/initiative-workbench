@@ -23,8 +23,9 @@ export function App() {
     retry: (failures, error) => !(error instanceof SignInNeeded) && failures < 3,
   });
   if (health.error instanceof SignInNeeded) return <SignIn onSignedIn={() => queryClient.resetQueries()} />;
-  // Until the server has answered once, don't open the workbench: it may need a token first.
-  if (health.isPending) return null;
+  // Until the first answer, don't open the workbench: it may need a token first. A server that
+  // is down fails fast, and then the workbench opens showing it is reconnecting.
+  if (health.isPending && health.failureCount === 0) return null;
   return (
     <LiveProvider>
       <Shell />
