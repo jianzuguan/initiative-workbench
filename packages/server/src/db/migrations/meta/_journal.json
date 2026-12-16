@@ -15,6 +15,13 @@
       "when": 1797291396648,
       "tag": "0001_organization",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797413642877,
+      "tag": "0002_session-branches",
+      "breakpoints": true
     }
   ]
 }

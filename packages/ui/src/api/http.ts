@@ -1,4 +1,5 @@
 import type {
+  BranchSessionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
   CreateInitiativeRequest,
@@ -52,6 +53,11 @@ export const api = {
   refreshWorkItem: (id: string) => request<WorkItem>(`/work-items/${id}/refresh`, { method: 'POST', body: '{}' }),
   deleteWorkItem: (id: string) => request<{ deleted: true }>(`/work-items/${id}`, { method: 'DELETE' }),
   move: (body: MoveRequest) => request<{ moved: true }>('/move', { method: 'POST', body: JSON.stringify(body) }),
+  branchSession: (sessionId: string, body: BranchSessionRequest) =>
+    request<Session>(`/sessions/${sessionId}/branch`, { method: 'POST', body: JSON.stringify(body) }),
+  keepSession: (sessionId: string) => request<Session>(`/sessions/${sessionId}/keep`, { method: 'POST', body: '{}' }),
+  archiveSession: (sessionId: string) =>
+    request<Session[]>(`/sessions/${sessionId}/archive`, { method: 'POST', body: '{}' }),
   interrupt: (sessionId: string) =>
     request<{ interrupted: true }>(`/sessions/${sessionId}/interrupt`, { method: 'POST', body: '{}' }),
 };

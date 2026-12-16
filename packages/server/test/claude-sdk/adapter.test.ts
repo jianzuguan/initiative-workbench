@@ -84,6 +84,23 @@ async function start(overrides: Partial<SessionSpec> = {}, env: NodeJS.ProcessEn
 }
 
 describe('claude-sdk adapter', () => {
+  it('forks a conversation with the SDK without starting a process', async () => {
+    const calls: unknown[][] = [];
+    const engine = createClaudeSdkEngine({
+      env: {},
+      authMode: 'oauth',
+      query: () => {
+        throw new Error('no process should start');
+      },
+      forkSession: async (...args) => {
+        calls.push(args);
+        return { sessionId: 'forked' };
+      },
+    });
+    expect(await engine.fork('orig')).toBe('forked');
+    expect(calls).toEqual([['orig']]);
+  });
+
   it('starts a new session with our session id and the agreed options', async () => {
     const { fake, session } = await start({}, { CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_API_KEY: 'sk-x' });
     expect(session.engineSessionId).toBe('sess-1');

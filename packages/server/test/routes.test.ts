@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
 import { apiRoutes } from '../src/http/routes.ts';
+import { appendEvents } from '../src/store/events.ts';
+import { updateSession } from '../src/store/sessions.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
-function setup(delayMs = 0) {
+function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)) {
   const db = openDb(':memory:');
   const created: Session[] = [];
   const registry = new SupervisorRegistry(db, createFakeEngine({ delayMs }), {
@@ -18,10 +20,11 @@ function setup(delayMs = 0) {
     health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
     defaultCwd: '/tmp/iw-routes-test',
     onSessionCreated: (session) => created.push(session),
+    fork,
   });
   const post = (path: string, body: string) =>
     app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-  return { app, post, created };
+  return { app, db, post, created };
 }
 
 async function createSession(post: ReturnType<typeof setup>['post']): Promise<Session> {
@@ -135,6 +138,7 @@ describe('API routes', () => {
       health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
       defaultCwd: '/tmp/iw-routes-test',
       onSessionCreated: () => {},
+      fork: async (id) => `${id}-fork`,
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const post = (path: string, body: string) =>
@@ -144,5 +148,123 @@ describe('API routes', () => {
     await waitFor(async () => errors.mock.calls.length > 0);
     expect(errors).toHaveBeenCalledWith('send failed', expect.objectContaining({ message: 'no engine' }));
     errors.mockRestore();
+  });
+});
+
+describe('branching routes', () => {
+  /** A session that has finished a turn, so it has an engine conversation to fork. */
+  async function ready(s: ReturnType<typeof setup>, fields: Partial<Session> = {}) {
+    const session = await createSession(s.post);
+    updateSession(s.db, session.id, { engineSessionId: 'e1', status: 'ready_for_review', ...fields });
+    appendEvents(s.db, session.id, { bodies: [{ type: 'user_message', text: 'hi' }] });
+    return session;
+  }
+  const json = async <T>(response: Response | Promise<Response>) => (await (await response).json()) as T;
+
+  it('branches a session into a child with its history and the forked conversation', async () => {
+    const s = setup();
+    const parent = await ready(s);
+    const response = await s.post(`/sessions/${parent.id}/branch`, '{}');
+    expect(response.status).toBe(201);
+    const branch = (await response.json()) as Session;
+    expect(branch).toMatchObject({
+      title: 'one (branch)',
+      kind: 'branch',
+      parentSessionId: parent.id,
+      engineSessionId: 'e1-fork',
+      engine: 'fake',
+    });
+    expect(s.created.at(-1)).toEqual(branch);
+    const events = await json<StoredEvent[]>(s.app.request(`/sessions/${branch.id}/events`));
+    expect(events.map((e) => e.body)).toEqual([{ type: 'user_message', text: 'hi' }]);
+  });
+
+  it('names a temporary branch an aside, or uses the title given', async () => {
+    const s = setup();
+    const parent = await ready(s);
+    expect(await json(s.post(`/sessions/${parent.id}/branch`, '{"temporary":true}'))).toMatchObject({
+      title: 'one (aside)',
+      kind: 'temp',
+    });
+    expect(await json(s.post(`/sessions/${parent.id}/branch`, '{"title":" Try B "}'))).toMatchObject({
+      title: 'Try B',
+      kind: 'branch',
+    });
+    expect((await s.post(`/sessions/${parent.id}/branch`, '{"title":"  "}')).status).toBe(400);
+    expect((await s.post(`/sessions/${parent.id}/branch`, 'not json')).status).toBe(201);
+  });
+
+  it('refuses to branch what cannot be forked', async () => {
+    const s = setup();
+    const error = async (id: string) => {
+      const response = await s.post(`/sessions/${id}/branch`, '{}');
+      return [response.status, ((await response.json()) as { error: string }).error];
+    };
+    expect(await error('nope')).toEqual([404, 'Not found']);
+    const fresh = await createSession(s.post);
+    expect(await error(fresh.id)).toEqual([409, 'Nothing to branch yet: send a message first']);
+    for (const status of ['working', 'needs_input'] as const) {
+      const busy = await ready(s, { status });
+      expect(await error(busy.id)).toEqual([409, 'Wait for the turn to end, or stop it, before branching']);
+    }
+    const other = await ready(s, { engine: 'claude-sdk' });
+    expect(await error(other.id)).toEqual([409, 'This session ran on another engine (claude-sdk)']);
+    const archived = await ready(s, { archivedAt: 'then' });
+    expect(await error(archived.id)).toEqual([409, 'This session is archived']);
+    expect(s.created.filter((c) => c.parentSessionId)).toEqual([]);
+  });
+
+  it('reports a fork the engine could not make', async () => {
+    const s = setup(0, () => Promise.reject(new Error('no transcript')));
+    const parent = await ready(s);
+    const response = await s.post(`/sessions/${parent.id}/branch`, '{}');
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: 'Could not fork the conversation: no transcript' });
+  });
+
+  it('keeps a temporary branch, and only those', async () => {
+    const s = setup();
+    const parent = await ready(s);
+    const temp = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{"temporary":true}'));
+    expect(await json(s.post(`/sessions/${temp.id}/keep`, ''))).toMatchObject({ id: temp.id, kind: 'branch' });
+    expect(s.created.at(-1)).toMatchObject({ id: temp.id, kind: 'branch' });
+    const refused = await s.post(`/sessions/${temp.id}/keep`, '');
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toEqual({ error: 'Only a temporary branch can be kept' });
+    expect((await s.post('/sessions/nope/keep', '')).status).toBe(404);
+  });
+
+  it('archives a session with its branches, stops them, and refuses new messages', async () => {
+    const s = setup();
+    const parent = await ready(s);
+    const branch = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{}'));
+    const archived = await json<Session[]>(s.post(`/sessions/${parent.id}/archive`, ''));
+    expect(archived.map((a) => [a.id, typeof a.archivedAt])).toEqual([
+      [parent.id, 'string'],
+      [branch.id, 'string'],
+    ]);
+    expect(s.created.slice(-2).map((c) => c.id)).toEqual([parent.id, branch.id]);
+    const refused = await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}');
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: 'This session is archived' });
+    expect((await s.post('/sessions/nope/archive', '')).status).toBe(404);
+  });
+
+  it('restores a session with its branches, but not a branch whose parent is archived', async () => {
+    const s = setup();
+    const parent = await ready(s);
+    const branch = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{}'));
+    await s.post(`/sessions/${parent.id}/archive`, '');
+    const blocked = await s.post(`/sessions/${branch.id}/unarchive`, '');
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toEqual({ error: 'Restore the session it was branched from first' });
+    const restored = await json<Session[]>(s.post(`/sessions/${parent.id}/unarchive`, ''));
+    expect(restored.map((r) => [r.id, r.archivedAt])).toEqual([
+      [parent.id, null],
+      [branch.id, null],
+    ]);
+    expect(s.created.slice(-2).map((c) => c.archivedAt)).toEqual([null, null]);
+    expect((await s.post('/sessions/nope/unarchive', '')).status).toBe(404);
+    expect((await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}')).status).toBe(202);
   });
 });

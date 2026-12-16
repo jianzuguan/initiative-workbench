@@ -56,11 +56,32 @@ const session = (id: string, status: SessionStatus, place: Partial<Session> = {}
   groupId: null,
   featureId: null,
   workItemId: null,
+  kind: 'main',
+  parentSessionId: null,
+  archivedAt: null,
   order: 0,
   ...place,
 });
 
 describe('buildTree', () => {
+  it('leaves out archived sessions and keeps branches beside their parent, uncounted if archived', () => {
+    const tree = buildTree({
+      initiatives: [initiative('i')],
+      groups: [],
+      features: [],
+      workItems: [],
+      sessions: [
+        session('p', 'idle', { initiativeId: 'i' }),
+        session('b', 'working', { initiativeId: 'i', parentSessionId: 'p', kind: 'branch' }),
+        session('old', 'failed', { initiativeId: 'i', archivedAt: 't' }),
+        session('loose', 'failed', { archivedAt: 't' }),
+      ],
+    });
+    expect(tree.initiatives[0]?.sessions.map((s) => s.id)).toEqual(['p', 'b']);
+    expect(tree.initiatives[0]?.counts).toMatchObject({ idle: 1, working: 1, failed: 0 });
+    expect(tree.unsorted.sessions).toEqual([]);
+  });
+
   it('puts sessions with no initiative in Unsorted', () => {
     const tree = buildTree({
       initiatives: [],

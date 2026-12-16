@@ -184,6 +184,13 @@ export class SupervisorRegistry {
     return supervisor;
   }
 
+  /** Stops a session's process and forgets its supervisor (it is archived). */
+  async retire(sessionId: string): Promise<void> {
+    const supervisor = this.supervisors.get(sessionId);
+    this.supervisors.delete(sessionId);
+    await supervisor?.stop();
+  }
+
   async stopAll(): Promise<void> {
     await Promise.all([...this.supervisors.values()].map((s) => s.stop()));
   }

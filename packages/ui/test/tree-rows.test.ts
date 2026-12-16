@@ -12,7 +12,8 @@ const counts = (over: Partial<Record<SessionStatus, number>> = {}): StatusCounts
   stopped: 0,
   ...over,
 });
-const session = (id: string, status: SessionStatus = 'idle') => ({ id, title: `t-${id}`, status }) as Session;
+const session = (id: string, status: SessionStatus = 'idle', more: Partial<Session> = {}) =>
+  ({ id, title: `t-${id}`, status, kind: 'main', parentSessionId: null, ...more }) as Session;
 const group = (id: string, groups: TreeGroup[] = [], sessions: Session[] = []): TreeGroup => ({
   group: { id, initiativeId: 'i', parentGroupId: null, name: `g-${id}`, order: 0, archivedAt: null },
   counts: counts({ working: 1 }),
@@ -340,5 +341,50 @@ describe('work items', () => {
     expect(dropMove(withItems, 'session:s-i', 'workItem:w1', 'inside')).toBeUndefined();
     expect(dropMove(withItems, 'session:s-i', 'workItem:w1', 'before')).toBeUndefined();
     expect(dropMove(withItems, 'session:s-i', 'session:s-f', 'before')).toMatchObject({ parentId: 'f', index: 0 });
+  });
+});
+
+describe('branch sessions', () => {
+  const withBranches: Tree = structuredClone(tree);
+  const node = withBranches.initiatives[0];
+  if (node) {
+    node.sessions = [
+      session('b2', 'idle', { parentSessionId: 's-i', kind: 'temp' }),
+      session('s-i', 'needs_input'),
+      session('b1', 'working', { parentSessionId: 's-i', kind: 'branch' }),
+      session('b1a', 'idle', { parentSessionId: 'b1', kind: 'branch' }),
+      session('lost', 'idle', { parentSessionId: 'elsewhere', kind: 'branch' }),
+    ];
+  }
+  const shown = (collapsed: string[] = []) =>
+    toRows(withBranches, new Set(collapsed))
+      .filter((r) => r.kind === 'session' && r.initiativeId === 'i' && r.depth >= 1 && r.parentKey !== 'feature:f')
+      .filter((r) => !r.key.includes('s-g2'))
+      .map((r) => `${r.depth}:${r.id}:${r.branch ?? 'main'}:${r.expanded ?? '-'}`);
+
+  it('draws branches under the session they came from, in order, nested as deep as they go', () => {
+    expect(shown()).toEqual([
+      '1:s-i:main:true',
+      '2:b2:temp:-',
+      '2:b1:branch:true',
+      '3:b1a:branch:-',
+      '1:lost:branch:-',
+    ]);
+    const rows = toRows(withBranches, new Set());
+    expect(rows.find((r) => r.id === 'b1a')?.parentKey).toBe('session:b1');
+    expect(rows.find((r) => r.id === 'b2')?.parentKey).toBe('session:s-i');
+  });
+
+  it('folds a session’s branches away', () => {
+    expect(shown(['session:b1'])).toEqual(['1:s-i:main:true', '2:b2:temp:-', '2:b1:branch:false', '1:lost:branch:-']);
+    expect(shown(['session:s-i'])).toEqual(['1:s-i:main:false', '1:lost:branch:-']);
+  });
+
+  it('never drags a branch, and never drops beside one', () => {
+    expect(dropMove(withBranches, 'session:b1', 'session:s-u', 'after')).toBeUndefined();
+    expect(dropMove(withBranches, 'session:b1', 'feature:f', 'inside')).toBeUndefined();
+    expect(dropMove(withBranches, 'session:s-u', 'session:b1', 'before')).toBeUndefined();
+    expect(dropMove(withBranches, 'session:s-u', 'session:b1', 'inside')).toBeUndefined();
+    expect(dropMove(withBranches, 'session:s-u', 'session:s-i', 'before')).toMatchObject({ parentId: 'i', index: 0 });
   });
 });

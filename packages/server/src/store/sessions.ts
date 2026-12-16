@@ -1,17 +1,22 @@
-import type { Session, SessionStatus } from '@iw/shared';
+import type { Session, SessionKind, SessionStatus } from '@iw/shared';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { sessions } from '../db/schema.ts';
 
 type Row = typeof sessions.$inferSelect;
 
-const toSession = (row: Row): Session => ({ ...row, status: row.status as SessionStatus });
+const toSession = (row: Row): Session => ({
+  ...row,
+  status: row.status as SessionStatus,
+  kind: row.kind as SessionKind,
+});
 
 export type Placement = Pick<Session, 'initiativeId' | 'groupId' | 'featureId'>;
 
 /**
  * The sessions sharing a tree position with `placement`, in the tree's rule: a session sits under
- * its feature, else its group, else its initiative (or Unsorted).
+ * its feature, else its group, else its initiative (or Unsorted). Branches sit under their parent
+ * session instead, and archived sessions are out of the tree, so neither counts.
  */
 export function siblingSessions(db: Db, placement: Placement): { id: string; order: number }[] {
   const where = placement.featureId
@@ -23,7 +28,25 @@ export function siblingSessions(db: Db, placement: Placement): { id: string; ord
           isNull(sessions.groupId),
           isNull(sessions.featureId),
         );
-  return db.select({ id: sessions.id, order: sessions.order }).from(sessions).where(where).all();
+  return db
+    .select({ id: sessions.id, order: sessions.order })
+    .from(sessions)
+    .where(and(where, isNull(sessions.parentSessionId), isNull(sessions.archivedAt)))
+    .all();
+}
+
+/** The branches forked from a session (archived ones too). */
+export function childSessions(db: Db, parentId: string): Session[] {
+  return db.select().from(sessions).where(eq(sessions.parentSessionId, parentId)).all().map(toSession);
+}
+
+/** A session and every branch below it, parents first. */
+export function sessionSubtree(db: Db, id: string): Session[] {
+  const root = getSession(db, id);
+  if (!root) return [];
+  const all = [root];
+  for (let i = 0; i < all.length; i++) all.push(...childSessions(db, all[i]?.id ?? ''));
+  return all;
 }
 
 /** Order for a new last child among the given siblings. */
@@ -31,7 +54,9 @@ export const nextOrder = (rows: { order: number }[]) => Math.max(-1, ...rows.map
 
 export function createSession(
   db: Db,
-  values: { id: string; engine: string; title: string; cwd: string } & Partial<Placement & Pick<Session, 'order'>>,
+  values: { id: string; engine: string; title: string; cwd: string } & Partial<
+    Placement & Pick<Session, 'order' | 'workItemId' | 'kind' | 'parentSessionId' | 'engineSessionId'>
+  >,
 ): Session {
   const row = db
     .insert(sessions)
@@ -53,7 +78,9 @@ export function listSessions(db: Db): Session[] {
 export function updateSession(
   db: Db,
   id: string,
-  values: Partial<Pick<Session, 'status' | 'engine' | 'engineSessionId' | 'closedAt' | 'order'> & Placement>,
+  values: Partial<
+    Pick<Session, 'status' | 'engine' | 'engineSessionId' | 'closedAt' | 'order' | 'kind' | 'archivedAt'> & Placement
+  >,
 ): Session {
   return toSession(db.update(sessions).set(values).where(eq(sessions.id, id)).returning().get());
 }

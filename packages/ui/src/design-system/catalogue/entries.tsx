@@ -20,6 +20,7 @@ import {
   StatusBadge,
   StatusCounts,
   StatusDot,
+  Tag,
   TextArea,
   TextInput,
   ThemeRoot,
@@ -125,6 +126,11 @@ export const entries: Entry[] = [
         ))}
       </span>
     ),
+  },
+  {
+    name: 'Tag',
+    description: 'A small, quiet label beside a tree row, such as "aside" on a temporary branch.',
+    render: () => <Tag>aside</Tag>,
   },
   {
     name: 'PrBadge',

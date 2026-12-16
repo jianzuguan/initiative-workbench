@@ -17,9 +17,10 @@ const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
  * Archived initiatives and groups are left out, with everything under them except sessions.
  * A session sits under its feature if it has one, else its group, else its initiative; no initiative = Unsorted.
  * A session whose place was archived also goes to Unsorted, so no session is ever unreachable.
+ * Archived sessions are left out. Branches share their parent's place; the UI nests them under it.
  */
 export function buildTree(input: TreeInput): Tree {
-  const sessions = [...input.sessions].sort(byOrder);
+  const sessions = input.sessions.filter((s) => !s.archivedAt).sort(byOrder);
   const live = <T extends { archivedAt: string | null; order: number }>(rows: T[]) =>
     rows.filter((r) => !r.archivedAt).sort(byOrder);
   const groups = live(input.groups);

@@ -18,6 +18,12 @@ async function run(interruptAfterBodies?: number) {
 }
 
 describe('fake engine', () => {
+  it('forks a conversation into a new id each time', async () => {
+    const engine = createFakeEngine();
+    expect(await engine.fork('fake-s')).toBe('fake-s-fork-1');
+    expect(await engine.fork('fake-s')).toBe('fake-s-fork-2');
+  });
+
   it('types its answer word by word before sending the finished text', async () => {
     const { bodies, drafts } = await run();
     expect(drafts).toEqual(['You', 'You said:', 'You said: hello', 'You said: hello there']);

@@ -10,7 +10,7 @@ export type Row = {
   id: string;
   depth: number;
   label: string;
-  /** Undefined for sessions (leaves); otherwise whether the node's children are shown. */
+  /** Undefined for leaves (sessions without branches, work items); otherwise whether the children are shown. */
   expanded?: boolean;
   counts?: StatusCounts;
   status?: Session['status'];
@@ -23,6 +23,8 @@ export type Row = {
   parentKey: string | null;
   /** A session shown in Unsorted only because its initiative or group was archived. */
   orphaned?: boolean;
+  /** A session forked from the session it sits under: kept (`branch`) or a throwaway (`temp`). */
+  branch?: 'branch' | 'temp';
 };
 
 export const UNSORTED_KEY = 'unsorted:';
@@ -36,9 +38,13 @@ export const UNSORTED_KEY = 'unsorted:';
 export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   const open = (key: string) => !collapsed.has(key);
+  // Branches share their parent's place in the tree, and are drawn under the parent instead.
   const sessions = (list: Session[], depth: number, initiativeId: string | null, parentKey: string) => {
-    for (const s of list) {
+    const ids = new Set(list.map((s) => s.id));
+    const childrenOf = (id: string) => list.filter((s) => s.parentSessionId === id);
+    const add = (s: Session, depth: number, parentKey: string) => {
       const key = `session:${s.id}`;
+      const children = childrenOf(s.id);
       const row: Row = {
         key,
         kind: 'session',
@@ -49,8 +55,14 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
         initiativeId,
         parentKey,
       };
+      if (children.length) row.expanded = open(key);
+      if (s.kind !== 'main') row.branch = s.kind;
       if (parentKey === UNSORTED_KEY && (s.initiativeId || s.groupId || s.featureId)) row.orphaned = true;
       rows.push(row);
+      if (row.expanded) for (const child of children) add(child, depth + 1, key);
+    };
+    for (const s of list) {
+      if (!s.parentSessionId || !ids.has(s.parentSessionId)) add(s, depth, parentKey);
     }
   };
   const group = (node: TreeGroup, depth: number, initiativeId: string, parentKey: string) => {
@@ -181,7 +193,8 @@ export function dropMove(
   const dragged = byKey.get(draggedKey);
   const target = byKey.get(targetKey);
   if (!dragged || !target || dragged.key === target.key) return undefined;
-  if (dragged.kind === 'unsorted' || dragged.kind === 'workItem') return undefined;
+  // Work items and branches stay where they are: a branch follows the session it came from.
+  if (dragged.kind === 'unsorted' || dragged.kind === 'workItem' || dragged.branch) return undefined;
   const kind = dragged.kind;
   // The server counts only sessions really placed in Unsorted, not ones that landed there when their place was archived.
   const under = (parentKey: string | null) =>
@@ -202,7 +215,7 @@ export function dropMove(
     return { kind, id: dragged.id, parentId: parentId(target), index: under(target.key).length };
   }
 
-  if (target.kind !== kind || target.orphaned) return undefined;
+  if (target.kind !== kind || target.orphaned || target.branch) return undefined;
   if ((kind === 'group' || kind === 'feature') && target.initiativeId !== dragged.initiativeId) return undefined;
   if (kind === 'group' && within(target, dragged.key)) return undefined;
   const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);

@@ -216,6 +216,20 @@ try {
       await stopButton.waitFor({ state: 'detached', timeout: 10_000 });
       assert.deepEqual(errors, []);
 
+      // Branch the API-made session: the branch opens under it with that conversation so far, then archive it.
+      await loose.hover();
+      await page.getByRole('button', { name: 'Branch smoke' }).click();
+      const branchRow = page.getByRole('treeitem').filter({ hasText: 'smoke (branch)' });
+      await branchRow.waitFor({ timeout: 10_000 });
+      assert.equal(await branchRow.getAttribute('aria-level'), '3');
+      assert.equal(await branchRow.getAttribute('aria-selected'), 'true');
+      await page.getByTestId('final-answer').getByText('You said: hello').waitFor({ timeout: 10_000 });
+      await page.screenshot({ path: join(root, 'test-results/branch.png') });
+      await branchRow.hover();
+      await page.getByRole('button', { name: 'Archive smoke (branch)' }).click();
+      await branchRow.waitFor({ state: 'detached', timeout: 10_000 });
+      assert.deepEqual(errors, []);
+
       // The design system catalogue renders every entry without errors.
       await page.goto(`${base}/design-system.html`);
       await page.getByTestId('catalogue').waitFor();

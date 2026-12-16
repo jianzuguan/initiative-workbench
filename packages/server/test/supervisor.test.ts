@@ -45,6 +45,32 @@ describe('SessionSupervisor with the fake engine', () => {
     });
     expect(registry.get('missing')).toBeUndefined();
   });
+
+  it('retires a session: stops its process and starts afresh next time', async () => {
+    const db = openDb(':memory:');
+    createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+    const base = createFakeEngine();
+    let stops = 0;
+    const engine = {
+      ...base,
+      start: async (...args: Parameters<typeof base.start>) => {
+        const session = await base.start(...args);
+        return {
+          ...session,
+          stop: async () => {
+            stops += 1;
+          },
+        };
+      },
+    };
+    const registry = new SupervisorRegistry(db, engine, { onEvents: () => {}, onSession: () => {} });
+    const first = registry.get('s1');
+    await first?.send('hello');
+    await registry.retire('s1');
+    expect(stops).toBe(1);
+    expect(registry.get('s1')).not.toBe(first);
+    await registry.retire('never-started');
+  });
 });
 
 describe('SessionSupervisor stop and start', () => {
@@ -96,6 +122,7 @@ describe('SupervisorRegistry and recording', () => {
     const stops: string[] = [];
     const engine: EngineAdapter = {
       id: 'fake',
+      fork: async (id) => `${id}-fork`,
       async start(spec, emit) {
         specs.push(spec);
         onBatch = emit;

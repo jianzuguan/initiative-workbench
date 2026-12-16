@@ -4,6 +4,7 @@ import {
   type Options,
   type PermissionResult,
   type PermissionUpdate,
+  forkSession as sdkForkSession,
   query as sdkQuery,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { EngineEventBody } from '@iw/shared';
@@ -13,6 +14,7 @@ import { createInputQueue } from './input-queue.ts';
 import { normalize } from './normalize.ts';
 
 export type QueryFn = typeof sdkQuery;
+export type ForkFn = typeof sdkForkSession;
 
 type Pending = {
   kind: 'permission' | 'question';
@@ -32,11 +34,17 @@ export function createClaudeSdkEngine(opts: {
   env: NodeJS.ProcessEnv;
   authMode: 'oauth' | 'api-key';
   query?: QueryFn;
+  forkSession?: ForkFn;
 }): EngineAdapter {
   const query = opts.query ?? sdkQuery;
+  const forkSession = opts.forkSession ?? sdkForkSession;
 
   return {
     id: 'claude-sdk',
+    // The SDK copies the transcript file; no process starts, so no auth or env is involved.
+    async fork(engineSessionId) {
+      return (await forkSession(engineSessionId)).sessionId;
+    },
     async start(
       spec: SessionSpec,
       onBatch: (batch: EngineBatch) => void,

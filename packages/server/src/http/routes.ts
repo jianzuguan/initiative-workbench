@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
+import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
+import { createBranch, keepBranch, setArchived } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { resolvePlacement } from '../store/placement.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
@@ -14,8 +15,13 @@ export type RouteDeps = {
   health: Health;
   /** Working directory for sessions outside any initiative. */
   defaultCwd: string;
+  /** A session was created or changed (branched, archived, kept). */
   onSessionCreated(session: Session): void;
+  /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
+  fork(engineSessionId: string): Promise<string>;
 };
+
+const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
 
 export function apiRoutes(deps: RouteDeps): Hono {
   const api = new Hono();
@@ -57,6 +63,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions/:id/messages', async (c) => {
     const supervisor = deps.registry.get(c.req.param('id'));
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
+    if (getSession(deps.db, c.req.param('id'))?.archivedAt) return c.json({ error: 'This session is archived' }, 409);
     const parsed = SendMessageRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // The turn streams over the WebSocket; the request only confirms it was accepted.
@@ -77,6 +84,67 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
     await supervisor.stop();
     return c.json({ stopped: true });
+  });
+
+  // Forks the conversation at its current point into a child node, in the same working folder.
+  api.post('/sessions/:id/branch', async (c) => {
+    const parent = getSession(deps.db, c.req.param('id'));
+    if (!parent) return c.json({ error: 'Not found' }, 404);
+    const parsed = BranchSessionRequest.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+    if (parent.archivedAt) return c.json({ error: 'This session is archived' }, 409);
+    if (TURN_IN_FLIGHT.has(parent.status)) {
+      return c.json({ error: 'Wait for the turn to end, or stop it, before branching' }, 409);
+    }
+    if (!parent.engineSessionId) return c.json({ error: 'Nothing to branch yet: send a message first' }, 409);
+    if (parent.engine !== deps.health.engine) {
+      return c.json({ error: `This session ran on another engine (${parent.engine})` }, 409);
+    }
+    let engineSessionId: string;
+    try {
+      engineSessionId = await deps.fork(parent.engineSessionId);
+    } catch (error) {
+      return c.json({ error: `Could not fork the conversation: ${(error as Error).message}` }, 502);
+    }
+    const { title, temporary } = parsed.data;
+    const session = createBranch(deps.db, parent, {
+      id: randomUUID(),
+      engineSessionId,
+      title: title ?? `${parent.title} (${temporary ? 'aside' : 'branch'})`,
+      temporary,
+    });
+    deps.onSessionCreated(session);
+    return c.json(session, 201);
+  });
+
+  // A temporary branch worth keeping.
+  api.post('/sessions/:id/keep', (c) => {
+    const session = getSession(deps.db, c.req.param('id'));
+    if (!session) return c.json({ error: 'Not found' }, 404);
+    if (session.kind !== 'temp') return c.json({ error: 'Only a temporary branch can be kept' }, 400);
+    const kept = keepBranch(deps.db, session.id);
+    deps.onSessionCreated(kept);
+    return c.json(kept);
+  });
+
+  // Takes a session and its branches out of the tree and stops their processes. Nothing is deleted.
+  api.post('/sessions/:id/archive', async (c) => {
+    const id = c.req.param('id');
+    if (!getSession(deps.db, id)) return c.json({ error: 'Not found' }, 404);
+    const changed = setArchived(deps.db, id, new Date().toISOString());
+    await Promise.all(changed.map((s) => deps.registry.retire(s.id)));
+    for (const s of changed) deps.onSessionCreated(s);
+    return c.json(changed);
+  });
+
+  api.post('/sessions/:id/unarchive', (c) => {
+    const session = getSession(deps.db, c.req.param('id'));
+    if (!session) return c.json({ error: 'Not found' }, 404);
+    const parent = session.parentSessionId ? getSession(deps.db, session.parentSessionId) : undefined;
+    if (parent?.archivedAt) return c.json({ error: 'Restore the session it was branched from first' }, 409);
+    const changed = setArchived(deps.db, session.id, null);
+    for (const s of changed) deps.onSessionCreated(s);
+    return c.json(changed);
   });
 
   return api;

@@ -35,6 +35,7 @@ beforeEach(() => {
       health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth' },
       defaultCwd: join(root, 'unsorted'),
       onSessionCreated: () => {},
+      fork: async (id) => `${id}-fork`,
     }),
   );
   app.route(
