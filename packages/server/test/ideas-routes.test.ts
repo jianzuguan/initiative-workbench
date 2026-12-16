@@ -96,6 +96,7 @@ describe('ideas', () => {
     const s = setup();
     const [, idea] = await s.call<Idea>('POST', '/ideas', { text: 'x' });
     await s.call('PATCH', `/ideas/${idea.id}`, { state: 'picked_up' });
+    s.tick();
     const [status, edited] = await s.call<Idea>('PATCH', `/ideas/${idea.id}`, { text: ' better ' });
     expect(status).toBe(200);
     expect(edited).toMatchObject({ text: 'better', state: 'picked_up', reviewedAt: '2026-12-16T10:00:00.000Z' });
