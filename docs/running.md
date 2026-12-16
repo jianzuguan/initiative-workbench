@@ -93,6 +93,20 @@ With a token set, every API request and the WebSocket must carry it, from this m
 
 The server speaks plain HTTP, so the token is only as private as the network. Use it over Tailscale (or another WireGuard VPN) or an SSH tunnel (`ssh -L 4317:127.0.0.1:4317 <host>`, which needs no token at all), never across the open internet.
 
+## Desktop window
+
+`desktop/` wraps the workbench in its own window (Tauri). It does not start the server: run the server as a login service (below), and the window shows "Connecting…" until the server answers, then loads the server's own page. It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`.
+
+```sh
+# Linux needs WebKitGTK: sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+cargo install tauri-cli --version '^2' --locked
+cd desktop
+cargo tauri dev            # run it
+cargo tauri build          # an app bundle (.app/.dmg, .deb/.AppImage, .msi) under target/release/bundle
+```
+
+Tested on Linux (WebKitGTK). Not yet tried: macOS and Windows builds, and the microphone (voice input) inside the window, which depends on the system web view's permissions.
+
 ## Terminal nodes
 
 The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.

@@ -4,3 +4,6 @@ dist/
 .vite/
 test-results/
 .stryker-tmp/
+desktop/target/
+!desktop/dist/
+desktop/gen/
