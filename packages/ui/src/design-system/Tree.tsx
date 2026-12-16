@@ -86,17 +86,26 @@ export function TreeRow({
   );
 }
 
-/** A tree row that is a text field, for naming a new node in place. */
-export function TreeField({ depth, ...input }: { depth: number } & ComponentProps<typeof TextInput>) {
+/** A tree row that is a text field, for naming a new node in place. `error` shows under the field. */
+export function TreeField({
+  depth,
+  error,
+  ...input
+}: { depth: number; error?: string } & ComponentProps<typeof TextInput>) {
   return (
     <div
       role="treeitem"
       aria-level={depth + 1}
       tabIndex={-1}
-      className="flex h-8 items-center pr-1"
+      className="flex flex-col gap-1 py-0.5 pr-1"
       style={{ paddingLeft: `${depth * 14 + 24}px` }}
     >
-      <TextInput {...input} />
+      <TextInput aria-invalid={error ? true : undefined} {...input} />
+      {error && (
+        <span role="alert" className="text-xs text-status-failed">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

@@ -103,20 +103,28 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   return rows;
 }
 
-/** Collapses every node except `key` and the nodes above it ("collapse others"). Pure. */
-export function collapseOthers(tree: Tree, key: string): Set<string> {
+/**
+ * "Collapse others": opens `key` and the nodes above it, collapses every other node, and leaves
+ * the nodes below `key` as they were. Pure.
+ */
+export function collapseOthers(tree: Tree, key: string, collapsed: ReadonlySet<string>): Set<string> {
   const rows = toRows(tree, new Set());
   const keep = new Set<string>();
   const index = rows.findIndex((r) => r.key === key);
   if (index >= 0) {
+    const self = rows[index] as Row;
     keep.add(key);
-    let depth = rows[index]?.depth ?? 0;
+    let depth = self.depth;
     for (let i = index - 1; i >= 0 && depth > 0; i--) {
-      const row = rows[i];
-      if (row && row.depth < depth) {
+      const row = rows[i] as Row;
+      if (row.depth < depth) {
         keep.add(row.key);
         depth = row.depth;
       }
+    }
+    for (let i = index + 1; i < rows.length && (rows[i] as Row).depth > self.depth; i++) {
+      const row = rows[i] as Row;
+      if (!collapsed.has(row.key)) keep.add(row.key);
     }
   }
   return new Set(rows.filter((r) => r.expanded !== undefined && !keep.has(r.key)).map((r) => r.key));

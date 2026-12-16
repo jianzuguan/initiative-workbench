@@ -14,8 +14,9 @@ const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
 /**
  * Builds the nested tree with roll-up counts. Pure: callers pass every row.
- * Archived initiatives and groups are left out, with everything under them.
+ * Archived initiatives and groups are left out, with everything under them except sessions.
  * A session sits under its feature if it has one, else its group, else its initiative; no initiative = Unsorted.
+ * A session whose place was archived also goes to Unsorted, so no session is ever unreachable.
  */
 export function buildTree(input: TreeInput): Tree {
   const sessions = [...input.sessions].sort(byOrder);
@@ -57,7 +58,20 @@ export function buildTree(input: TreeInput): Tree {
     return { initiative, counts: rollup(statuses(own), childCounts), groups: topGroups, features, sessions: own };
   });
 
-  const unsorted = sessions.filter((s) => !s.initiativeId);
+  const shown = new Set<string>();
+  const mark = (list: Session[]) => {
+    for (const s of list) shown.add(s.id);
+  };
+  const markGroup = (node: TreeGroup): void => {
+    mark(node.sessions);
+    node.groups.forEach(markGroup);
+  };
+  for (const node of initiatives) {
+    mark(node.sessions);
+    node.groups.forEach(markGroup);
+    for (const f of node.features) mark(f.sessions);
+  }
+  const unsorted = sessions.filter((s) => !shown.has(s.id));
   return { initiatives, unsorted: { counts: rollup(statuses(unsorted)), sessions: unsorted } };
 }
 

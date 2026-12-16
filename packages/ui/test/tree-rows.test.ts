@@ -138,39 +138,22 @@ describe('toRows', () => {
 });
 
 describe('collapseOthers', () => {
-  it('collapses every node except the chosen one and the nodes above it', () => {
-    expect([...collapseOthers(tree, 'group:g2')].sort()).toEqual(['feature:f', UNSORTED_KEY]);
-    expect([...collapseOthers(tree, 'initiative:i')].sort()).toEqual([
-      'feature:f',
-      'group:g1',
-      'group:g2',
-      UNSORTED_KEY,
-    ]);
+  const others = (key: string, collapsed: string[] = []) => [...collapseOthers(tree, key, new Set(collapsed))].sort();
+
+  it('collapses every other node, keeping the chosen one and the nodes above it open', () => {
+    expect(others('group:g2')).toEqual(['feature:f', UNSORTED_KEY]);
+    expect(others('feature:f')).toEqual(['group:g1', 'group:g2', UNSORTED_KEY]);
+    expect(others(UNSORTED_KEY)).toEqual(['feature:f', 'group:g1', 'group:g2', 'initiative:i']);
+    expect(others('session:s-u')).toEqual(['feature:f', 'group:g1', 'group:g2', 'initiative:i']);
   });
 
-  it('collapses earlier siblings and their children, keeping only the path to the chosen node', () => {
-    expect([...collapseOthers(tree, 'feature:f')].sort()).toEqual(['group:g1', 'group:g2', UNSORTED_KEY]);
-    expect([...collapseOthers(tree, UNSORTED_KEY)].sort()).toEqual([
-      'feature:f',
-      'group:g1',
-      'group:g2',
-      'initiative:i',
-    ]);
-    expect([...collapseOthers(tree, 'session:s-u')].sort()).toEqual([
-      'feature:f',
-      'group:g1',
-      'group:g2',
-      'initiative:i',
-    ]);
+  it('leaves the nodes below the chosen one as they were', () => {
+    expect(others('initiative:i')).toEqual([UNSORTED_KEY]);
+    expect(others('initiative:i', ['group:g2', UNSORTED_KEY])).toEqual(['group:g2', UNSORTED_KEY]);
+    expect(others('group:g1', ['group:g2', 'initiative:i'])).toEqual(['feature:f', 'group:g2', UNSORTED_KEY]);
   });
 
   it('collapses everything for an unknown key', () => {
-    expect([...collapseOthers(tree, 'nope')].sort()).toEqual([
-      'feature:f',
-      'group:g1',
-      'group:g2',
-      'initiative:i',
-      UNSORTED_KEY,
-    ]);
+    expect(others('nope')).toEqual(['feature:f', 'group:g1', 'group:g2', 'initiative:i', UNSORTED_KEY]);
   });
 });

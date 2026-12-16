@@ -99,6 +99,12 @@ export const entries: Entry[] = [
     render: () => (
       <Tree label="Field example">
         <TreeField depth={1} aria-label="New group name" placeholder="New group name" />
+        <TreeField
+          depth={1}
+          aria-label="With an error"
+          defaultValue="Research"
+          error="Unknown or archived initiative"
+        />
       </Tree>
     ),
   },

@@ -125,4 +125,30 @@ describe('buildTree', () => {
     expect(tree.initiatives[0]?.groups.map((g) => g.group.id)).toEqual(['g1', 'g2']);
     expect(tree.initiatives[0]?.counts.idle).toBe(0);
   });
+
+  it('moves sessions whose place was archived to Unsorted, so they stay reachable', () => {
+    const tree = buildTree({
+      initiatives: [initiative('a'), initiative('gone', 1, 't')],
+      groups: [{ ...group('old', 'a'), archivedAt: 't' }, group('inner', 'a', 'old'), group('kept', 'a')],
+      features: [feature('f', 'gone')],
+      workItems: [],
+      sessions: [
+        session('in-old', 'working', { initiativeId: 'a', groupId: 'old' }),
+        session('in-inner', 'idle', { initiativeId: 'a', groupId: 'inner' }),
+        session('in-gone', 'needs_input', { initiativeId: 'gone' }),
+        session('in-gone-feature', 'idle', { initiativeId: 'gone', featureId: 'f' }),
+        session('in-kept', 'idle', { initiativeId: 'a', groupId: 'kept' }),
+        session('loose', 'idle'),
+      ],
+    });
+    expect(tree.unsorted.sessions.map((s) => s.id).sort()).toEqual([
+      'in-gone',
+      'in-gone-feature',
+      'in-inner',
+      'in-old',
+      'loose',
+    ]);
+    expect(tree.unsorted.counts).toMatchObject({ working: 1, needs_input: 1, idle: 3 });
+    expect(tree.initiatives[0]?.groups[0]?.sessions.map((s) => s.id)).toEqual(['in-kept']);
+  });
 });

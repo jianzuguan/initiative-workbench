@@ -18,7 +18,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: { 'content-type': 'application/json', ...init?.headers },
   });
-  if (!response.ok) throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${response.status}`);
+  if (!response.ok) {
+    // Our own errors are short sentences ("Unknown or archived initiative"); validation errors are long JSON.
+    const body = (await response.json().catch(() => undefined)) as { error?: unknown } | undefined;
+    const reason = typeof body?.error === 'string' && body.error.length <= 120 ? body.error : `${response.status}`;
+    throw new Error(`${init?.method ?? 'GET'} ${path} failed: ${reason}`);
+  }
   return response.json() as Promise<T>;
 }
 

@@ -79,10 +79,20 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       key="adding"
       depth={depth}
       placeholder={`New ${what.kind} name`}
-      onCancel={() => setAdding(undefined)}
-      onSubmit={(name) => create.mutate({ what, name })}
+      busy={create.isPending}
+      error={create.error?.message}
+      onCancel={() => {
+        create.reset();
+        setAdding(undefined);
+      }}
+      onSubmit={(name) => {
+        if (!create.isPending) create.mutate({ what, name });
+      }}
     />
   );
+  const addSession = (placement: Omit<CreateSessionRequest, 'title'>) => {
+    if (!newSession.isPending) newSession.mutate(placement);
+  };
 
   return (
     <Panel
@@ -98,7 +108,13 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
           >
             <Icons.Initiative size={14} />
           </Button>
-          <Button variant="ghost" size="icon" aria-label="New session" onClick={() => newSession.mutate({})}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="New session"
+            disabled={newSession.isPending}
+            onClick={() => addSession({})}
+          >
             <Icons.Plus size={14} />
           </Button>
         </span>
@@ -129,9 +145,9 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
                 row.kind === 'session' ? undefined : (
                   <RowActions
                     row={row}
-                    onNewSession={() => newSession.mutate(sessionIn(row))}
+                    onNewSession={() => addSession(sessionIn(row))}
                     onAdd={(kind) => startAdding({ kind, under: row })}
-                    onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key))}
+                    onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
                   />
                 )
               }
@@ -143,6 +159,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
           return out;
         })}
       </Tree>
+      {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
         <EmptyState>No initiatives yet. Add one, or start a session.</EmptyState>
       )}
@@ -203,11 +220,15 @@ function RowActions({
 function NameField({
   depth,
   placeholder,
+  busy,
+  error,
   onSubmit,
   onCancel,
 }: {
   depth: number;
   placeholder: string;
+  busy: boolean;
+  error: string | undefined;
   onSubmit(name: string): void;
   onCancel(): void;
 }) {
@@ -218,6 +239,9 @@ function NameField({
       autoFocus
       aria-label={placeholder}
       placeholder={placeholder}
+      maxLength={200}
+      readOnly={busy}
+      error={error}
       value={name}
       onChange={(e) => setName(e.target.value)}
       onKeyDown={(e) => {
