@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, EmptyState, Icons, InboxCard, InboxList, KeyHints, Panel, TextInput } from '../design-system/index.ts';
-import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection } from './keys.ts';
+import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from './keys.ts';
 import { inboxView } from './view.ts';
 
 type Action = { item: InboxItem } & (
@@ -44,18 +44,36 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
     setFocusSignal((n) => n + 1);
   });
 
+  // Focus follows a keyboard action only while you are still in the inbox (or nowhere), so it
+  // never pulls keys away from a field you moved to meanwhile.
+  const refocus = () => {
+    const active = document.activeElement;
+    if (!active || active === document.body || active.closest('[data-testid="panel-inbox"]')) {
+      setFocusSignal((n) => n + 1);
+    }
+  };
   const onKeyDown = (event: ReactKeyboardEvent) => {
     const command = inboxCommand(event, selected);
     if (!command) return;
     event.preventDefault();
-    if (command.kind === 'move') setSelectedId(moveSelection(ids, current, command.by));
-    else if (!selected) return;
-    else if (command.kind === 'open') onOpen(selected.sessionId);
-    else if (!act.isPending) {
-      if (command.kind === 'answer') act.mutate({ item: selected, kind: 'answer', answer: command.answer });
-      else if (command.kind === 'snooze') act.mutate({ item: selected, kind: 'snooze', minutes: 60 });
-      else act.mutate({ item: selected, kind: 'done' });
+    if (command.kind === 'move') {
+      setSelectedId(moveSelection(ids, current, command.by));
+      setFocusSignal((n) => n + 1);
+      return;
     }
+    if (!selected) return;
+    if (command.kind === 'open') return onOpen(selected.sessionId);
+    if (act.isPending) return;
+    // The item leaves (or, snoozed, sinks to the bottom): carry on with the next one.
+    setSelectedId(neighbour(ids, selected.id));
+    setFocusSignal((n) => n + 1);
+    const action: Action =
+      command.kind === 'answer'
+        ? { item: selected, kind: 'answer', answer: command.answer }
+        : command.kind === 'snooze'
+          ? { item: selected, kind: 'snooze', minutes: 60 }
+          : { item: selected, kind: 'done' };
+    act.mutate(action, { onSettled: refocus });
   };
   const title = (id: string) => sessions.data?.find((s: Session) => s.id === id)?.title ?? 'Session';
 

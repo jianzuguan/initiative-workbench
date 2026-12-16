@@ -14,7 +14,7 @@ export type KeyPress = { key: string; ctrlKey?: boolean; metaKey?: boolean; altK
 export const INBOX_KEYS: [string, string][] = [
   ['j / k', 'next / previous'],
   ['Enter', 'open'],
-  ['y / a / n', 'allow / always / deny'],
+  ['y / n', 'allow / deny'],
   ['1–9', 'pick an option'],
   ['e', 'done'],
   ['s', 'snooze 1h'],
@@ -34,9 +34,9 @@ export function inboxCommand(press: KeyPress, item: InboxItem | undefined): Inbo
   if (key === 'Enter' || key === 'o') return { kind: 'open' };
   if (key === 's') return item.state === 'open' ? { kind: 'snooze' } : undefined;
   const { payload } = item;
+  // "Always allow" lasts, so it stays a deliberate click on the card, not a key.
   if (payload.type === 'permission') {
     if (key === 'y') return { kind: 'answer', answer: { kind: 'permission', decision: 'allow' } };
-    if (key === 'a') return { kind: 'answer', answer: { kind: 'permission', decision: 'allow', remember: true } };
     if (key === 'n') return { kind: 'answer', answer: { kind: 'permission', decision: 'deny' } };
     return undefined;
   }
@@ -72,4 +72,10 @@ export function keepSelection(
   // The first item after it that is still listed.
   for (const id of previousIds.slice(was + 1)) if (ids.includes(id)) return id;
   return ids.at(-1);
+}
+
+/** The item to select once `id` leaves the list: the next one, else the one before. Pure. */
+export function neighbour(ids: string[], id: string): string | undefined {
+  const at = ids.indexOf(id);
+  return ids[at + 1] ?? (at > 0 ? ids[at - 1] : undefined);
 }

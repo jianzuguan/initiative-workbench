@@ -28,7 +28,7 @@ type Props = {
   selected?: boolean;
   /** Called when the card (or anything in it) gets focus, so clicking or tabbing selects it. */
   onSelect?(): void;
-  /** Change it to move focus to the selected card, for example from a "jump to the inbox" key. */
+  /** Change it to move focus to the selected card, for example after a key press or the "jump to the inbox" key. */
   focusSignal?: number;
 };
 
@@ -48,16 +48,12 @@ export function InboxCard({
   const { icon, tone, label } = look[type];
   const ref = useRef<HTMLDivElement>(null);
   const seenSignal = useRef(focusSignal);
-  // Focus follows the selection while the keyboard is in the list (or the card it left is gone),
-  // and moves here when `focusSignal` changes. It never takes focus from somewhere else otherwise.
+  // Focus moves here only when asked (a changed `focusSignal`), never on its own, so the inbox
+  // can't take keys meant for somewhere else.
   useEffect(() => {
-    const card = ref.current;
     const asked = focusSignal !== seenSignal.current;
     seenSignal.current = focusSignal;
-    if (!selected || !card) return;
-    const active = document.activeElement;
-    const listHasFocus = card.parentElement?.contains(active);
-    if (asked || listHasFocus || active === document.body) card.focus();
+    if (asked && selected) ref.current?.focus();
   }, [selected, focusSignal]);
   return (
     <Card

@@ -1,6 +1,6 @@
 import type { InboxItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection } from '../src/inbox/keys.ts';
+import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from '../src/inbox/keys.ts';
 
 const item = (payload: InboxItem['payload'], more: Partial<InboxItem> = {}): InboxItem => ({
   id: 'x',
@@ -43,15 +43,12 @@ describe('inboxCommand', () => {
     expect(inboxCommand(press('s'), { ...review, state: 'snoozed' })).toBeUndefined();
   });
 
-  it('answers a permission request with y, a or n, and nothing else', () => {
+  it('answers a permission request with y or n, and leaves "always allow" to a click', () => {
     expect(inboxCommand(press('y'), permission)).toEqual({
       kind: 'answer',
       answer: { kind: 'permission', decision: 'allow' },
     });
-    expect(inboxCommand(press('a'), permission)).toEqual({
-      kind: 'answer',
-      answer: { kind: 'permission', decision: 'allow', remember: true },
-    });
+    expect(inboxCommand(press('a'), permission)).toBeUndefined();
     expect(inboxCommand(press('n'), permission)).toEqual({
       kind: 'answer',
       answer: { kind: 'permission', decision: 'deny' },
@@ -94,7 +91,7 @@ describe('inboxCommand', () => {
   });
 
   it('documents every key it handles', () => {
-    expect(INBOX_KEYS.map(([key]) => key)).toEqual(['j / k', 'Enter', 'y / a / n', '1–9', 'e', 's', 'i']);
+    expect(INBOX_KEYS.map(([key]) => key)).toEqual(['j / k', 'Enter', 'y / n', '1–9', 'e', 's', 'i']);
   });
 });
 
@@ -129,5 +126,14 @@ describe('keepSelection', () => {
   it('falls back to the last item when the one that went was last', () => {
     expect(keepSelection(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], 'd')).toBe('c');
     expect(keepSelection([], ['a'], 'a')).toBeUndefined();
+  });
+});
+
+describe('neighbour', () => {
+  it('picks the next item, else the one before, else nothing', () => {
+    expect(neighbour(['a', 'b', 'c'], 'b')).toBe('c');
+    expect(neighbour(['a', 'b', 'c'], 'c')).toBe('b');
+    expect(neighbour(['a'], 'a')).toBeUndefined();
+    expect(neighbour(['a', 'b'], 'gone')).toBe('a');
   });
 });
