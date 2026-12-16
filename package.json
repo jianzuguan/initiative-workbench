@@ -16,10 +16,13 @@
     "build": "pnpm --filter ./packages/ui build",
     "smoke": "node scripts/smoke.ts",
     "verify": "node scripts/verify.ts",
-    "verify:quick": "node scripts/verify.ts --quick"
+    "verify:quick": "node scripts/verify.ts --quick",
+    "test:mutation": "stryker run"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^24.19.5",
     "@types/ws": "^8.18.2",
     "@vitest/coverage-v8": "^5.1.2",

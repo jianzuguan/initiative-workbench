@@ -1,0 +1,35 @@
+// Mutation testing: Stryker changes the code in small ways (flips a condition, empties a
+// function, swaps an operator) and checks that some test fails for each change. A change that
+// no test notices is a "survived" mutant: a gap in the tests. Run with `pnpm test:mutation`.
+/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
+export default {
+  testRunner: 'vitest',
+  vitest: { configFile: 'vitest.config.ts' },
+  plugins: ['@stryker-mutator/vitest-runner'],
+  mutate: [
+    'packages/server/src/**/*.ts',
+    'packages/shared/src/**/*.ts',
+    'packages/ui/src/api/**/*.ts',
+    'packages/ui/src/render/**/*.ts',
+    // Entry points, wiring and thin I/O wrappers: the smoke test drives these through the real server.
+    '!packages/server/src/main.ts',
+    '!packages/server/src/app.ts',
+    '!packages/server/src/db/open.ts',
+    '!packages/ui/src/api/http.ts',
+    // The fake engine is test scaffolding, not app logic.
+    '!packages/server/src/engines/fake.ts',
+    '!packages/server/src/db/schema.ts',
+    '!packages/server/src/db/migrations/**',
+    '!packages/server/src/engines/types.ts',
+    '!packages/shared/src/index.ts',
+  ],
+  coverageAnalysis: 'perTest',
+  reporters: ['clear-text', 'progress', 'html', 'json'],
+  htmlReporter: { fileName: 'test-results/mutation/index.html' },
+  jsonReporter: { fileName: 'test-results/mutation/report.json' },
+  tempDirName: '.stryker-tmp',
+  concurrency: 4,
+  // CI fails below `break`. The ~13 survivors left are equivalent mutants (e.g. `?.` on a value that is never
+  // undefined); see docs/DECISIONS.md before lowering it.
+  thresholds: { high: 95, low: 90, break: 90 },
+};

@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { sessions } from '../src/db/schema.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
-import { organizationRoutes } from '../src/http/organization.ts';
+import { organizationRoutes, slugify } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { createSession, getSession } from '../src/store/sessions.ts';
 import { createWorkItem } from '../src/store/work-items.ts';
@@ -287,5 +287,226 @@ describe('review fixes', () => {
     expect((await call('POST', '/initiatives', { name: 'x', cwd: 'relative/dir' })).status).toBe(400);
     const a = await newInitiative('a');
     expect((await call('PATCH', `/initiatives/${a.id}`, { cwd: 'foo' })).status).toBe(400);
+  });
+});
+
+describe('error responses', () => {
+  const error = (message: string, status: number) => ({ status, json: { error: message } });
+
+  it('explains every refusal and leaves the tree alone', async () => {
+    const a = await newInitiative('a', { slug: 'taken' });
+    const b = await newInitiative('b');
+    const g = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g' })).json;
+    const before = treeChanges;
+    expect(await call('POST', '/initiatives', { name: 'x', slug: 'taken' })).toEqual(error('Slug already in use', 409));
+    expect(await call('PATCH', '/initiatives/nope', { name: 'x' })).toEqual(error('Not found', 404));
+    expect(await call('DELETE', '/initiatives/nope')).toEqual(error('Not found', 404));
+    expect(await call('POST', '/groups', { initiativeId: 'nope', name: 'x' })).toEqual(
+      error('Unknown or archived initiative', 400),
+    );
+    expect(await call('POST', '/groups', { initiativeId: b.id, parentGroupId: g.id, name: 'x' })).toEqual(
+      error('Parent must be an active group in the same initiative', 400),
+    );
+    expect(await call('POST', '/groups', { initiativeId: a.id, parentGroupId: 'nope', name: 'x' })).toEqual(
+      error('Parent must be an active group in the same initiative', 400),
+    );
+    expect(await call('PATCH', '/groups/nope', { name: 'x' })).toEqual(error('Not found', 404));
+    expect(await call('DELETE', '/groups/nope')).toEqual(error('Not found', 404));
+    expect(await call('POST', '/features', { initiativeId: 'nope', name: 'f' })).toEqual(
+      error('Unknown or archived initiative', 400),
+    );
+    expect(await call('PATCH', '/features/nope', { name: 'x' })).toEqual(error('Not found', 404));
+    expect(await call('DELETE', '/features/nope')).toEqual(error('Not found', 404));
+    expect(await call('POST', '/move', { kind: 'group', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
+    expect(await call('POST', '/worktrees', { repoId: 'nope', path: '/w', branch: 'b' })).toEqual(
+      error('Unknown repo', 400),
+    );
+    expect(await call('POST', `/sessions/nope/worktrees/nope`)).toEqual(error('Not found', 404));
+    expect(await call('DELETE', `/sessions/nope/worktrees/nope`)).toEqual(error('Not found', 404));
+    expect(treeChanges).toBe(before);
+  });
+
+  it('answers a body that does not match the contract with 400 and the reason', async () => {
+    const a = await newInitiative('a');
+    const g = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g' })).json;
+    const f = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f' })).json;
+    const invalid = [
+      ['POST', '/initiatives', { name: 1 }],
+      ['PATCH', `/initiatives/${a.id}`, { name: '' }],
+      ['POST', '/groups', { initiativeId: a.id }],
+      ['PATCH', `/groups/${g.id}`, { name: '' }],
+      ['POST', '/features', { initiativeId: a.id }],
+      ['PATCH', `/features/${f.id}`, { name: '' }],
+      ['POST', '/move', { kind: 'nope', id: 'x', index: 0 }],
+      ['POST', '/repos', { path: 'x' }],
+      ['POST', '/worktrees', { repoId: 'r', path: '/w' }],
+    ] as const;
+    for (const [method, path, body] of invalid) {
+      const response = await call<{ error: string }>(method, path, body);
+      expect(response.status, `${method} ${path}`).toBe(400);
+      expect(response.json.error, `${method} ${path}`).toMatch(/"code"/);
+    }
+    const raw = await app.request('/api/initiatives', { method: 'POST', body: 'not json' });
+    expect(raw.status).toBe(400);
+  });
+
+  it('explains refused moves and placements', async () => {
+    const a = await newInitiative('a');
+    const b = await newInitiative('b');
+    const ga = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'ga' })).json;
+    const gb = (await call<Group>('POST', '/groups', { initiativeId: b.id, name: 'gb' })).json;
+    const child = (await call<Group>('POST', '/groups', { initiativeId: a.id, parentGroupId: ga.id, name: 'c' })).json;
+    const f = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f' })).json;
+    const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
+    const move = (body: object) => call('POST', '/move', body);
+    const parentError = error('Parent must be a group in the same initiative', 400);
+    expect(await move({ kind: 'group', id: ga.id, parentId: gb.id, index: 0 })).toEqual(parentError);
+    expect(await move({ kind: 'group', id: ga.id, parentId: 'nope', index: 0 })).toEqual(parentError);
+    expect(await move({ kind: 'group', id: ga.id, parentId: child.id, index: 0 })).toEqual(
+      error('A group cannot move inside itself', 400),
+    );
+    expect(await move({ kind: 'group', id: ga.id, parentId: ga.id, index: 0 })).toEqual(
+      error('A group cannot move inside itself', 400),
+    );
+    expect(await move({ kind: 'feature', id: f.id, parentId: b.id, index: 0 })).toEqual(
+      error('Features stay in their initiative', 400),
+    );
+    expect(await move({ kind: 'feature', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
+    expect(await move({ kind: 'initiative', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
+    expect(await move({ kind: 'session', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
+    expect(await move({ kind: 'session', id: s.id, parentId: 'nope', index: 0 })).toEqual(
+      error('Unknown initiative', 400),
+    );
+    const place = (body: object) => call('POST', '/sessions', { title: 't', ...body });
+    expect(await place({ groupId: 'nope' })).toEqual(error('Unknown group', 400));
+    expect(await place({ featureId: 'nope' })).toEqual(error('Unknown feature', 400));
+    expect(await place({ groupId: gb.id, featureId: f.id })).toEqual(
+      error('Group, feature and initiative must match', 400),
+    );
+    await call('DELETE', `/groups/${gb.id}`);
+    expect(await place({ groupId: gb.id })).toEqual(error('Group is archived', 400));
+    await call('DELETE', `/initiatives/${b.id}`);
+    expect(await place({ initiativeId: b.id })).toEqual(error('Initiative is archived', 400));
+    const archived = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'gone' })).json;
+    await call('DELETE', `/groups/${archived.id}`);
+    expect(await move({ kind: 'group', id: child.id, parentId: archived.id, index: 0 })).toEqual(parentError);
+    expect(await call('POST', '/repos', { path: '/r' })).toMatchObject({ status: 201 });
+    expect(await call('POST', '/repos', { path: '/r' })).toEqual(error('Repo already registered', 409));
+  });
+
+  it('refuses a second worktree at the same path', async () => {
+    const repo = (await call<{ id: string }>('POST', '/repos', { path: '/r' })).json;
+    const body = { repoId: repo.id, path: '/w', branch: 'b' };
+    await call('POST', '/worktrees', body);
+    expect(await call('POST', '/worktrees', body)).toEqual(error('Worktree already registered', 409));
+    const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
+    expect(await call('POST', `/sessions/${s.id}/worktrees/nope`)).toEqual(error('Not found', 404));
+  });
+});
+
+describe('move results', () => {
+  it('reports a successful move and tells clients', async () => {
+    const a = await newInitiative('a');
+    const before = treeChanges;
+    expect(await call('POST', '/move', { kind: 'initiative', id: a.id, index: 0 })).toEqual({
+      status: 200,
+      json: { moved: true },
+    });
+    expect(treeChanges).toBe(before + 1);
+    const g = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g' })).json;
+    const f = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f' })).json;
+    const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
+    for (const body of [
+      { kind: 'group', id: g.id, index: 0 },
+      { kind: 'feature', id: f.id, index: 0 },
+      { kind: 'session', id: s.id, index: 0 },
+    ]) {
+      expect(await call('POST', '/move', body)).toEqual({ status: 200, json: { moved: true } });
+    }
+  });
+
+  it('keeps a group, feature or session where it is when no parent is given', async () => {
+    const a = await newInitiative('a');
+    const outer = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'outer' })).json;
+    const g1 = (await call<Group>('POST', '/groups', { initiativeId: a.id, parentGroupId: outer.id, name: 'g1' })).json;
+    await call('POST', '/groups', { initiativeId: a.id, parentGroupId: outer.id, name: 'g2' });
+    await call('POST', '/move', { kind: 'group', id: g1.id, index: 1 });
+    expect((await tree()).initiatives[0]?.groups[0]?.groups.map((g) => g.group.name)).toEqual(['g2', 'g1']);
+
+    const s1 = (await call<Session>('POST', '/sessions', { title: 's1', groupId: outer.id })).json;
+    await call('POST', '/sessions', { title: 's2', groupId: outer.id });
+    await call('POST', '/move', { kind: 'session', id: s1.id, index: 1 });
+    expect((await tree()).initiatives[0]?.groups[0]?.sessions.map((s) => s.title)).toEqual(['s2', 's1']);
+    expect(getSession(db, s1.id)).toMatchObject({ initiativeId: a.id, groupId: outer.id });
+  });
+
+  it('moves a group back to the top level with parentId null', async () => {
+    const a = await newInitiative('a');
+    const outer = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'outer' })).json;
+    const inner = (await call<Group>('POST', '/groups', { initiativeId: a.id, parentGroupId: outer.id, name: 'in' }))
+      .json;
+    await call('POST', '/move', { kind: 'group', id: inner.id, parentId: null, index: 0 });
+    expect((await tree()).initiatives[0]?.groups.map((g) => g.group.name)).toEqual(['in', 'outer']);
+  });
+
+  it('reorders features and moves a session into a group, a feature or an initiative', async () => {
+    const a = await newInitiative('a');
+    const f1 = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f1' })).json;
+    const f2 = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f2' })).json;
+    expect(f2.order).toBe(1);
+    await call('POST', '/move', { kind: 'feature', id: f1.id, parentId: a.id, index: 1 });
+    expect((await tree()).initiatives[0]?.features.map((f) => f.feature.name)).toEqual(['f2', 'f1']);
+
+    const g = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g' })).json;
+    const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
+    await call('POST', '/move', { kind: 'session', id: s.id, parentId: g.id, index: 0 });
+    expect(getSession(db, s.id)).toMatchObject({ initiativeId: a.id, groupId: g.id, featureId: null });
+    await call('POST', '/move', { kind: 'session', id: s.id, parentId: f2.id, index: 0 });
+    expect(getSession(db, s.id)).toMatchObject({ initiativeId: a.id, groupId: null, featureId: f2.id });
+    await call('POST', '/move', { kind: 'session', id: s.id, parentId: a.id, index: 0 });
+    expect(getSession(db, s.id)).toMatchObject({ initiativeId: a.id, groupId: null, featureId: null });
+  });
+});
+
+describe('creation details', () => {
+  it('orders groups and features among their own siblings only', async () => {
+    const a = await newInitiative('a');
+    const b = await newInitiative('b');
+    await call('POST', '/groups', { initiativeId: b.id, name: 'other' });
+    await call('POST', '/features', { initiativeId: b.id, name: 'other' });
+    const g1 = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g1' })).json;
+    const g2 = (await call<Group>('POST', '/groups', { initiativeId: a.id, name: 'g2' })).json;
+    const inner = (await call<Group>('POST', '/groups', { initiativeId: a.id, parentGroupId: g1.id, name: 'in' })).json;
+    expect([g1.order, g2.order, inner.order]).toEqual([0, 1, 0]);
+    const f1 = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f1' })).json;
+    expect(f1).toMatchObject({ order: 0, description: '' });
+  });
+
+  it('defaults descriptions to empty and keeps a closed date when closing twice', async () => {
+    const a = await newInitiative('a');
+    expect(a.description).toBe('');
+    const f = (await call<Feature>('POST', '/features', { initiativeId: a.id, name: 'f' })).json;
+    const closed = (await call<Feature>('PATCH', `/features/${f.id}`, { closed: true })).json.closedAt;
+    expect(closed).not.toBeNull();
+    expect((await call<Feature>('PATCH', `/features/${f.id}`, { closed: true })).json.closedAt).toBe(closed);
+    expect((await call<Feature>('PATCH', `/features/${f.id}`, { name: 'g' })).json.closedAt).toBe(closed);
+    expect((await call<Feature>('DELETE', `/features/${f.id}`)).json.closedAt).toBe(closed);
+  });
+
+  it('numbers repeated slugs upwards', async () => {
+    expect((await newInitiative('x')).slug).toBe('x');
+    expect((await newInitiative('x')).slug).toBe('x-2');
+    expect((await newInitiative('x')).slug).toBe('x-3');
+    expect((await newInitiative('y', { slug: 'y' })).slug).toBe('y');
+  });
+});
+
+describe('slugify', () => {
+  it('turns a name into a short kebab-case slug', () => {
+    expect(slugify('My Big Idea!')).toBe('my-big-idea');
+    expect(slugify('--a  b--')).toBe('a-b');
+    expect(slugify('Café')).toBe('cafe');
+    expect(slugify('!!!')).toBe('initiative');
+    expect(slugify(`${'a'.repeat(59)} b`)).toBe('a'.repeat(59));
   });
 });

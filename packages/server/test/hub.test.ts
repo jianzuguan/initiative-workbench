@@ -1,4 +1,4 @@
-import type { ServerMessage, StoredEvent } from '@iw/shared';
+import type { ServerMessage, Session, StoredEvent } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { Hub, type Socket } from '../src/ws/hub.ts';
 
@@ -56,6 +56,49 @@ describe('Hub', () => {
     const client = fakeSocket();
     hub.connect(client.socket);
     client.emit('message', 'not json');
+    expect(client.received).toEqual([{ type: 'error', message: 'Invalid message' }]);
+  });
+
+  it('sends session updates to every connected client until it disconnects', () => {
+    const hub = new Hub(() => []);
+    const a = fakeSocket();
+    const b = fakeSocket();
+    hub.connect(a.socket);
+    hub.connect(b.socket);
+    const session = { id: 's1' } as Session;
+    hub.broadcastSession(session);
+    b.emit('close');
+    hub.broadcastSession(session);
+    expect(a.received).toEqual([
+      { type: 'session', session },
+      { type: 'session', session },
+    ]);
+    expect(b.received).toEqual([{ type: 'session', session }]);
+  });
+
+  it('stops sending events after unsubscribe', () => {
+    const hub = new Hub(() => [event(1)]);
+    const client = fakeSocket();
+    hub.connect(client.socket);
+    client.emit('message', JSON.stringify({ type: 'subscribe', sessionId: 's1', afterSeq: 0 }));
+    client.emit('message', JSON.stringify({ type: 'unsubscribe', sessionId: 's1' }));
+    hub.broadcastEvents([event(2)]);
+    expect(client.received.map((m) => (m.type === 'event' ? m.event.seq : m.type))).toEqual([1]);
+  });
+
+  it('ignores unsubscribing from a session it never subscribed to', () => {
+    const hub = new Hub(() => []);
+    const client = fakeSocket();
+    hub.connect(client.socket);
+    client.emit('message', JSON.stringify({ type: 'unsubscribe', sessionId: 'nope' }));
+    expect(client.received).toEqual([]);
+  });
+
+  it('rejects well-formed JSON that is not a client message', () => {
+    const hub = new Hub(() => []);
+    const client = fakeSocket();
+    hub.connect(client.socket);
+    client.emit('message', JSON.stringify({ type: 'subscribe', sessionId: 's1' }));
     expect(client.received).toEqual([{ type: 'error', message: 'Invalid message' }]);
   });
 
