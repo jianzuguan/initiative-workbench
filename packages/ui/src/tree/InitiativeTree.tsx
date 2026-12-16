@@ -15,6 +15,7 @@ import {
   Select,
   StatusCounts,
   StatusDot,
+  Tag,
   Tree,
   TreeField,
   TreeRow,
@@ -81,6 +82,21 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' }) => {
       if (action === 'refresh') await api.refreshWorkItem(id);
       else await api.deleteWorkItem(id);
+    },
+    onSettled: refresh,
+  });
+
+  const sessionAction = useMutation({
+    mutationFn: ({ row, action }: { row: Row; action: SessionAction }) =>
+      action === 'archive'
+        ? api.archiveSession(row.id)
+        : action === 'keep'
+          ? api.keepSession(row.id).then((s) => [s])
+          : api.branchSession(row.id, { temporary: action === 'aside' }).then((s) => [s]),
+    onSuccess: (sessions, { action }) => {
+      for (const session of sessions) upsertSession(queryClient, session);
+      const [first] = sessions;
+      if ((action === 'branch' || action === 'aside') && first) onSelect(first.id);
     },
     onSettled: refresh,
   });
@@ -192,7 +208,13 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
               drag={dragFor(row)}
               trailing={trailing(row)}
               actions={
-                row.kind === 'session' ? undefined : row.kind === 'workItem' ? (
+                row.kind === 'session' ? (
+                  <SessionActions
+                    row={row}
+                    busy={sessionAction.isPending}
+                    onAction={(action) => sessionAction.mutate({ row, action })}
+                  />
+                ) : row.kind === 'workItem' ? (
                   <WorkItemActions
                     row={row}
                     busy={workItem.isPending}
@@ -218,6 +240,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
+      {sessionAction.error && <EmptyState>Couldn't do that: {sessionAction.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
         <EmptyState>No initiatives yet. Add one, or start a session.</EmptyState>
       )}
@@ -226,6 +249,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
 }
 
 function trailing(row: Row): ReactNode {
+  if (row.branch === 'temp') return <Tag>aside</Tag>;
   if (row.pr) return <PrBadge number={row.pr.prNumber} url={row.pr.prUrl} state={row.pr.prState} />;
   if (row.featureStatus) return <FeatureStatusBadge status={row.featureStatus} />;
   return row.counts && <StatusCounts counts={row.counts} />;
@@ -284,6 +308,32 @@ function RowActions({
           <Icons.Collapse size={14} />
         </Button>
       )}
+    </>
+  );
+}
+
+type SessionAction = 'branch' | 'aside' | 'keep' | 'archive';
+
+function SessionActions({ row, busy, onAction }: { row: Row; busy: boolean; onAction(action: SessionAction): void }) {
+  // A branch is forked between turns, so the buttons wait while one runs.
+  const midTurn = row.status === 'working' || row.status === 'needs_input';
+  const button = (action: SessionAction, label: string, icon: ReactNode) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={label}
+      disabled={busy || (midTurn && (action === 'branch' || action === 'aside'))}
+      onClick={() => onAction(action)}
+    >
+      {icon}
+    </Button>
+  );
+  return (
+    <>
+      {button('branch', `Branch ${row.label}`, <Icons.Fork size={14} />)}
+      {button('aside', `Ask aside from ${row.label}`, <Icons.Aside size={14} />)}
+      {row.branch === 'temp' && button('keep', `Keep ${row.label}`, <Icons.Keep size={14} />)}
+      {button('archive', `Archive ${row.label}`, <Icons.Archive size={14} />)}
     </>
   );
 }

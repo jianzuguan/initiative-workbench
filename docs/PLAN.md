@@ -136,7 +136,7 @@ Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (curr
 - Options used: `cwd`, `additionalDirectories`, `settingSources: ['user','project','local']`, `canUseTool`, `permissionMode`, `includePartialMessages: true` (stream events feed the live draft and are not stored), `systemPrompt: { type:'preset', preset:'claude_code' }`, `env`, `model`; plus `sessionId`, `resume`, `forkSession`, `resumeSessionAt`. Checked against the 0.3.347 type definitions. Stopping uses `query.close()`, so no `abortController`.
 - New session: pass our own `sessionId` so the engine id is known before the first message.
 - Resume after server restart: `resume: engineSessionId`.
-- **Branch**: `resume: parentEngineId, forkSession: true, sessionId: newId` (plus optional `resumeSessionAt` for a fork point). The standalone `forkSession(id, { upToMessageId })` function is the fallback if we fork without starting a process.
+- **Branch**: the standalone `forkSession(parentEngineId)` copies the conversation when you branch (a snapshot, no process); the branch then resumes its own copy. `resume` + `forkSession: true` + `resumeSessionAt` is still supported by the adapter for forking at an earlier point once that is verified (DECISIONS 2026-12-16).
 - Idle sessions: the process is closed after N minutes idle and resumed on next send, so dozens of sessions don't hold dozens of processes.
 - Auth: server refuses to start if `ANTHROPIC_API_KEY` is set and `auth.mode != 'api-key'`. In `oauth` mode `CLAUDE_CODE_OAUTH_TOKEN` must be present; it's passed via `env`. `init.apiKeySource` is checked to confirm.
 

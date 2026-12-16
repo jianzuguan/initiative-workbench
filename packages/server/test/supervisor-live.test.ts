@@ -14,6 +14,7 @@ function handEngine() {
   let failInterrupt = false;
   const engine: EngineAdapter = {
     id: 'fake',
+    fork: async (id) => `${id}-fork`,
     async start(spec, onBatch, onDraft) {
       batches.push(onBatch);
       calls.starts += 1;

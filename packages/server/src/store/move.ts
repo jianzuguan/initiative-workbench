@@ -1,5 +1,5 @@
 import type { MoveRequest } from '@iw/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { features, groups, initiatives, sessions } from '../db/schema.ts';
 import { type Ordered, reorder } from '../organization/reorder.ts';
@@ -7,7 +7,7 @@ import { getFeature } from './features.ts';
 import { getGroup } from './groups.ts';
 import { getInitiative } from './initiatives.ts';
 import { resolvePlacement } from './placement.ts';
-import { getSession, siblingSessions } from './sessions.ts';
+import { getSession, sessionSubtree, siblingSessions } from './sessions.ts';
 
 export type MoveResult = { ok: true } | { ok: false; status: 400 | 404; error: string };
 
@@ -88,6 +88,7 @@ function moveFeature(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
 function moveSession(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
   const session = getSession(db, id);
   if (!session) return notFound;
+  if (session.parentSessionId) return bad('A branch stays under the session it came from');
   let placement = { initiativeId: session.initiativeId, groupId: session.groupId, featureId: session.featureId };
   if (parentId !== undefined) {
     const resolved = resolvePlacement(db, parentIds(db, parentId));
@@ -97,9 +98,15 @@ function moveSession(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
   const siblings = siblingSessions(db, placement);
   // A work item belongs to one feature: leaving the feature drops it.
   const workItem = placement.featureId === session.featureId ? {} : { workItemId: null };
+  // Its branches go with it.
   db.update(sessions)
     .set({ ...placement, ...workItem })
-    .where(eq(sessions.id, id))
+    .where(
+      inArray(
+        sessions.id,
+        sessionSubtree(db, id).map((s) => s.id),
+      ),
+    )
     .run();
   apply(reorder(siblings, id, index), (o) => db.update(sessions).set({ order: o.order }).where(eq(sessions.id, o.id)));
   return { ok: true };

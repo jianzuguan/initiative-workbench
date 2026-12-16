@@ -42,6 +42,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       registry,
       health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
+      fork: (engineSessionId) => deps.engine.fork(engineSessionId),
       onSessionCreated: (session) => {
         hub.broadcastSession(session);
         hub.broadcastTree();

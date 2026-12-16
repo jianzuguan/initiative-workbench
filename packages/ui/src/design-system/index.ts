@@ -16,6 +16,7 @@ export { ResizableGroup, ResizablePanel, ResizeHandle } from './Resizable.tsx';
 export { Select } from './Select.tsx';
 export { StatusCounts } from './StatusCounts.tsx';
 export { StatusBadge, StatusDot } from './StatusDot.tsx';
+export { Tag } from './Tag.tsx';
 export { TextArea } from './TextArea.tsx';
 export { TextInput } from './TextInput.tsx';
 export { ThemeRoot } from './ThemeRoot.tsx';

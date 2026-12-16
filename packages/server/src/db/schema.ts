@@ -18,6 +18,10 @@ export const sessions = sqliteTable('sessions', {
   featureId: text('feature_id').references((): AnySQLiteColumn => features.id),
   workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
   order: integer('order').notNull().default(0),
+  /** main = started on its own; branch / temp = forked from `parentSessionId` (temp: a throwaway side question). */
+  kind: text('kind').notNull().default('main'),
+  parentSessionId: text('parent_session_id').references((): AnySQLiteColumn => sessions.id),
+  archivedAt: text('archived_at'),
 });
 
 export const initiatives = sqliteTable('initiatives', {

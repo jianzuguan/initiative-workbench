@@ -165,6 +165,9 @@ describe('connectSocket', () => {
       groupId: null,
       featureId: null,
       workItemId: null,
+      kind: 'main',
+      parentSessionId: null,
+      archivedAt: null,
       order: 0,
     };
     latest().receive({ type: 'session', session } as ServerMessage);

@@ -45,3 +45,22 @@ export function listEvents(db: Db, sessionId: string, afterSeq = 0): StoredEvent
     .all()
     .map((row) => ({ sessionId, seq: row.seq, createdAt: row.createdAt, body: JSON.parse(row.bodyJson) }));
 }
+
+/**
+ * Copies a session's events into another (a new branch), keeping their sequence numbers, so the
+ * branch shows the conversation it was forked from. Raw engine messages stay with the original.
+ */
+export function copyEvents(db: Db, fromSessionId: string, toSessionId: string): void {
+  const rows = db.select().from(events).where(eq(events.sessionId, fromSessionId)).orderBy(asc(events.seq)).all();
+  for (const row of rows) {
+    db.insert(events)
+      .values({
+        sessionId: toSessionId,
+        seq: row.seq,
+        type: row.type,
+        bodyJson: row.bodyJson,
+        createdAt: row.createdAt,
+      })
+      .run();
+  }
+}

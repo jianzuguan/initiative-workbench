@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { SessionStatus } from './events.ts';
 
+export const SessionKind = z.enum(['main', 'branch', 'temp']);
+export type SessionKind = z.infer<typeof SessionKind>;
+
 export const Session = z.object({
   id: z.string(),
   engine: z.string(),
@@ -16,5 +19,10 @@ export const Session = z.object({
   featureId: z.string().nullable(),
   workItemId: z.string().nullable(),
   order: z.number().int(),
+  /** `main`: started on its own. `branch`: forked from `parentSessionId` and kept. `temp`: a throwaway fork. */
+  kind: SessionKind,
+  parentSessionId: z.string().nullable(),
+  /** Archived sessions (and their branches) leave the tree; nothing is deleted. */
+  archivedAt: z.string().nullable(),
 });
 export type Session = z.infer<typeof Session>;

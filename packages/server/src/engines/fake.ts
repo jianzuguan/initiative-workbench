@@ -6,9 +6,14 @@ import type { EngineAdapter, EngineBatch, EngineSession } from './types.ts';
  * as a live draft → success → idle. An interrupt ends the turn at the next step as `interrupted`.
  */
 export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdapter {
+  let forks = 0;
   const delay = () => new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0));
   return {
     id: 'fake',
+    async fork(engineSessionId) {
+      forks += 1;
+      return `${engineSessionId}-fork-${forks}`;
+    },
     async start(spec, onBatch, onDraft) {
       let turn = 0;
       let interrupted = false;

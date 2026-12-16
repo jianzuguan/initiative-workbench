@@ -35,6 +35,11 @@ export interface EngineAdapter {
    * `onDraft` gets the top-level text block Claude is typing, so far (`''` when a new block starts).
    * It is live only: the finished block arrives later as a `text` event.
    */
+  /**
+   * Copies a conversation into a new one without starting a process; returns the new engine id,
+   * which `start` can then resume. Used to branch a session at its current point.
+   */
+  fork(engineSessionId: string): Promise<string>;
   start(
     spec: SessionSpec,
     onBatch: (batch: EngineBatch) => void,

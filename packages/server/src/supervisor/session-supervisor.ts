@@ -29,6 +29,8 @@ export class SessionSupervisor {
   private turn = 0;
   /** The current engine process. `muted` once the supervisor has ended its turn itself. */
   private run: { muted: boolean } | undefined;
+  /** Bumped by stop(), so a start that finishes afterwards knows it is no longer wanted. */
+  private generation = 0;
   private readonly db: Db;
   private readonly engine: EngineAdapter;
   private readonly listener: SupervisorListener;
@@ -80,6 +82,8 @@ export class SessionSupervisor {
     const engineSession = this.engineSession;
     this.engineSession = undefined;
     this.starting = undefined;
+    // A process still starting is stopped as soon as it is up (see ensureStarted).
+    this.generation += 1;
     await engineSession?.stop();
   }
 
@@ -87,6 +91,7 @@ export class SessionSupervisor {
     if (this.engineSession) return Promise.resolve(this.engineSession);
     if (this.starting) return this.starting;
     const run = { muted: false };
+    const generation = this.generation;
     this.starting = this.engine
       .start(
         {
@@ -105,7 +110,12 @@ export class SessionSupervisor {
           if (!run.muted) this.setDraft(text);
         },
       )
-      .then((engineSession) => {
+      .then(async (engineSession) => {
+        if (generation !== this.generation) {
+          run.muted = true;
+          await engineSession.stop();
+          throw new Error('The session was stopped while its engine was starting');
+        }
         this.engineSession = engineSession;
         this.run = run;
         return engineSession;
@@ -182,6 +192,13 @@ export class SupervisorRegistry {
     const supervisor = new SessionSupervisor(this.db, this.engine, session, this.listener, this.options);
     this.supervisors.set(sessionId, supervisor);
     return supervisor;
+  }
+
+  /** Stops a session's process and forgets its supervisor (it is archived). */
+  async retire(sessionId: string): Promise<void> {
+    const supervisor = this.supervisors.get(sessionId);
+    this.supervisors.delete(sessionId);
+    await supervisor?.stop();
   }
 
   async stopAll(): Promise<void> {
