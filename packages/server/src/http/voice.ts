@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { CreateVocabularyTermRequest, MAX_AUDIO_BASE64, TranscribeRequest } from '@iw/shared';
+import { CreateVocabularyTermRequest, MAX_AUDIO_BASE64, PolishRequest, TranscribeRequest } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
 import { addVocabularyTerm, listVocabulary, removeVocabularyTerm } from '../store/vocabulary.ts';
+import { cleanPolished, polishSystemPrompt } from '../voice/polish.ts';
 import { tidy, vocabularyPrompt } from '../voice/tidy.ts';
 import { type Transcriber, VoiceUnavailable } from '../voice/whisper.ts';
 
-export type VoiceDeps = { db: Db; transcribe: Transcriber };
+export type VoiceDeps = {
+  db: Db;
+  transcribe: Transcriber;
+  /** Claude, for the polished version: the engine's one-off `complete`. */
+  complete: (system: string, prompt: string) => Promise<string>;
+};
 
 /** `/voice/transcribe` turns a recording into text; `/vocabulary` holds the words it should expect. */
 export function voiceRoutes(deps: VoiceDeps): Hono {
@@ -42,6 +48,20 @@ export function voiceRoutes(deps: VoiceDeps): Hono {
         },
         502,
       );
+    }
+  });
+
+  // Only on request, since each call uses a little of your Claude usage. Returns text only, like transcribe.
+  api.post('/voice/polish', async (c) => {
+    const parsed = PolishRequest.safeParse(await c.req.json().catch(() => undefined));
+    if (!parsed.success) return c.json({ error: 'Nothing to polish, or too much at once' }, 400);
+    const terms = listVocabulary(deps.db).map((t) => t.term);
+    try {
+      const text = cleanPolished(await deps.complete(polishSystemPrompt(terms), parsed.data.text));
+      return text ? c.json({ text }) : c.json({ error: 'Claude returned nothing' }, 502);
+    } catch (error) {
+      console.error('polish failed:', error);
+      return c.json({ error: 'Could not polish: see the server log' }, 502);
     }
   });
 

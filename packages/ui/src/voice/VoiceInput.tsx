@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, EmptyState, Icons, TranscriptChoice, VoiceButton, type VoiceState } from '../design-system/index.ts';
 import { type Recording, startRecording } from './recorder.ts';
-import { transcriptVersions } from './versions.ts';
+import { polishSource, transcriptVersions, type VersionKey } from './versions.ts';
 
 /**
  * Record, transcribe, pick a version, then `onUse` puts it in the box. Nothing is ever sent from
@@ -12,7 +12,10 @@ import { transcriptVersions } from './versions.ts';
 export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcript): void }) {
   const [state, setState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState<Transcript>();
-  const [chosen, setChosen] = useState<'tidy' | 'raw'>('tidy');
+  const [chosen, setChosen] = useState<VersionKey>('tidy');
+  // Claude's version, only once you ask for it (it uses a little of your Claude usage).
+  const [polished, setPolished] = useState<string>();
+  const [polishing, setPolishing] = useState(false);
   const [error, setError] = useState<string>();
   const recording = useRef<Recording | undefined>(undefined);
   // True while the microphone is being opened, so a second click can't open a second one.
@@ -37,6 +40,7 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
       const heard = await api.transcribe({ audio });
       if (unmounted.current) return;
       setTranscript(heard);
+      setPolished(undefined);
       setChosen('tidy');
     } catch (e) {
       if (!unmounted.current) setError((e as Error).message);
@@ -73,7 +77,26 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
     await stop();
   };
 
-  const versions = transcript ? transcriptVersions(transcript) : [];
+  const polish = async (from: Transcript) => {
+    setError(undefined);
+    setPolishing(true);
+    try {
+      const { text: better } = await api.polish({ text: polishSource(from) });
+      if (unmounted.current) return;
+      setPolished(better);
+      setChosen('polished');
+    } catch (e) {
+      if (!unmounted.current) setError((e as Error).message);
+    } finally {
+      if (!unmounted.current) setPolishing(false);
+    }
+  };
+  const close = () => {
+    setTranscript(undefined);
+    setPolished(undefined);
+  };
+
+  const versions = transcript ? transcriptVersions(transcript, polished) : [];
   const text = versions.find((v) => v.key === chosen)?.text ?? '';
   return (
     <>
@@ -83,7 +106,7 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
         <TranscriptChoice
           versions={versions}
           chosen={chosen}
-          onChoose={(key) => setChosen(key === 'raw' ? 'raw' : 'tidy')}
+          onChoose={(key) => setChosen(versions.find((v) => v.key === key)?.key ?? 'tidy')}
           actions={
             <>
               <Button
@@ -92,13 +115,23 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
                 disabled={!text}
                 onClick={() => {
                   onUse(text, transcript);
-                  setTranscript(undefined);
+                  close();
                 }}
               >
                 <Icons.Check size={12} />
                 Use this
               </Button>
-              <Button size="xs" variant="ghost" onClick={() => setTranscript(undefined)}>
+              {polished === undefined && (
+                <Button
+                  size="xs"
+                  disabled={polishing || !polishSource(transcript)}
+                  onClick={() => void polish(transcript)}
+                >
+                  <Icons.Polish size={12} />
+                  {polishing ? 'Polishing…' : 'Polish with Claude'}
+                </Button>
+              )}
+              <Button size="xs" variant="ghost" onClick={close}>
                 <Icons.Close size={12} />
                 Discard
               </Button>

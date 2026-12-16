@@ -8,7 +8,14 @@ import {
   query as sdkQuery,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { EngineEventBody } from '@iw/shared';
-import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession, SessionSpec } from '../types.ts';
+import type {
+  AnswerPayload,
+  CompleteRequest,
+  EngineAdapter,
+  EngineBatch,
+  EngineSession,
+  SessionSpec,
+} from '../types.ts';
 import { nextDraft } from './draft.ts';
 import { createInputQueue } from './input-queue.ts';
 import { normalize } from './normalize.ts';
@@ -39,6 +46,12 @@ export function createClaudeSdkEngine(opts: {
   const query = opts.query ?? sdkQuery;
   const forkSession = opts.forkSession ?? sdkForkSession;
   let forks: Promise<unknown> = Promise.resolve();
+  const sessionEnv = () => {
+    const env = { ...opts.env };
+    // In oauth mode a stray API key would silently win over the subscription token.
+    if (opts.authMode === 'oauth') delete env.ANTHROPIC_API_KEY;
+    return env;
+  };
 
   return {
     id: 'claude-sdk',
@@ -52,14 +65,36 @@ export function createClaudeSdkEngine(opts: {
       forks = run.catch(() => undefined);
       return run;
     },
+    // Option names checked against the SDK reference (code.claude.com/docs/en/agent-sdk/typescript)
+    // and its types: `tools: []` turns off every built-in tool, `settingSources: []` reads no
+    // settings or CLAUDE.md, `persistSession: false` saves no transcript.
+    async complete(request: CompleteRequest) {
+      const q = query({
+        prompt: request.prompt,
+        options: {
+          systemPrompt: request.system,
+          tools: [],
+          maxTurns: 1,
+          settingSources: [],
+          persistSession: false,
+          thinking: { type: 'disabled' },
+          env: sessionEnv(),
+          ...(request.model ? { model: request.model } : {}),
+        },
+      });
+      for await (const message of q) {
+        if (message.type !== 'result') continue;
+        if (message.subtype === 'success' && !message.is_error) return message.result.trim();
+        throw new Error(`Claude could not answer (${message.subtype})`);
+      }
+      throw new Error('Claude ended without an answer');
+    },
     async start(
       spec: SessionSpec,
       onBatch: (batch: EngineBatch) => void,
       onDraft?: (text: string) => void,
     ): Promise<EngineSession> {
-      const env = { ...opts.env };
-      // In oauth mode a stray API key would silently win over the subscription token.
-      if (opts.authMode === 'oauth') delete env.ANTHROPIC_API_KEY;
+      const env = sessionEnv();
 
       const pending = new Map<string, Pending>();
       const queue = createInputQueue();

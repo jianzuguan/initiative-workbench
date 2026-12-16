@@ -21,8 +21,10 @@ export const Config = z.object({
       whisperBinary: z.string().default('whisper-cli'),
       model: z.string().optional(),
       language: z.string().default('en'),
+      /** The model for "Polish with Claude": small and quick is enough for tidying a few sentences. */
+      polishModel: z.string().default('haiku'),
     })
-    .default({ whisperBinary: 'whisper-cli', language: 'en' }),
+    .default({ whisperBinary: 'whisper-cli', language: 'en', polishModel: 'haiku' }),
 });
 export type Config = z.infer<typeof Config>;
 

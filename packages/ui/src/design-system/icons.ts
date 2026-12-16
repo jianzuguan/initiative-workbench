@@ -40,6 +40,7 @@ export {
   Square as Stop,
   SquareTerminal as Terminal,
   Trash2 as Delete,
+  WandSparkles as Polish,
   Wrench as ToolCall,
   X as Close,
 } from 'lucide-react';

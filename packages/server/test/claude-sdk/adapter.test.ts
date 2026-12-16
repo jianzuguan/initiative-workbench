@@ -410,3 +410,70 @@ describe('claude-sdk adapter', () => {
     expect(batches).toHaveLength(before);
   });
 });
+
+describe('Claude SDK engine: one-off completions', () => {
+  /** A query() that records its arguments and yields the given messages once. */
+  function oneShot(messages: unknown[]) {
+    const seen: { prompt: unknown; options: Options }[] = [];
+    const query = ((args: { prompt: unknown; options: Options }) => {
+      seen.push(args);
+      return (async function* () {
+        yield* messages;
+      })();
+    }) as unknown as QueryFn;
+    return { query, seen };
+  }
+  const result = (more: Record<string, unknown>) => ({ type: 'result', subtype: 'success', is_error: false, ...more });
+
+  it('asks once, with no tools, settings, thinking or saved session, and returns the answer', async () => {
+    const fake = oneShot([{ type: 'system', subtype: 'init' }, result({ result: '  Add a dark theme.\n' })]);
+    const engine = createClaudeSdkEngine({
+      env: { CLAUDE_CODE_OAUTH_TOKEN: 'tok', ANTHROPIC_API_KEY: 'sk-x' },
+      authMode: 'oauth',
+      query: fake.query,
+    });
+    expect(await engine.complete({ system: 'Clean it up.', prompt: 'um add a dark theme', model: 'haiku' })).toBe(
+      'Add a dark theme.',
+    );
+    expect(fake.seen).toHaveLength(1);
+    expect(fake.seen[0]?.prompt).toBe('um add a dark theme');
+    expect(fake.seen[0]?.options).toEqual({
+      systemPrompt: 'Clean it up.',
+      tools: [],
+      maxTurns: 1,
+      settingSources: [],
+      persistSession: false,
+      thinking: { type: 'disabled' },
+      env: { CLAUDE_CODE_OAUTH_TOKEN: 'tok' },
+      model: 'haiku',
+    });
+  });
+
+  it('uses the default model when none is given, and keeps an API key in api-key mode', async () => {
+    const fake = oneShot([result({ result: 'ok' })]);
+    const engine = createClaudeSdkEngine({
+      env: { ANTHROPIC_API_KEY: 'sk-x' },
+      authMode: 'api-key',
+      query: fake.query,
+    });
+    await engine.complete({ system: 's', prompt: 'p' });
+    expect(fake.seen[0]?.options.model).toBeUndefined();
+    expect('model' in (fake.seen[0]?.options ?? {})).toBe(false);
+    expect(fake.seen[0]?.options.env).toEqual({ ANTHROPIC_API_KEY: 'sk-x' });
+  });
+
+  it('fails when Claude reports an error or ends without an answer', async () => {
+    const failing = (messages: unknown[]) =>
+      createClaudeSdkEngine({ env: {}, authMode: 'oauth', query: oneShot(messages).query }).complete({
+        system: 's',
+        prompt: 'p',
+      });
+    await expect(failing([result({ subtype: 'error_max_turns', is_error: true })])).rejects.toThrow(
+      'Claude could not answer (error_max_turns)',
+    );
+    await expect(failing([result({ result: 'API Error: 529', is_error: true })])).rejects.toThrow(
+      'Claude could not answer (success)',
+    );
+    await expect(failing([{ type: 'assistant' }])).rejects.toThrow('Claude ended without an answer');
+  });
+});

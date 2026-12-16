@@ -24,6 +24,12 @@ describe('fake engine', () => {
     expect(await engine.fork('fake-s')).toBe('fake-s-fork-2');
   });
 
+  it('answers a one-off request by marking the prompt, without spending anything', async () => {
+    expect(await createFakeEngine().complete({ system: 'Clean it up.', prompt: 'add a test' })).toBe(
+      'Polished: add a test',
+    );
+  });
+
   it('types its answer word by word before sending the finished text', async () => {
     const { bodies, drafts } = await run();
     expect(drafts).toEqual(['You', 'You said:', 'You said: hello', 'You said: hello there']);
