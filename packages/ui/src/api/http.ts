@@ -73,6 +73,7 @@ export const api = {
     request<{ answered: true }>(`/inbox/${itemId}/answer`, { method: 'POST', body: JSON.stringify(body) }),
   snooze: (itemId: string, minutes: number) =>
     request<{ snoozedUntil: string }>(`/inbox/${itemId}/snooze`, { method: 'POST', body: JSON.stringify({ minutes }) }),
+  research: (itemId: string) => request<InboxItem>(`/inbox/${itemId}/research`, { method: 'POST', body: '{}' }),
   done: (itemId: string) => request<{ done: true }>(`/inbox/${itemId}/done`, { method: 'POST', body: '{}' }),
   interrupt: (sessionId: string) =>
     request<{ interrupted: true }>(`/sessions/${sessionId}/interrupt`, { method: 'POST', body: '{}' }),

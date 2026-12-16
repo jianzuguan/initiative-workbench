@@ -280,6 +280,35 @@ try {
         waiting,
       );
       await page.screenshot({ path: join(root, 'test-results/inbox.png') });
+      // Research this: a side session looks into the review, its answer shows on the card, and
+      // only a click sends it back to the session.
+      await page.getByLabel('Message').fill('plain');
+      await page.getByLabel('Message').press('Control+Enter');
+      await page.getByTestId('final-answer').getByText('You said: plain').waitFor({ timeout: 10_000 });
+      const mine = reviews.filter({ hasText: /Session \d/ });
+      await mine.waitFor({ timeout: 10_000 });
+      await mine.getByRole('button', { name: 'Research: Finished, ready for review' }).click();
+      const note = mine.getByTestId('research');
+      await note
+        .getByText('Here is what', { exact: false })
+        .or(note.getByText('You said:', { exact: false }))
+        .first()
+        .waitFor({
+          timeout: 15_000,
+        });
+      await inbox.screenshot({ path: join(root, 'test-results/inbox-research.png') });
+      // The research session reports on the card only: it raises no review of its own.
+      assert.equal(await reviews.filter({ hasText: 'Research:' }).count(), 0);
+      await page
+        .getByRole('treeitem')
+        .filter({ hasText: 'Research: Finished' })
+        .getByText('research', { exact: true })
+        .waitFor();
+      await mine.getByRole('button', { name: 'Send to session' }).click();
+      await page
+        .getByTestId('final-answer')
+        .getByText('You said: Here is what a side session found out:', { exact: false })
+        .waitFor({ timeout: 10_000 });
       assert.deepEqual(errors, []);
       mkdirSync(join(root, 'test-results'), { recursive: true });
       await page.screenshot({ path: join(root, 'test-results/smoke.png') });

@@ -39,6 +39,8 @@ export type Row = {
   branch?: 'branch' | 'temp';
   /** A shell rather than a Claude session. */
   terminal?: boolean;
+  /** Started by "research this" on an inbox item. */
+  research?: boolean;
 };
 
 export const UNSORTED_KEY = 'unsorted:';
@@ -72,6 +74,7 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
       if (children.length) row.expanded = open(key);
       if (s.kind === 'branch' || s.kind === 'temp') row.branch = s.kind;
       if (s.kind === 'terminal') row.terminal = true;
+      if (s.kind === 'research') row.research = true;
       if (parentKey === UNSORTED_KEY && (s.initiativeId || s.directionId || s.groupId || s.featureId))
         row.orphaned = true;
       rows.push(row);

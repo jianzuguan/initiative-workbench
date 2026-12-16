@@ -47,7 +47,7 @@ RawEvent       id, session_id, engine, raw_json, created_at          -- 1 raw : 
 InboxItem      id, session_id, event_id?, type (question|permission|error|review|research_result),
                dedupe_key, summary, payload_json,
                state (open|snoozed|done), snoozed_until?, created_at, resolved_at?,
-               research_session_id?                                 -- child spawned by "research this"
+               research_session_id?                                 -- side session started by "research this"
 PromptTemplate id, name, body (markdown), hotkey?, show_in_composer, order
 Idea           id, text (the refined version kept), raw_transcript?, source (voice|typed),
                state (new|picked_up|discarded), picked_up_by_session_id?,
@@ -232,7 +232,7 @@ Supporting pieces:
 2. **Sessions**: Claude SDK adapter, create/start/send/stop/interrupt, live streaming, final-answer card + folded working-out, survive server and UI restart.
 3. **Organization**: initiatives, **directions** (exploring / chosen / dropped, each with its own features and sessions), groups, **features + work items**, drag ordering, expand/collapse/collapse-others, repos + worktrees attached to sessions, PR state via `gh`, feature status badges and roll-ups.
 4. **Branching**: fork, temp vs persistent, archive, parent links. A branch **stays in the parent's worktree** by default (same directory and context, Zo's choice) and appears as a **child node** under its parent in the tree; moving a branch to a new worktree is an explicit later option. **Terminal nodes**: a tree node can be a shell (xterm.js in the UI, a pseudo-terminal on the server) as well as a Claude session; it counts as a workbench-created session. Done: kind `terminal`, output kept in memory only (DECISIONS 2026-12-16).
-5. **Inbox**: questions/permissions/errors/review items, answer/snooze/jump, keyboard flow, "research this". First part done: items, answer/snooze/done/jump (DECISIONS 2026-12-16). Keyboard flow done (j/k, Enter, y/n, 1–9, e, s; i jumps to the inbox). "Research this" next.
+5. **Inbox**: questions/permissions/errors/review items, answer/snooze/jump, keyboard flow, "research this". First part done: items, answer/snooze/done/jump (DECISIONS 2026-12-16). Keyboard flow done (j/k, Enter, y/n, 1–9, e, s; i jumps to the inbox). "Research this" done: a side session next to the item's session looks into it, its answer shows on the card, and "Send to session" / "Use research" pass it on only when clicked.
 6. **Voice**: recording, whisper.cpp, vocabulary, three-version cleanup, confirm-before-send.
    - **Quick idea capture** (Zo's request): one click or a global hotkey opens a small pop-up with the same voice input and cleanup, so a passing idea can be spoken, refined and saved without leaving the current work. First iteration only stores it safely (an `Idea` row in SQLite, so it survives restarts) and lists ideas for review later: new, picked up, discarded. How an idea gets picked up (start an agent in a new initiative, or land as an inbox item) is decided later.
 7. **Polish & actions**: **prompt-template buttons** (Wrap up etc., insert-then-confirm), **close & delete workspace** (removes only `created_by_app` worktrees, refuses dirty/unpushed unless forced, archives sessions), launchd + Windows login task, multi-server switching with bearer token, Tauri wrapper.

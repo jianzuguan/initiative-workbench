@@ -1,5 +1,5 @@
 import type { EngineEventBody, StoredEvent } from '@iw/shared';
-import { and, asc, eq, gt, max } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, max } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { events, rawEvents } from '../db/schema.ts';
 
@@ -34,6 +34,22 @@ export function appendEvents(db: Db, sessionId: string, batch: EventBatch): Stor
       return { sessionId, seq, createdAt: row.createdAt, body };
     });
   });
+}
+
+/**
+ * The latest events that decide a session's answer (messages, text and turn ends), oldest first,
+ * at most `limit` of them, so a long history isn't read in full.
+ */
+export function answerEvents(db: Db, sessionId: string, limit = 500): StoredEvent[] {
+  return db
+    .select()
+    .from(events)
+    .where(and(eq(events.sessionId, sessionId), inArray(events.type, ['user_message', 'text', 'final'])))
+    .orderBy(desc(events.seq))
+    .limit(limit)
+    .all()
+    .reverse()
+    .map((row) => ({ sessionId, seq: row.seq, createdAt: row.createdAt, body: JSON.parse(row.bodyJson) }));
 }
 
 export function listEvents(db: Db, sessionId: string, afterSeq = 0): StoredEvent[] {

@@ -1,6 +1,6 @@
 import type { EngineEventBody } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { createFakeEngine } from '../src/engines/fake.ts';
+import { createFakeEngine, DRAFT_STEPS } from '../src/engines/fake.ts';
 
 async function run(interruptAfterBodies?: number) {
   const bodies: EngineEventBody[] = [];
@@ -32,6 +32,20 @@ describe('fake engine', () => {
       { type: 'final', result: 'success', durationMs: 0 },
       { type: 'status', status: 'idle' },
     ]);
+  });
+
+  it('types a long answer in a few steps, ending with all of it', async () => {
+    const text = Array.from({ length: 20 }, (_, i) => `w${i}`).join(' ');
+    const drafts: string[] = [];
+    const session = await createFakeEngine().start(
+      { sessionId: 's', cwd: '/', additionalDirectories: [], permissionMode: 'default' },
+      () => {},
+      (draft) => drafts.push(draft),
+    );
+    await session.send(text);
+    expect(drafts).toHaveLength(DRAFT_STEPS);
+    expect(drafts[0]).toBe('You said: w0 w1');
+    expect(drafts.at(-1)).toBe(`You said: ${text}`);
   });
 
   it('ends an interrupted turn at the next step', async () => {

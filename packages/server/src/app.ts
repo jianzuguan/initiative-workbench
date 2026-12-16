@@ -15,6 +15,7 @@ import { refuseRequest } from './http/guard.ts';
 import { inboxRoutes } from './http/inbox.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
+import { withoutResearchReview } from './inbox/research.ts';
 import { inboxChanges } from './inbox/rules.ts';
 import type { Paths } from './paths.ts';
 import { listEvents } from './store/events.ts';
@@ -49,9 +50,14 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
     onEvents: (events) => {
       hub.broadcastEvents(events);
-      const changes = events.flatMap(inboxChanges);
       const sessionId = events[0]?.sessionId;
-      if (sessionId && applyInboxChanges(deps.db, sessionId, changes, new Date().toISOString())) hub.broadcastInbox();
+      if (!sessionId) return;
+      const research = getSession(deps.db, sessionId)?.kind === 'research';
+      const changes = withoutResearchReview(events.flatMap(inboxChanges), research);
+      const changed = applyInboxChanges(deps.db, sessionId, changes, new Date().toISOString());
+      // A research session's progress shows on the card of the item it is researching.
+      const reported = research && events.some((e) => e.body.type === 'final' || e.body.type === 'status');
+      if (changed || reported) hub.broadcastInbox();
     },
     onSession: (session) => hub.broadcastSession(session),
     onDraft: (sessionId, text) => hub.broadcastDraft(sessionId, text),
@@ -95,7 +101,19 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       refreshWorkItem: (id) => prPoller.refresh(id),
     }),
   );
-  app.route('/api', inboxRoutes({ db: deps.db, registry, onInboxChanged: () => hub.broadcastInbox() }));
+  app.route(
+    '/api',
+    inboxRoutes({
+      db: deps.db,
+      registry,
+      engine: deps.engine.id,
+      onInboxChanged: () => hub.broadcastInbox(),
+      onSessionCreated: (session) => {
+        hub.broadcastSession(session);
+        hub.broadcastTree();
+      },
+    }),
+  );
   if (deps.uiDist && existsSync(deps.uiDist)) {
     const root = relative(process.cwd(), deps.uiDist) || '.';
     app.use('/*', serveStatic({ root }));

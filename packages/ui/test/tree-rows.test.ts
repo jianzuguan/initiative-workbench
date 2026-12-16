@@ -403,6 +403,15 @@ describe('terminal rows', () => {
     expect(rows.find((r) => r.id === 'sh')?.branch).toBeUndefined();
     expect(rows.find((r) => r.id === 's-i')?.terminal).toBeUndefined();
   });
+
+  it('marks research sessions, and only those', () => {
+    const withResearch: Tree = structuredClone(tree);
+    const node = withResearch.initiatives[0];
+    if (node) node.sessions = [session('r', 'idle', { kind: 'research' }), session('s-i')];
+    const rows = toRows(withResearch, new Set());
+    expect(rows.find((r) => r.id === 'r')).toMatchObject({ research: true, kind: 'session' });
+    expect(rows.find((r) => r.id === 's-i')?.research).toBeUndefined();
+  });
 });
 
 describe('directions', () => {

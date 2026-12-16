@@ -179,6 +179,8 @@ export const inboxItems = sqliteTable(
     snoozedUntil: text('snoozed_until'),
     createdAt: text('created_at').notNull().default(now),
     resolvedAt: text('resolved_at'),
+    /** A side session started with "research this", whose answer shows on the card. */
+    researchSessionId: text('research_session_id').references((): AnySQLiteColumn => sessions.id),
     /** answered, done, cancelled (the request went away), expired (its process ended). */
     resolution: text('resolution'),
   },
