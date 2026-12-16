@@ -77,5 +77,5 @@ export function keepSelection(
 /** The item to select once `id` leaves the list: the next one, else the one before. Pure. */
 export function neighbour(ids: string[], id: string): string | undefined {
   const at = ids.indexOf(id);
-  return ids[at + 1] ?? (at > 0 ? ids[at - 1] : undefined);
+  return ids[at + 1] ?? ids[at - 1];
 }
