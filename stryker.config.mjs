@@ -16,6 +16,7 @@ export default {
     'packages/ui/src/ideas/**/*.ts',
     'packages/ui/src/templates/**/*.ts',
     'packages/ui/src/workspace/**/*.ts',
+    'packages/ui/src/servers/**/*.ts',
     'packages/ui/src/voice/**/*.ts',
     // Entry points, wiring and thin I/O wrappers: the smoke test drives these through the real server.
     '!packages/server/src/main.ts',

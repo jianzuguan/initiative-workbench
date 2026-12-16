@@ -93,6 +93,10 @@ With a token set, every API request and the WebSocket must carry it, from this m
 
 The server speaks plain HTTP, so the token is only as private as the network. Use it over Tailscale (or another WireGuard VPN) or an SSH tunnel (`ssh -L 4317:127.0.0.1:4317 <host>`, which needs no token at all), never across the open internet.
 
+### Switching between servers
+
+If you run the workbench on more than one machine, add the others under **Servers** in the top bar (a name and an address such as `laptop.tail1234.ts.net:4317`). **Open** loads that server's own page, which has its own sign-in. The list is kept in this browser, per server address, so add the others on each server you open from.
+
 ## Desktop window
 
 `desktop/` wraps the workbench in its own window (Tauri). It does not start the server: run the server as a login service (below), and the window shows "Connecting…" until the server answers, then loads the server's own page. It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`. Links to other sites (a PR, a link in an answer) open in your browser, since the window has no back button.
