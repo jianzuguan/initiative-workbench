@@ -13,7 +13,7 @@ describe('inboxChanges', () => {
     expect(inboxChanges(at({ type: 'question', requestId: 'r1', questions }))).toEqual([
       {
         op: 'open',
-        dedupeKey: 'question:r1',
+        dedupeKey: 'question:s:r1',
         type: 'question',
         summary: 'Which DB? (+1 more)',
         payload: { type: 'question', requestId: 'r1', questions },
@@ -41,7 +41,7 @@ describe('inboxChanges', () => {
     expect(inboxChanges(at(body))).toEqual([
       {
         op: 'open',
-        dedupeKey: 'permission:p',
+        dedupeKey: 'permission:s:p',
         type: 'permission',
         summary: 'Bash: rm -rf build',
         payload: {
@@ -67,8 +67,8 @@ describe('inboxChanges', () => {
   it('closes a cancelled request, whichever kind it was', () => {
     const cancelled = at({ type: 'meta', kind: 'request_cancelled', data: { requestId: 'r', reason: 'x' } });
     expect(inboxChanges(cancelled)).toEqual([
-      { op: 'close', dedupeKey: 'question:r', resolution: 'cancelled' },
-      { op: 'close', dedupeKey: 'permission:r', resolution: 'cancelled' },
+      { op: 'close', dedupeKey: 'question:s:r', resolution: 'cancelled' },
+      { op: 'close', dedupeKey: 'permission:s:r', resolution: 'cancelled' },
     ]);
     for (const meta of [
       { kind: 'something_else', data: { requestId: 'r' } },

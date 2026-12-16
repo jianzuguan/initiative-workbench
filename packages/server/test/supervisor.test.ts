@@ -291,6 +291,32 @@ describe('SessionSupervisor engine ids', () => {
     return { engine, specs, end: () => end?.() };
   }
 
+  it('ignores what a replaced process says late, such as its own "stopped"', async () => {
+    const db = openDb(':memory:');
+    createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+    const base = createFakeEngine();
+    const ends: (() => void)[] = [];
+    const engine = {
+      ...base,
+      start: async (spec: Parameters<typeof base.start>[0], onBatch: Parameters<typeof base.start>[1]) => {
+        const session = await base.start(spec, onBatch);
+        ends.push(() => onBatch({ raw: { late: true }, bodies: [{ type: 'status', status: 'stopped' }] }));
+        // stop() ends the old process without it saying so yet: its "stopped" comes later.
+        return { ...session, stop: async () => {} };
+      },
+    };
+    const registry = new SupervisorRegistry(db, engine, { onEvents: () => {}, onSession: () => {} });
+    const supervisor = registry.get('s1');
+    await supervisor?.send('one');
+    await supervisor?.stop();
+    await supervisor?.send('two');
+    const before = listEvents(db, 's1').length;
+    ends[0]?.();
+    expect(listEvents(db, 's1')).toHaveLength(before);
+    ends[1]?.();
+    expect(listEvents(db, 's1').at(-1)?.body).toEqual({ type: 'status', status: 'stopped' });
+  });
+
   it('does not resume a conversation written by another engine', async () => {
     const db = openDb(':memory:');
     createSession(db, { id: 's1', engine: 'claude-sdk', title: 'old', cwd: '/tmp' });

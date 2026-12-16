@@ -48,17 +48,17 @@ describe('inbox store', () => {
   it('records why and when each item closed', () => {
     const { db, apply, question, review } = setup();
     apply('s', [...question('r1'), ...question('r2'), ...review('s')]);
-    apply('s', [{ op: 'close', dedupeKey: 'question:r1', resolution: 'cancelled' }], 't2');
+    apply('s', [{ op: 'close', dedupeKey: 'question:s:r1', resolution: 'cancelled' }], 't2');
     apply('s', [{ op: 'expireRequests' }], 't3');
     resolveInboxItem(db, listInbox(db, 't')[0]?.id ?? '', 'answered', 't4');
     expect(resolutions(db)).toEqual([
-      { key: 'question:r1', resolution: 'cancelled', resolvedAt: 't2' },
-      { key: 'question:r2', resolution: 'expired', resolvedAt: 't3' },
+      { key: 'question:s:r1', resolution: 'cancelled', resolvedAt: 't2' },
+      { key: 'question:s:r2', resolution: 'expired', resolvedAt: 't3' },
       { key: 'review:s', resolution: 'answered', resolvedAt: 't4' },
     ]);
     apply('s', question('r3'));
     expireAllRequests(db, 't5');
-    expect(resolutions(db).at(-1)).toEqual({ key: 'question:r3', resolution: 'expired', resolvedAt: 't5' });
+    expect(resolutions(db).at(-1)).toEqual({ key: 'question:s:r3', resolution: 'expired', resolvedAt: 't5' });
   });
 
   it('opens items and lists the live ones, oldest first', () => {
@@ -87,9 +87,31 @@ describe('inbox store', () => {
   it('closes by key, reporting whether anything was open', () => {
     const { db, apply, question } = setup();
     apply('s', question('r1'));
-    expect(apply('s', [{ op: 'close', dedupeKey: 'question:r1', resolution: 'cancelled' }])).toBe(true);
-    expect(apply('s', [{ op: 'close', dedupeKey: 'question:r1', resolution: 'cancelled' }])).toBe(false);
+    expect(apply('s', [{ op: 'close', dedupeKey: 'question:s:r1', resolution: 'cancelled' }])).toBe(true);
+    expect(apply('s', [{ op: 'close', dedupeKey: 'question:s:r1', resolution: 'cancelled' }])).toBe(false);
     expect(listInbox(db, 't')).toEqual([]);
+  });
+
+  it('keeps the same request id from two sessions apart', () => {
+    const { db, apply } = setup();
+    const ask = (sessionId: string) =>
+      inboxChanges({
+        sessionId,
+        seq: 1,
+        createdAt: 't',
+        body: { type: 'permission', requestId: 'ask-1', toolName: 'Echo', input: {} },
+      });
+    apply('s', ask('s'));
+    apply('o', ask('o'));
+    expect(listInbox(db, 't').map((i) => i.sessionId)).toEqual(['s', 'o']);
+    const cancel = inboxChanges({
+      sessionId: 's',
+      seq: 2,
+      createdAt: 't',
+      body: { type: 'meta', kind: 'request_cancelled', data: { requestId: 'ask-1' } },
+    });
+    apply('s', cancel);
+    expect(listInbox(db, 't').map((i) => i.sessionId)).toEqual(['o']);
   });
 
   it('expires only the stopped session’s requests', () => {

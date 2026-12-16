@@ -98,6 +98,9 @@ export class SessionSupervisor {
     if (this.starting) return this.starting;
     const run = { muted: false };
     const generation = this.generation;
+    // The newest process is the current one from the moment it starts, so whatever an older one
+    // says late (its own "stopped", say) can't change the session or expire the new one's requests.
+    this.run = run;
     this.starting = this.engine
       .start(
         {
@@ -110,8 +113,11 @@ export class SessionSupervisor {
             ? { resume: { engineSessionId: this.session.engineSessionId } }
             : {}),
         },
-        (batch) =>
-          this.record(batch.raw, run.muted ? batch.bodies.filter((b) => b.type === 'status') : batch.bodies, run),
+        (batch) => {
+          const bodies =
+            run !== this.run ? [] : run.muted ? batch.bodies.filter((b) => b.type === 'status') : batch.bodies;
+          this.record(batch.raw, bodies, run);
+        },
         (text) => {
           if (!run.muted) this.setDraft(text);
         },
@@ -123,7 +129,6 @@ export class SessionSupervisor {
           throw new Error('The session was stopped while its engine was starting');
         }
         this.engineSession = engineSession;
-        this.run = run;
         return engineSession;
       })
       .finally(() => {

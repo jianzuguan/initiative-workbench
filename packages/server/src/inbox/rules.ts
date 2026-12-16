@@ -24,7 +24,7 @@ export function inboxChanges(event: StoredEvent): InboxChange[] {
       return [
         {
           op: 'open',
-          dedupeKey: requestKey('question', body.requestId),
+          dedupeKey: requestKey('question', sessionId, body.requestId),
           type: 'question',
           summary,
           payload,
@@ -44,7 +44,7 @@ export function inboxChanges(event: StoredEvent): InboxChange[] {
       return [
         {
           op: 'open',
-          dedupeKey: requestKey('permission', body.requestId),
+          dedupeKey: requestKey('permission', sessionId, body.requestId),
           type: 'permission',
           summary,
           payload,
@@ -57,7 +57,7 @@ export function inboxChanges(event: StoredEvent): InboxChange[] {
       if (!requestId) return [];
       return (['question', 'permission'] as const).map((type) => ({
         op: 'close',
-        dedupeKey: requestKey(type, requestId),
+        dedupeKey: requestKey(type, sessionId, requestId),
         resolution: 'cancelled',
       }));
     }
@@ -93,7 +93,9 @@ export function inboxChanges(event: StoredEvent): InboxChange[] {
   }
 }
 
-export const requestKey = (type: 'question' | 'permission', requestId: string) => `${type}:${requestId}`;
+/** Request ids are only unique within one engine process, so the key includes the session. */
+export const requestKey = (type: 'question' | 'permission', sessionId: string, requestId: string) =>
+  `${type}:${sessionId}:${requestId}`;
 const reviewKey = (sessionId: string) => `review:${sessionId}`;
 
 function cancelledRequest(kind: string, data: unknown): string | undefined {
