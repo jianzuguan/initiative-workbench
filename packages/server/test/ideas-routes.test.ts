@@ -101,6 +101,13 @@ describe('ideas', () => {
     expect(edited).toMatchObject({ text: 'better', state: 'picked_up', reviewedAt: '2026-12-16T10:00:00.000Z' });
   });
 
+  it('treats an empty change as a no-op that returns the idea, and still 404s an unknown one', async () => {
+    const s = setup();
+    const [, idea] = await s.call<Idea>('POST', '/ideas', { text: 'x' });
+    expect(await s.call('PATCH', `/ideas/${idea.id}`, {})).toEqual([200, idea]);
+    expect(await s.call('PATCH', '/ideas/nope', {})).toEqual([404, { error: 'Not found' }]);
+  });
+
   it('404s an unknown idea and 400s a bad change, without telling clients', async () => {
     const s = setup();
     expect(await s.call('PATCH', '/ideas/nope', { state: 'discarded' })).toEqual([404, { error: 'Not found' }]);

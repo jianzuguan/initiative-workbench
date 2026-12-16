@@ -9,7 +9,9 @@ export function useHotkey(key: string, action: () => void): void {
   latest.current = action;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== key || event.ctrlKey || event.metaKey || event.altKey || busy(event.target)) return;
+      // A key something else already handled (the inbox's own keys) isn't a hotkey.
+      if (event.defaultPrevented || event.key !== key || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (busy(event.target)) return;
       event.preventDefault();
       latest.current();
     };
