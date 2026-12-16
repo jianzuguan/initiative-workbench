@@ -22,6 +22,10 @@ describe('tidy', () => {
     );
     expect(tidy('hmm. erm, ok then,what next?  mm', [])).toBe('Ok then, what next?');
     expect(tidy('umbrella and hummus are words', [])).toBe('Umbrella and hummus are words.');
+    expect(tidy('umm uhh er erm hmm mhm mm right', [])).toBe('Right.');
+    expect(tidy('so ,  then , . next', [])).toBe('So, then. Next.');
+    expect(tidy(', ; ok', [])).toBe('Ok.');
+    expect(tidy('a.  b', [])).toBe('A. B.');
   });
 
   it('drops whisper’s bracketed noises and returns nothing for silence', () => {
@@ -43,6 +47,8 @@ describe('tidy', () => {
     expect(tidy('use std::vector here', ['std::vector'])).toBe('Use std::vector here.');
     // A number in the vocabulary doesn't match inside another word's placeholder.
     expect(tidy('claude 1 and claude', ['Claude', '1'])).toBe('Claude 1 and Claude.');
+    const many = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'Hono'];
+    expect(tidy('use hono', many)).toBe('Use Hono.');
   });
 
   it('does not start a new sentence after e.g. or i.e.', () => {
@@ -252,7 +258,13 @@ describe('voice routes', () => {
       413,
       { error: 'The recording is too long: five minutes at most' },
     ]);
-    expect((await s.call('POST', '/voice/transcribe', { audio: 7 }))[0]).toBe(400);
+    const atLimit = await s.call<{ error: string }>('POST', '/voice/transcribe', {
+      audio: 'A'.repeat(MAX_AUDIO_BASE64),
+    });
+    expect(atLimit).toEqual([400, { error: 'The recording must be a WAV file' }]);
+    const wrong = await s.call<{ error: string }>('POST', '/voice/transcribe', { audio: 7 });
+    expect(wrong[0]).toBe(400);
+    expect(wrong[1].error).toContain('audio');
     expect(s.prompts).toEqual([]);
   });
 

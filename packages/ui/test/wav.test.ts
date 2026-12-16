@@ -8,6 +8,7 @@ describe('downsample', () => {
       expect.closeTo(2 / 3, 5),
     ]);
     expect([...downsample(new Float32Array([1, 0, 0.5]), 32_000, 16_000)]).toEqual([0.5]);
+    expect([...downsample(new Float32Array([0, 0, 0, 1, 1, 1, 0.5, 0.5, 0.5]), 48_000, 16_000)]).toEqual([0, 1, 0.5]);
   });
 
   it('leaves audio already at the target rate alone', () => {
