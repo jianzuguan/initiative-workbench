@@ -62,6 +62,11 @@ export class Hub {
     }
   }
 
+  /** Tells every client the inbox changed. Clients refetch `GET /api/inbox`. */
+  broadcastInbox(): void {
+    for (const socket of this.clients) send(socket, { type: 'inbox' });
+  }
+
   /** Tells every client the organization changed. Clients refetch `GET /api/tree`. */
   broadcastTree(): void {
     for (const socket of this.clients) send(socket, { type: 'tree' });

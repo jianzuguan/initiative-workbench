@@ -76,6 +76,24 @@ describe('SessionSupervisor with the fake engine', () => {
     expect(listEvents(db, 's1').some((e) => e.body.type === 'text' || e.body.type === 'final')).toBe(false);
   });
 
+  it('passes answers to the running process, and refuses when none is running', async () => {
+    const db = openDb(':memory:');
+    createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
+    const registry = new SupervisorRegistry(db, createFakeEngine(), {
+      onEvents: (events) => {
+        if (events.some((e) => e.body.type === 'permission')) {
+          void registry.get('s1')?.answer('ask-1', { kind: 'permission', decision: 'allow' });
+        }
+      },
+      onSession: () => {},
+    });
+    await expect(registry.get('s1')?.answer('x', { kind: 'permission', decision: 'allow' })).rejects.toThrow(
+      'The session is not running',
+    );
+    await registry.get('s1')?.send('go [ask]');
+    expect(listEvents(db, 's1').some((e) => e.body.type === 'text' && e.body.text === 'You said: go [ask]')).toBe(true);
+  });
+
   it('retires a session: stops its process and starts afresh next time', async () => {
     const db = openDb(':memory:');
     createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });

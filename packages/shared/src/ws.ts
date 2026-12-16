@@ -28,6 +28,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('event'), event: StoredEvent }),
   z.object({ type: z.literal('session'), session: Session }),
   z.object({ type: z.literal('tree') }),
+  /** The inbox changed: refetch `GET /api/inbox`. */
+  z.object({ type: z.literal('inbox') }),
   z.object({ type: z.literal('draft'), sessionId: z.string(), text: z.string() }),
   z.object({ type: z.literal('terminal_output'), sessionId: z.string(), data: z.string(), replay: z.boolean() }),
   z.object({ type: z.literal('error'), message: z.string() }),

@@ -1,0 +1,150 @@
+import type { EngineEventBody, InboxItem } from '@iw/shared';
+import { describe, expect, it } from 'vitest';
+import { openDb } from '../src/db/open.ts';
+import type { AnswerPayload } from '../src/engines/types.ts';
+import { inboxRoutes } from '../src/http/inbox.ts';
+import { inboxChanges } from '../src/inbox/rules.ts';
+import { applyInboxChanges, listInbox } from '../src/store/inbox.ts';
+import { createSession } from '../src/store/sessions.ts';
+import type { SessionSupervisor } from '../src/supervisor/session-supervisor.ts';
+
+function setup(answer: (requestId: string, response: AnswerPayload) => Promise<void> = async () => {}) {
+  const db = openDb(':memory:');
+  createSession(db, { id: 's', engine: 'fake', title: 's', cwd: '/' });
+  const answers: unknown[] = [];
+  let changes = 0;
+  const app = inboxRoutes({
+    db,
+    registry: {
+      get: (id) =>
+        id === 's'
+          ? ({
+              answer: async (requestId: string, response: AnswerPayload) => {
+                answers.push([requestId, response]);
+                await answer(requestId, response);
+              },
+            } as unknown as SessionSupervisor)
+          : undefined,
+    },
+    onInboxChanged: () => {
+      changes += 1;
+    },
+    now: () => new Date('2026-12-16T10:00:00.000Z'),
+  });
+  const raise = (sessionId: string, body: Parameters<typeof inboxChanges>[0]['body']) => {
+    applyInboxChanges(
+      db,
+      sessionId,
+      inboxChanges({ sessionId, seq: 1, createdAt: 't', body }),
+      '2026-12-16T09:00:00.000Z',
+    );
+    return listInbox(db, '2026-12-16T10:00:00.000Z').at(-1) as InboxItem;
+  };
+  const post = async (path: string, body: unknown) => {
+    const response = await app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    return [response.status, await response.json()];
+  };
+  const list = async () => (await (await app.request('/inbox')).json()) as InboxItem[];
+  return { db, app, answers, raise, post, list, changes: () => changes };
+}
+
+const permission = { type: 'permission', requestId: 'p1', toolName: 'Bash', input: { command: 'ls' } } as const;
+const question: EngineEventBody = {
+  type: 'question',
+  requestId: 'q1',
+  questions: [{ question: 'Which?', options: ['A', 'B'] }],
+};
+
+describe('inbox routes', () => {
+  it('lists what is waiting', async () => {
+    const s = setup();
+    s.raise('s', permission);
+    expect((await s.list()).map((i) => i.summary)).toEqual(['Bash: ls']);
+  });
+
+  it('answers a permission request and closes the item', async () => {
+    const s = setup();
+    const item = s.raise('s', permission);
+    expect(await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow', remember: true })).toEqual(
+      [200, { answered: true }],
+    );
+    expect(s.answers).toEqual([['p1', { kind: 'permission', decision: 'allow', remember: true }]]);
+    expect(await s.list()).toEqual([]);
+    expect(s.changes()).toBe(1);
+    expect(await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow' })).toEqual([
+      404,
+      { error: 'Not found or already closed' },
+    ]);
+  });
+
+  it('answers a question', async () => {
+    const s = setup();
+    const item = s.raise('s', question);
+    expect(await s.post(`/inbox/${item.id}/answer`, { kind: 'question', answers: { 'Which?': 'B' } })).toEqual([
+      200,
+      { answered: true },
+    ]);
+    expect(s.answers).toEqual([['q1', { kind: 'question', answers: { 'Which?': 'B' } }]]);
+  });
+
+  it('refuses an answer of the wrong kind or shape', async () => {
+    const s = setup();
+    const item = s.raise('s', question);
+    expect(await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow' })).toEqual([
+      400,
+      { error: 'This item needs a question answer' },
+    ]);
+    const [status] = await s.post(`/inbox/${item.id}/answer`, 'nope');
+    expect(status).toBe(400);
+    const review = s.raise('s', { type: 'final', result: 'success' });
+    expect((await s.post(`/inbox/${review.id}/answer`, { kind: 'question', answers: {} }))[1]).toEqual({
+      error: 'This item needs a review answer',
+    });
+    expect(s.answers).toEqual([]);
+  });
+
+  it('closes a request whose session has stopped, and says so', async () => {
+    const s = setup(async () => {
+      throw new Error('The session is not running');
+    });
+    const item = s.raise('s', permission);
+    expect(await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'deny' })).toEqual([
+      409,
+      { error: 'That request is no longer waiting: its session stopped' },
+    ]);
+    expect(await s.list()).toEqual([]);
+    expect(s.changes()).toBe(1);
+  });
+
+  it('snoozes an item for some minutes', async () => {
+    const s = setup();
+    const item = s.raise('s', permission);
+    expect(await s.post(`/inbox/${item.id}/snooze`, { minutes: 30 })).toEqual([
+      200,
+      { snoozedUntil: '2026-12-16T10:30:00.000Z' },
+    ]);
+    expect((await s.list())[0]).toMatchObject({ state: 'snoozed', snoozedUntil: '2026-12-16T10:30:00.000Z' });
+    expect(s.changes()).toBe(1);
+    expect((await s.post(`/inbox/${item.id}/snooze`, { minutes: 0 }))[0]).toBe(400);
+    expect(await s.post('/inbox/nope/snooze', { minutes: 5 })).toEqual([404, { error: 'Not found or already closed' }]);
+  });
+
+  it('marks reviews and errors done, but not requests', async () => {
+    const s = setup();
+    const review = s.raise('s', { type: 'final', result: 'success' });
+    expect(await s.post(`/inbox/${review.id}/done`, {})).toEqual([200, { done: true }]);
+    expect(s.changes()).toBe(1);
+    const request = s.raise('s', question);
+    expect(await s.post(`/inbox/${request.id}/done`, {})).toEqual([
+      400,
+      { error: 'Answer this request instead (or stop the session)' },
+    ]);
+    const asked = s.raise('s', permission);
+    expect((await s.post(`/inbox/${asked.id}/done`, {}))[0]).toBe(400);
+    expect(await s.post('/inbox/nope/done', {})).toEqual([404, { error: 'Not found or already closed' }]);
+  });
+});

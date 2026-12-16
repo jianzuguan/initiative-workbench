@@ -1,6 +1,6 @@
 import type { EngineEventBody, Session, StoredEvent } from '@iw/shared';
 import type { Db } from '../db/open.ts';
-import type { EngineAdapter, EngineBatch, EngineSession } from '../engines/types.ts';
+import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession } from '../engines/types.ts';
 import { appendEvents } from '../store/events.ts';
 import { getSession, updateSession } from '../store/sessions.ts';
 import { nextStatus } from './status.ts';
@@ -76,6 +76,12 @@ export class SessionSupervisor {
     }, this.interruptGraceMs).unref?.();
     // A failed interrupt is left to the fallback above, which always ends the turn.
     await engineSession.interrupt().catch((error: unknown) => console.error('interrupt failed', error));
+  }
+
+  /** Answers a question or permission request the running process is waiting on. */
+  async answer(requestId: string, response: AnswerPayload): Promise<void> {
+    if (!this.engineSession) throw new Error('The session is not running');
+    await this.engineSession.answer(requestId, response);
   }
 
   async stop(): Promise<void> {

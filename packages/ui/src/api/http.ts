@@ -1,4 +1,5 @@
 import type {
+  AnswerRequest,
   BranchSessionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
@@ -9,6 +10,7 @@ import type {
   Feature,
   Group,
   Health,
+  InboxItem,
   Initiative,
   MoveRequest,
   Repo,
@@ -58,6 +60,12 @@ export const api = {
   keepSession: (sessionId: string) => request<Session>(`/sessions/${sessionId}/keep`, { method: 'POST', body: '{}' }),
   archiveSession: (sessionId: string) =>
     request<Session[]>(`/sessions/${sessionId}/archive`, { method: 'POST', body: '{}' }),
+  inbox: () => request<InboxItem[]>('/inbox'),
+  answer: (itemId: string, body: AnswerRequest) =>
+    request<{ answered: true }>(`/inbox/${itemId}/answer`, { method: 'POST', body: JSON.stringify(body) }),
+  snooze: (itemId: string, minutes: number) =>
+    request<{ snoozedUntil: string }>(`/inbox/${itemId}/snooze`, { method: 'POST', body: JSON.stringify({ minutes }) }),
+  done: (itemId: string) => request<{ done: true }>(`/inbox/${itemId}/done`, { method: 'POST', body: '{}' }),
   interrupt: (sessionId: string) =>
     request<{ interrupted: true }>(`/sessions/${sessionId}/interrupt`, { method: 'POST', body: '{}' }),
 };

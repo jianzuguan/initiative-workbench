@@ -142,3 +142,27 @@ export const sessionWorktrees = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.sessionId, t.worktreeId] })],
 );
+
+/** Things waiting for the user (docs/PLAN.md §1). One open item per dedupe key. */
+export const inboxItems = sqliteTable(
+  'inbox_items',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id),
+    /** The event that raised it. */
+    eventSeq: integer('event_seq'),
+    type: text('type').notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    summary: text('summary').notNull(),
+    payloadJson: text('payload_json').notNull(),
+    state: text('state').notNull().default('open'),
+    snoozedUntil: text('snoozed_until'),
+    createdAt: text('created_at').notNull().default(now),
+    resolvedAt: text('resolved_at'),
+    /** answered, done, cancelled (the request went away), expired (its process ended). */
+    resolution: text('resolution'),
+  },
+  (t) => [uniqueIndex('inbox_items_dedupe').on(t.dedupeKey)],
+);

@@ -6,6 +6,7 @@ export { ConnectionStatus } from './ConnectionStatus.tsx';
 export { EmptyState } from './EmptyState.tsx';
 export { FeatureStatusBadge } from './FeatureStatusBadge.tsx';
 export { FinalAnswer } from './FinalAnswer.tsx';
+export { InboxCard, InboxList } from './InboxCard.tsx';
 export * as Icons from './icons.ts';
 export { List, ListItem } from './ListItem.tsx';
 export { LiveDraft } from './LiveDraft.tsx';

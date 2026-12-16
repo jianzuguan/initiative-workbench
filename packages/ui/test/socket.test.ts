@@ -50,6 +50,7 @@ function connect() {
   const drafts: [string, string][] = [];
   const terminal: [string, string, boolean][] = [];
   let trees = 0;
+  let inboxes = 0;
   const socket = connectSocket({
     onEvent: (e) => events.push(e),
     onSession: () => {},
@@ -59,8 +60,11 @@ function connect() {
     },
     onConnectionChange: (c) => connection.push(c),
     onTerminal: (sessionId, data, replay) => terminal.push([sessionId, data, replay]),
+    onInbox: () => {
+      inboxes += 1;
+    },
   });
-  return { socket, events, connection, drafts, terminal, trees: () => trees };
+  return { socket, events, connection, drafts, terminal, trees: () => trees, inboxes: () => inboxes };
 }
 
 describe('connectSocket', () => {
@@ -188,13 +192,16 @@ describe('connectSocket', () => {
   });
 
   it('tells the app when the tree changed', () => {
-    const { trees } = connect();
+    const { trees, inboxes } = connect();
     latest().open();
     latest().receive({ type: 'session', session: { id: 'x' } } as ServerMessage);
     latest().receive({ type: 'error', message: 'nope' });
     expect(trees()).toBe(0);
     latest().receive({ type: 'tree' });
     expect(trees()).toBe(1);
+    expect(inboxes()).toBe(0);
+    latest().receive({ type: 'inbox' });
+    expect(inboxes()).toBe(1);
   });
 
   it('attaches to a terminal every time, sends keystrokes and sizes, and passes output on', () => {
