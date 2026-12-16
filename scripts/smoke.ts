@@ -151,7 +151,22 @@ try {
         await page.getByTestId(`panel-${panel}`).waitFor();
       }
       await page.getByText('Connected').waitFor();
-      await page.getByRole('button', { name: 'New' }).click();
+      // Herdr-style layout: the tree sits above the inbox in the left column.
+      const treeBox = await page.getByTestId('panel-tree').boundingBox();
+      const inboxBox = await page.getByTestId('panel-inbox').boundingBox();
+      assert.ok(
+        treeBox && inboxBox && inboxBox.y > treeBox.y && Math.abs(inboxBox.x - treeBox.x) < 2,
+        'tree over inbox',
+      );
+      // Make an initiative in place, then start a session inside it.
+      await page.getByRole('button', { name: 'New initiative' }).click();
+      await page.getByLabel('New initiative name').fill('Smoke initiative');
+      await page.getByLabel('New initiative name').press('Enter');
+      const initiative = page.getByRole('treeitem').filter({ hasText: 'Smoke initiative' });
+      await initiative.waitFor();
+      await initiative.hover();
+      await page.getByRole('button', { name: 'New session in Smoke initiative' }).click();
+      await page.getByRole('treeitem', { level: 2, selected: true }).waitFor();
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
       // The answer is typed live, then the finished answer replaces the draft.

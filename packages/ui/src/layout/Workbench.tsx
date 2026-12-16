@@ -3,19 +3,26 @@ import { ResizableGroup, ResizablePanel, ResizeHandle } from '../design-system/i
 
 type Props = { tree: ReactNode; inbox: ReactNode; conversation: ReactNode; composer: ReactNode };
 
-/** The four resizable panels. Sizes are saved per browser. */
+/**
+ * Herdr-style layout (docs/PLAN.md §8a): a left column with the tree over the inbox,
+ * and the selected session (history over the input box) filling the rest. Sizes are saved per browser.
+ */
 export function Workbench({ tree, inbox, conversation, composer }: Props) {
   return (
-    <ResizableGroup id="iw-columns" orientation="horizontal">
-      <ResizablePanel id="tree" defaultSize="20" minSize="10">
-        {tree}
+    <ResizableGroup id="iw-layout" orientation="horizontal">
+      <ResizablePanel id="left" defaultSize="26" minSize="15">
+        <ResizableGroup id="iw-left" orientation="vertical">
+          <ResizablePanel id="tree" defaultSize="60" minSize="20">
+            {tree}
+          </ResizablePanel>
+          <ResizeHandle />
+          <ResizablePanel id="inbox" minSize="15">
+            {inbox}
+          </ResizablePanel>
+        </ResizableGroup>
       </ResizablePanel>
       <ResizeHandle />
-      <ResizablePanel id="inbox" defaultSize="20" minSize="10">
-        {inbox}
-      </ResizablePanel>
-      <ResizeHandle />
-      <ResizablePanel id="main" minSize="30">
+      <ResizablePanel id="main" minSize="40">
         <ResizableGroup id="iw-main" orientation="vertical">
           <ResizablePanel id="conversation" minSize="20">
             {conversation}

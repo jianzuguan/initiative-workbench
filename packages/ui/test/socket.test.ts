@@ -48,13 +48,17 @@ function connect() {
   const events: StoredEvent[] = [];
   const connection: boolean[] = [];
   const drafts: [string, string][] = [];
+  let trees = 0;
   const socket = connectSocket({
     onEvent: (e) => events.push(e),
     onSession: () => {},
     onDraft: (sessionId, text) => drafts.push([sessionId, text]),
+    onTree: () => {
+      trees += 1;
+    },
     onConnectionChange: (c) => connection.push(c),
   });
-  return { socket, events, connection, drafts };
+  return { socket, events, connection, drafts, trees: () => trees };
 }
 
 describe('connectSocket', () => {
@@ -126,6 +130,7 @@ describe('connectSocket', () => {
   it('passes drafts on', () => {
     const { drafts } = connect();
     latest().open();
+    latest().receive({ type: 'tree' });
     latest().receive({ type: 'draft', sessionId: 's1', text: 'Hel' });
     expect(drafts).toEqual([['s1', 'Hel']]);
   });
@@ -143,6 +148,7 @@ describe('connectSocket', () => {
       onEvent: (e) => events.push(e),
       onSession: (s) => sessions.push(s),
       onDraft: () => {},
+      onTree: () => {},
       onConnectionChange: () => {},
     });
     latest().open();
@@ -174,5 +180,15 @@ describe('connectSocket', () => {
     expect(latest().sent).toEqual([]);
     latest().open();
     expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 's1', afterSeq: 0 }]);
+  });
+
+  it('tells the app when the tree changed', () => {
+    const { trees } = connect();
+    latest().open();
+    latest().receive({ type: 'session', session: { id: 'x' } } as ServerMessage);
+    latest().receive({ type: 'error', message: 'nope' });
+    expect(trees()).toBe(0);
+    latest().receive({ type: 'tree' });
+    expect(trees()).toBe(1);
   });
 });
