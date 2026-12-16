@@ -10,7 +10,10 @@ export const CreateVocabularyTermRequest = z.object({
 });
 export type CreateVocabularyTermRequest = z.infer<typeof CreateVocabularyTermRequest>;
 
-/** Five minutes of 16 kHz mono 16-bit WAV, base64-encoded, with room to spare. */
+/** The browser stops a recording after this long, so it always fits under `MAX_AUDIO_BASE64`. */
+export const MAX_RECORDING_SECONDS = 300;
+
+/** Five minutes of 16 kHz mono 16-bit WAV (about 9.6 MB), base64-encoded, with room to spare. */
 export const MAX_AUDIO_BASE64 = 14_000_000;
 
 /** `POST /api/voice/transcribe`: a 16 kHz mono WAV recording, base64-encoded. */

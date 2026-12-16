@@ -14,7 +14,8 @@ export class VoiceUnavailable extends Error {}
 
 const runFile: RunFile = (file, args) =>
   new Promise((resolve, reject) => {
-    execFile(file, args, { maxBuffer: 10_000_000, timeout: 120_000 }, (error, stdout) =>
+    // Ten minutes: a five-minute recording with a large model on a slow CPU can take a few minutes.
+    execFile(file, args, { maxBuffer: 10_000_000, timeout: 600_000 }, (error, stdout) =>
       error ? reject(error) : resolve(stdout),
     );
   });
@@ -39,9 +40,7 @@ export function createWhisperTranscriber(options: {
   const run = options.run ?? runFile;
   return async (wav, prompt) => {
     await access(options.model).catch(() => {
-      throw new VoiceUnavailable(
-        `No whisper model at ${options.model}. Download one (e.g. ggml-base.en.bin) and put it there, or set voice.model in config.json. See docs/running.md, "Voice input".`,
-      );
+      throw new VoiceUnavailable(`No whisper model at ${options.model}. See docs/running.md, Voice input.`);
     });
     await mkdir(options.tmpDir, { recursive: true });
     const file = join(options.tmpDir, `${randomUUID()}.wav`);
@@ -55,7 +54,7 @@ export function createWhisperTranscriber(options: {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new VoiceUnavailable(
-          `whisper.cpp isn't installed: "${options.binary}" was not found. See docs/running.md, "Voice input".`,
+          `whisper.cpp isn't installed (${options.binary} not found). See docs/running.md, Voice input.`,
         );
       }
       throw error;

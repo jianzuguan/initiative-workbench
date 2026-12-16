@@ -9,7 +9,16 @@ export type Recording = { stop(): Promise<string>; cancel(): void };
  */
 export async function startRecording(): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true } });
-  const context = new AudioContext();
+  let context: AudioContext;
+  try {
+    context = new AudioContext();
+    // Waiting for the permission prompt can use up the click's autoplay allowance, which would
+    // leave the context suspended and the recording silent.
+    await context.resume();
+  } catch (error) {
+    for (const track of stream.getTracks()) track.stop();
+    throw error;
+  }
   const source = context.createMediaStreamSource(stream);
   // ScriptProcessor is deprecated but needs no separate worklet file, and is enough for speech.
   const processor = context.createScriptProcessor(4096, 1, 1);

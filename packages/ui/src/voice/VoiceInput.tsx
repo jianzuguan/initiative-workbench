@@ -1,5 +1,5 @@
-import type { Transcript } from '@iw/shared';
-import { useEffect, useRef, useState } from 'react';
+import { MAX_RECORDING_SECONDS, type Transcript } from '@iw/shared';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, EmptyState, Icons, TranscriptChoice, VoiceButton, type VoiceState } from '../design-system/index.ts';
 import { type Recording, startRecording } from './recorder.ts';
@@ -15,33 +15,62 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
   const [chosen, setChosen] = useState<'tidy' | 'raw'>('tidy');
   const [error, setError] = useState<string>();
   const recording = useRef<Recording | undefined>(undefined);
-  useEffect(() => () => recording.current?.cancel(), []);
+  // True while the microphone is being opened, so a second click can't open a second one.
+  const starting = useRef(false);
+  const unmounted = useRef(false);
+  useEffect(
+    () => () => {
+      unmounted.current = true;
+      recording.current?.cancel();
+    },
+    [],
+  );
 
-  const toggle = async () => {
-    setError(undefined);
-    if (state === 'idle') {
-      try {
-        recording.current = await startRecording();
-        setTranscript(undefined);
-        setState('recording');
-      } catch (e) {
-        setError(`Couldn't use the microphone: ${(e as Error).message}`);
-      }
-      return;
-    }
+  // Uses refs and setters only, so it is stable and the time limit below can call it.
+  const stop = useCallback(async () => {
     const current = recording.current;
     recording.current = undefined;
     if (!current) return;
     setState('transcribing');
     try {
       const audio = await current.stop();
-      setTranscript(await api.transcribe({ audio }));
+      const heard = await api.transcribe({ audio });
+      if (unmounted.current) return;
+      setTranscript(heard);
       setChosen('tidy');
     } catch (e) {
-      setError((e as Error).message);
+      if (!unmounted.current) setError((e as Error).message);
     } finally {
-      setState('idle');
+      if (!unmounted.current) setState('idle');
     }
+  }, []);
+
+  // A recording stops itself at the limit the server accepts, so a long one is never lost.
+  useEffect(() => {
+    if (state !== 'recording') return;
+    const timer = setTimeout(() => void stop(), MAX_RECORDING_SECONDS * 1000);
+    return () => clearTimeout(timer);
+  }, [state, stop]);
+
+  const toggle = async () => {
+    if (starting.current) return;
+    setError(undefined);
+    if (state === 'idle') {
+      starting.current = true;
+      try {
+        const started = await startRecording();
+        if (unmounted.current) return started.cancel();
+        recording.current = started;
+        setTranscript(undefined);
+        setState('recording');
+      } catch (e) {
+        setError(`Couldn't use the microphone: ${(e as Error).message}`);
+      } finally {
+        starting.current = false;
+      }
+      return;
+    }
+    await stop();
   };
 
   const versions = transcript ? transcriptVersions(transcript) : [];

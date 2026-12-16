@@ -6,7 +6,7 @@ import { Button, Dialog, EmptyState, Icons, IdeaRow, TextArea } from '../design-
 import { useHotkey } from '../hotkeys.ts';
 import { VoiceInput } from '../voice/VoiceInput.tsx';
 import { appendText } from '../voice/versions.ts';
-import { ideaNote, ideasView, savesIdea } from './view.ts';
+import { ideaNote, ideasView, ideaTooLong, savesIdea } from './view.ts';
 
 /**
  * Quick idea capture: the lightbulb in the top bar, or "n" anywhere outside a text field, opens a
@@ -55,8 +55,9 @@ function IdeasBody({ ideas }: { ideas: Idea[] }) {
     mutationFn: ({ id, state }: { id: string; state: IdeaState }) => api.updateIdea(id, { state }),
     onSettled: refresh,
   });
+  const tooLong = ideaTooLong(text, heard);
   const submit = () => {
-    if (text.trim() && !save.isPending) save.mutate(text.trim());
+    if (text.trim() && !tooLong && !save.isPending) save.mutate(text.trim());
   };
   const { waiting, reviewed } = ideasView(ideas);
   const row = (idea: Idea) => (
@@ -132,11 +133,12 @@ function IdeasBody({ ideas }: { ideas: Idea[] }) {
             setHeard((before) => (before ? `${before}\n${transcript.raw}` : transcript.raw));
           }}
         />
-        <Button size="xs" variant="primary" disabled={!text.trim() || save.isPending} onClick={submit}>
+        <Button size="xs" variant="primary" disabled={!text.trim() || !!tooLong || save.isPending} onClick={submit}>
           <Icons.Idea size={12} />
           Save idea
         </Button>
       </span>
+      {tooLong && <EmptyState>{tooLong}</EmptyState>}
       {save.error && <EmptyState>Couldn't save it: {save.error.message}</EmptyState>}
       {review.error && <EmptyState>Couldn't update it: {review.error.message}</EmptyState>}
       {waiting.length ? waiting.map(row) : <EmptyState>No ideas waiting for review.</EmptyState>}

@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Transcript, VocabularyTerm } from '@iw/shared';
-import { describe, expect, it } from 'vitest';
+import { MAX_AUDIO_BASE64, type Transcript, type VocabularyTerm } from '@iw/shared';
+import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { voiceRoutes } from '../src/http/voice.ts';
 import { tidy, vocabularyPrompt } from '../src/voice/tidy.ts';
@@ -36,6 +36,17 @@ describe('tidy', () => {
     );
     expect(tidy('claudes and preclaude stay', ['Claude'])).toBe('Claudes and preclaude stay.');
     expect(tidy('use c++ and node.js', ['C++', 'Node.js'])).toBe('Use C++ and Node.js.');
+  });
+
+  it('never respaces or capitalises a vocabulary word', () => {
+    expect(tidy('iphone sync is broken. iphone again', ['iPhone'])).toBe('iPhone sync is broken. iPhone again.');
+    expect(tidy('use std::vector here', ['std::vector'])).toBe('Use std::vector here.');
+    // A number in the vocabulary doesn't match inside another word's placeholder.
+    expect(tidy('claude 1 and claude', ['Claude', '1'])).toBe('Claude 1 and Claude.');
+  });
+
+  it('does not start a new sentence after e.g. or i.e.', () => {
+    expect(tidy('fruit, e.g. apples. then i.e. pears', [])).toBe('Fruit, e.g. apples. Then i.e. pears.');
   });
 
   it('keeps numbers, quotes and existing endings intact', () => {
@@ -113,7 +124,7 @@ describe('whisper', () => {
     const error = await missing(Buffer.from('RIFF'), '').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(VoiceUnavailable);
     expect((error as Error).message).toBe(
-      'whisper.cpp isn\'t installed: "nope" was not found. See docs/running.md, "Voice input".',
+      "whisper.cpp isn't installed (nope not found). See docs/running.md, Voice input.",
     );
     const broken = createWhisperTranscriber({
       binary: 'whisper-cli',
@@ -144,7 +155,7 @@ describe('whisper', () => {
     const error = await noModel(Buffer.from('RIFF'), '').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(VoiceUnavailable);
     expect((error as Error).message).toBe(
-      `No whisper model at ${join(tmpDir, 'missing.bin')}. Download one (e.g. ggml-base.en.bin) and put it there, or set voice.model in config.json. See docs/running.md, "Voice input".`,
+      `No whisper model at ${join(tmpDir, 'missing.bin')}. See docs/running.md, Voice input.`,
     );
     expect(ran).toBe(false);
     expect(await readdir(tmpDir)).toEqual([]);
@@ -215,13 +226,34 @@ describe('voice routes', () => {
       503,
       { error: 'Install whisper' },
     ]);
+    // whisper's own error is long, so it goes to the log and the UI gets a short sentence.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     const broken = setup(async () => {
       throw new Error('bad model');
     });
     expect(await broken.call('POST', '/voice/transcribe', { audio: wav })).toEqual([
       502,
-      { error: 'Could not transcribe: bad model' },
+      { error: 'Could not transcribe: see the server log' },
     ]);
+    expect(logged).toHaveBeenCalledWith('whisper failed:', new Error('bad model'));
+    const slow = setup(async () => {
+      throw Object.assign(new Error('Command failed'), { killed: true });
+    });
+    expect(await slow.call('POST', '/voice/transcribe', { audio: wav })).toEqual([
+      502,
+      { error: 'Could not transcribe: whisper.cpp took too long' },
+    ]);
+    logged.mockRestore();
+  });
+
+  it('says a recording is too long in a short sentence, without transcribing it', async () => {
+    const s = setup();
+    expect(await s.call('POST', '/voice/transcribe', { audio: 'A'.repeat(MAX_AUDIO_BASE64 + 1) })).toEqual([
+      413,
+      { error: 'The recording is too long: five minutes at most' },
+    ]);
+    expect((await s.call('POST', '/voice/transcribe', { audio: 7 }))[0]).toBe(400);
+    expect(s.prompts).toEqual([]);
   });
 
   it('keeps a vocabulary: adds terms in order, refuses duplicates in any case, removes them', async () => {

@@ -10,9 +10,14 @@ const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function tidy(raw: string, vocabulary: string[]): string {
   let text = raw.replace(/\[[^\]]*\]|\([^)]*\)/g, ' '); // whisper's [BLANK_AUDIO], (music)…
   text = text.replace(FILLERS, '$1');
-  for (const term of vocabulary) {
-    text = text.replace(new RegExp(`(?<![\\w-])${literal(term)}(?![\\w-])`, 'gi'), term);
-  }
+  // Vocabulary words are swapped for placeholders while the rest is tidied, so spacing and
+  // capitals never touch them ("iPhone" stays iPhone at a sentence start, "std::vector" keeps its colons).
+  vocabulary.forEach((term, i) => {
+    text = text.replace(
+      new RegExp(`(?<![\\w\\uE000\\uE001-])${literal(term)}(?![\\w\\uE000\\uE001-])`, 'gi'),
+      `\uE000${i}\uE001`,
+    );
+  });
   text = text
     .replace(/\s+/g, ' ')
     .replace(/\s+([,.!?;:])/g, '$1')
@@ -22,7 +27,12 @@ export function tidy(raw: string, vocabulary: string[]): string {
     .replace(/^[\s,.;:]+/, '')
     .trim();
   if (!text) return '';
-  text = text.replace(/(^|[.!?]\s+)([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
+  // Capitalise after a sentence end, but not after "e.g." or "i.e.".
+  text = text.replace(
+    /(^|(?<!\b[a-z]\.[a-z])[.!?]\s+)([a-z])/g,
+    (_, before: string, letter: string) => before + letter.toUpperCase(),
+  );
+  text = text.replace(/\uE000(\d+)\uE001/g, (_, i: string) => vocabulary[Number(i)] ?? '');
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
