@@ -48,10 +48,11 @@ export type Entry = { name: string; description: string; render(): ReactNode };
 const noop = () => {};
 
 function TranscriptDemo() {
-  const [chosen, setChosen] = useState('tidy');
+  const [chosen, setChosen] = useState('polished');
   return (
     <TranscriptChoice
       versions={[
+        { key: 'polished', label: 'Polished by Claude', text: 'The idea: add a dark theme to the inbox.' },
         { key: 'tidy', label: 'Tidied', text: 'So the idea is to add a dark theme for the inbox.' },
         { key: 'raw', label: 'As heard', text: 'um so the idea is to add a dark theme uh for the inbox' },
       ]}

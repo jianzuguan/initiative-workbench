@@ -1,11 +1,23 @@
 import type { Transcript } from '@iw/shared';
 
-/** The versions to choose from, tidied first (the usual pick); the raw one only when it differs. Pure. */
-export function transcriptVersions(transcript: Transcript): { key: 'tidy' | 'raw'; label: string; text: string }[] {
-  const tidy = { key: 'tidy' as const, label: 'Tidied', text: transcript.tidy };
-  if (transcript.raw.trim() === transcript.tidy) return [tidy];
-  return [tidy, { key: 'raw' as const, label: 'As heard', text: transcript.raw.trim() }];
+export type VersionKey = 'tidy' | 'raw' | 'polished';
+export type Version = { key: VersionKey; label: string; text: string };
+
+/**
+ * The versions to choose from: Claude's polished one first when you asked for it, then the tidied
+ * one (the usual pick), then the raw one only when it differs from the tidied one. Pure.
+ */
+export function transcriptVersions(transcript: Transcript, polished?: string): Version[] {
+  const versions: Version[] = [];
+  if (polished !== undefined) versions.push({ key: 'polished', label: 'Polished by Claude', text: polished });
+  versions.push({ key: 'tidy', label: 'Tidied', text: transcript.tidy });
+  if (transcript.raw.trim() !== transcript.tidy)
+    versions.push({ key: 'raw', label: 'As heard', text: transcript.raw.trim() });
+  return versions;
 }
+
+/** What to send to Claude for polishing: the tidied text, or what was heard if tidying left nothing. Pure. */
+export const polishSource = (transcript: Transcript) => transcript.tidy || transcript.raw.trim();
 
 /** Adds spoken text to what is already in a box, on a new line if the box has text. Pure. */
 export function appendText(current: string, spoken: string): string {

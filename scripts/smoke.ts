@@ -332,7 +332,15 @@ try {
       const transcript = dialog.getByTestId('transcript');
       await transcript.getByText('So the idea is to add a dark theme for the inbox.').waitFor({ timeout: 10_000 });
       await transcript.getByText('um so the idea is to add a dark theme uh for the inbox').waitFor();
+      // Claude's version only on request; it is picked once it arrives, and you can still go back.
+      await transcript.getByRole('button', { name: 'Polish with Claude' }).click();
+      await transcript
+        .getByRole('button', { name: /^Polished by Claude/, pressed: true })
+        .getByText('Polished: So the idea is to add a dark theme for the inbox.')
+        .waitFor({ timeout: 10_000 });
+      assert.equal(await transcript.getByRole('button', { name: 'Polish with Claude' }).count(), 0);
       await dialog.screenshot({ path: join(root, 'test-results/voice.png') });
+      await transcript.getByRole('button', { name: /^Tidied/ }).click();
       await transcript.getByRole('button', { name: 'Use this' }).click();
       assert.equal(await ideaBox.inputValue(), 'So the idea is to add a dark theme for the inbox.');
       await dialog.getByRole('button', { name: 'Save idea' }).click();

@@ -19,7 +19,12 @@ import type {
   InboxItem,
   Initiative,
   MoveRequest,
+<<<<<<< HEAD
   PromptTemplate,
+=======
+  Polished,
+  PolishRequest,
+>>>>>>> origin/main
   Repo,
   SendMessageRequest,
   Session,
@@ -78,6 +83,7 @@ export const api = {
   keepSession: (sessionId: string) => request<Session>(`/sessions/${sessionId}/keep`, { method: 'POST', body: '{}' }),
   archiveSession: (sessionId: string) =>
     request<Session[]>(`/sessions/${sessionId}/archive`, { method: 'POST', body: '{}' }),
+  polish: (body: PolishRequest) => request<Polished>('/voice/polish', { method: 'POST', body: JSON.stringify(body) }),
   transcribe: (body: TranscribeRequest) =>
     request<Transcript>('/voice/transcribe', { method: 'POST', body: JSON.stringify(body) }),
   vocabulary: () => request<VocabularyTerm[]>('/vocabulary'),

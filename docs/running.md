@@ -75,6 +75,8 @@ The microphone button in the composer and the Ideas pop-up records in the browse
    { "voice": { "whisperBinary": "/path/to/whisper-cli", "model": "/path/to/ggml-small.en.bin", "language": "en" } }
    ```
 
+**Polish with Claude** adds a third version on request: Claude (the `haiku` model by default; set `voice.polishModel` to change it) fixes grammar, false starts and misheard words without changing what you meant. Each press uses a little of your Claude subscription, so it never runs on its own.
+
 If `whisper-cli` is missing, the button says so instead of failing silently. **Vocabulary** in the top bar holds the names and jargon you use: they are passed to whisper as a hint and their spelling is enforced in the tidied version. Audio is written to a temporary file in `~/.cache/initiative-workbench/voice/` and deleted straight after transcribing. With the fake engine, transcription returns a fixed sentence so tests need no microphone or model.
 
 ## Terminal nodes
