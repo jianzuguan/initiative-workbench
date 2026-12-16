@@ -11,6 +11,7 @@ describe('resolvePaths', () => {
       cache: '/home/zo/.cache/initiative-workbench',
       database: '/home/zo/.local/share/initiative-workbench/workbench.db',
       initiatives: '/home/zo/.local/share/initiative-workbench/initiatives',
+      worktrees: '/home/zo/.local/share/initiative-workbench/worktrees',
       whisper: '/home/zo/.local/share/initiative-workbench/whisper',
       voiceTmp: '/home/zo/.cache/initiative-workbench/voice',
     });

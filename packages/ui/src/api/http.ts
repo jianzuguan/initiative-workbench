@@ -1,6 +1,7 @@
 import type {
   AnswerRequest,
   BranchSessionRequest,
+  CloseWorktreeRequest,
   CreateDirectionRequest,
   CreateFeatureRequest,
   CreateGroupRequest,
@@ -33,6 +34,8 @@ import type {
   UpdatePromptTemplateRequest,
   VocabularyTerm,
   WorkItem,
+  Worktree,
+  WorktreeClosePreview,
 } from '@iw/shared';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -70,6 +73,14 @@ export const api = {
   repos: () => request<Repo[]>('/repos'),
   createRepo: (body: Omit<CreateRepoRequest, 'defaultBranch'> & { defaultBranch?: string }) =>
     request<Repo>('/repos', { method: 'POST', body: JSON.stringify(body) }),
+  createWorktree: (workItemId: string) =>
+    request<Worktree>(`/work-items/${workItemId}/worktree`, { method: 'POST', body: '{}' }),
+  closePreview: (worktreeId: string) => request<WorktreeClosePreview>(`/worktrees/${worktreeId}/close`),
+  closeWorktree: (worktreeId: string, body: CloseWorktreeRequest) =>
+    request<{ worktree: Worktree; deletedFolder: boolean; archived: Session[] }>(`/worktrees/${worktreeId}/close`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   createWorkItem: (body: CreateWorkItemRequest) =>
     request<WorkItem>('/work-items', { method: 'POST', body: JSON.stringify(body) }),
   refreshWorkItem: (id: string) => request<WorkItem>(`/work-items/${id}/refresh`, { method: 'POST', body: '{}' }),

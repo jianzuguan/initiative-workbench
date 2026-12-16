@@ -47,6 +47,7 @@ import {
 import { linkWorktree, listSessionWorktrees, unlinkWorktree } from '../store/session-worktrees.ts';
 import { getSession, listSessions, nextOrder } from '../store/sessions.ts';
 import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems } from '../store/work-items.ts';
+import { reopenRegisteredWorktree } from '../store/worktree-close.ts';
 
 export type OrganizationDeps = {
   db: Db;
@@ -214,14 +215,18 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     return changed(c, createRepo(db, { id: randomUUID(), path, remoteUrl, defaultBranch, label }), 201);
   });
 
-  // Registers a worktree that already exists. Creating one with git is a later milestone.
+  // Registers a worktree that already exists (the app makes its own with POST /work-items/:id/worktree).
   api.post('/worktrees', async (c) => {
     const body = await parse(c, CreateWorktreeRequest);
     if (!body.ok) return body.response;
     const { repoId, path, branch, label = branch } = body.data;
     if (!getRepo(db, repoId)) return c.json({ error: 'Unknown repo' }, 400);
-    if (getWorktreeByPath(db, path)) return c.json({ error: 'Worktree already registered' }, 409);
-    const worktree = createWorktree(db, { id: randomUUID(), repoId, path, branch, label, createdByApp: false });
+    const before = getWorktreeByPath(db, path);
+    if (before && !before.removedAt) return c.json({ error: 'Worktree already registered' }, 409);
+    // A closed one at that path is opened again (paths are unique), as a registered worktree.
+    const worktree = before
+      ? reopenRegisteredWorktree(db, before.id, { repoId, branch, label })
+      : createWorktree(db, { id: randomUUID(), repoId, path, branch, label, createdByApp: false });
     return changed(c, worktree, 201);
   });
 
@@ -232,9 +237,9 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     const feature = getFeature(db, featureId);
     if (!feature || feature.closedAt) return c.json({ error: 'Unknown or closed feature' }, 400);
     if (!getRepo(db, repoId)) return c.json({ error: 'Unknown repo' }, 400);
-    if (worktreeId && getWorktree(db, worktreeId)?.repoId !== repoId) {
-      return c.json({ error: 'Worktree must belong to the repo' }, 400);
-    }
+    const worktree = worktreeId ? getWorktree(db, worktreeId) : undefined;
+    if (worktreeId && worktree?.repoId !== repoId) return c.json({ error: 'Worktree must belong to the repo' }, 400);
+    if (worktree?.removedAt) return c.json({ error: 'That worktree is closed' }, 400);
     if (stackedOnWorkItemId && getWorkItem(db, stackedOnWorkItemId)?.featureId !== featureId) {
       return c.json({ error: 'A work item can only stack on one in the same feature' }, 400);
     }
@@ -271,7 +276,9 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
 
   api.post('/sessions/:id/worktrees/:worktreeId', (c) => {
     const { id, worktreeId } = c.req.param();
-    if (!getSession(db, id) || !getWorktree(db, worktreeId)) return c.json({ error: 'Not found' }, 404);
+    const worktree = getWorktree(db, worktreeId);
+    if (!getSession(db, id) || !worktree) return c.json({ error: 'Not found' }, 404);
+    if (worktree.removedAt) return c.json({ error: 'That worktree is closed' }, 400);
     linkWorktree(db, id, worktreeId);
     return changed(c, listSessionWorktrees(db, id));
   });

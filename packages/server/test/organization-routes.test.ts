@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
-import { sessions } from '../src/db/schema.ts';
+import { sessions, worktrees } from '../src/db/schema.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
 import { organizationRoutes, slugify } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
@@ -415,6 +415,27 @@ describe('error responses', () => {
     expect(await call('POST', '/worktrees', body)).toEqual(error('Worktree already registered', 409));
     const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
     expect(await call('POST', `/sessions/${s.id}/worktrees/nope`)).toEqual(error('Not found', 404));
+  });
+
+  it('registers a closed worktree again in the same record, and keeps closed ones out of use', async () => {
+    const repo = (await call<{ id: string }>('POST', '/repos', { path: '/r' })).json;
+    const first = (await call<Worktree>('POST', '/worktrees', { repoId: repo.id, path: '/w', branch: 'b' })).json;
+    db.update(worktrees).set({ removedAt: '2026-12-16T00:00:00.000Z', createdByApp: true }).run();
+    const s = (await call<Session>('POST', '/sessions', { title: 's' })).json;
+    expect(await call('POST', `/sessions/${s.id}/worktrees/${first.id}`)).toEqual(
+      error('That worktree is closed', 400),
+    );
+    const feature = (
+      await call<Feature>('POST', '/features', { initiativeId: (await newInitiative('x')).id, name: 'f' })
+    ).json;
+    const onClosed = { featureId: feature.id, repoId: repo.id, branch: 'b', worktreeId: first.id };
+    expect(await call('POST', '/work-items', onClosed)).toEqual(error('That worktree is closed', 400));
+
+    const again = await call<Worktree>('POST', '/worktrees', { repoId: repo.id, path: '/w', branch: 'c', label: 'C' });
+    expect(again.status).toBe(201);
+    expect(again.json).toMatchObject({ id: first.id, branch: 'c', label: 'C', removedAt: null, createdByApp: false });
+    expect((await call('POST', `/sessions/${s.id}/worktrees/${first.id}`)).status).toBe(200);
+    expect((await call('POST', '/work-items', onClosed)).status).toBe(201);
   });
 });
 

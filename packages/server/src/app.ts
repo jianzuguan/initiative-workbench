@@ -9,6 +9,7 @@ import pkg from '../package.json' with { type: 'json' };
 import type { Config } from './config.ts';
 import type { Db } from './db/open.ts';
 import type { EngineAdapter } from './engines/types.ts';
+import { type RunGit, runGit } from './git/worktrees.ts';
 import { runGh } from './github/gh.ts';
 import { type GhRunner, PrPoller } from './github/pr-poller.ts';
 import { refuseRequest } from './http/guard.ts';
@@ -18,9 +19,11 @@ import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
 import { templateRoutes } from './http/templates.ts';
 import { voiceRoutes } from './http/voice.ts';
+import { workspaceRoutes } from './http/workspaces.ts';
 import { withoutResearchReview } from './inbox/research.ts';
 import { inboxChanges } from './inbox/rules.ts';
 import type { Paths } from './paths.ts';
+import { archiveSession } from './store/branch.ts';
 import { listEvents } from './store/events.ts';
 import { applyInboxChanges, expireAllRequests } from './store/inbox.ts';
 import { getSession, markInterruptedSessions } from './store/sessions.ts';
@@ -37,6 +40,8 @@ export type AppDeps = {
   engine: EngineAdapter;
   uiDist?: string;
   gh?: GhRunner;
+  /** Runs git for worktrees; defaults to the git on PATH. */
+  git?: RunGit;
   /** Speech to text; defaults to whisper.cpp from config.json (a fixed sentence with the fake engine). */
   transcribe?: Transcriber;
   /** Starts terminal shells; defaults to real pseudo-terminals with this process's environment. */
@@ -126,6 +131,25 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       transcribe: deps.transcribe ?? transcriberFor(deps.config, deps.paths),
       complete: (system, prompt) => deps.engine.complete({ system, prompt, model: deps.config.voice.polishModel }),
+    }),
+  );
+  app.route(
+    '/api',
+    workspaceRoutes({
+      db: deps.db,
+      git: deps.git ?? runGit,
+      worktreesRoot: deps.paths.worktrees,
+      // The same as the Archive button: out of the tree, processes and terminals stopped.
+      archive: async (sessionId) => {
+        const changed = archiveSession(deps.db, sessionId, new Date().toISOString());
+        await Promise.all(changed.map((s) => registry.retire(s.id)));
+        for (const s of changed) {
+          terminals.kill(s.id);
+          hub.broadcastSession(s);
+        }
+        return changed;
+      },
+      onTreeChanged: () => hub.broadcastTree(),
     }),
   );
   app.route('/api', templateRoutes({ db: deps.db }));

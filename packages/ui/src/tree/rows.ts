@@ -29,6 +29,8 @@ export type Row = {
   directionState?: DirectionState;
   /** For a work item row: its PR, if GitHub has one for the branch. */
   pr?: Pick<WorkItem, 'prNumber' | 'prUrl' | 'prState'>;
+  /** For a work item row: its open worktree, if it has one. */
+  worktreeId?: string | null;
   /** The initiative this row belongs to (null for Unsorted), for creating things under it. */
   initiativeId: string | null;
   /** The key of the row this one sits under; null at the top level. */
@@ -119,6 +121,7 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
         depth: depth + 1,
         label: w.branch,
         pr,
+        worktreeId: w.worktreeId,
         initiativeId,
         parentKey: key,
       });
