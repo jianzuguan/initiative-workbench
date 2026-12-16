@@ -1,6 +1,6 @@
-import type { FeatureStatus, MoveRequest, Session, StatusCounts, Tree, TreeGroup } from '@iw/shared';
+import type { FeatureStatus, MoveRequest, Session, StatusCounts, Tree, TreeGroup, WorkItem } from '@iw/shared';
 
-export type NodeKind = 'initiative' | 'group' | 'feature' | 'session' | 'unsorted';
+export type NodeKind = 'initiative' | 'group' | 'feature' | 'workItem' | 'session' | 'unsorted';
 
 /** One visible line of the initiative tree. */
 export type Row = {
@@ -15,6 +15,8 @@ export type Row = {
   counts?: StatusCounts;
   status?: Session['status'];
   featureStatus?: FeatureStatus;
+  /** For a work item row: its PR, if GitHub has one for the branch. */
+  pr?: Pick<WorkItem, 'prNumber' | 'prUrl' | 'prState'>;
   /** The initiative this row belongs to (null for Unsorted), for creating things under it. */
   initiativeId: string | null;
   /** The key of the row this one sits under; null at the top level. */
@@ -27,7 +29,8 @@ export const UNSORTED_KEY = 'unsorted:';
 
 /**
  * Flattens the tree into the rows to draw, skipping the children of collapsed nodes. Pure.
- * Under an initiative: groups, then features, then its own sessions. Unsorted comes last,
+ * Under an initiative: groups, then features, then its own sessions. Under a feature: its branches (work items),
+ * then its sessions. Unsorted comes last,
  * and only when it holds sessions.
  */
 export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
@@ -93,7 +96,21 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
         initiativeId: id,
         parentKey: key,
       });
-      if (fexpanded) sessions(f.sessions, 2, id, fkey);
+      if (!fexpanded) continue;
+      for (const w of f.workItems) {
+        const pr = { prNumber: w.prNumber, prUrl: w.prUrl, prState: w.prState };
+        rows.push({
+          key: `workItem:${w.id}`,
+          kind: 'workItem',
+          id: w.id,
+          depth: 2,
+          label: w.branch,
+          pr,
+          initiativeId: id,
+          parentKey: fkey,
+        });
+      }
+      sessions(f.sessions, 2, id, fkey);
     }
     sessions(node.sessions, 1, id, key);
   }
@@ -163,7 +180,8 @@ export function dropMove(
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const dragged = byKey.get(draggedKey);
   const target = byKey.get(targetKey);
-  if (!dragged || !target || dragged.key === target.key || dragged.kind === 'unsorted') return undefined;
+  if (!dragged || !target || dragged.key === target.key) return undefined;
+  if (dragged.kind === 'unsorted' || dragged.kind === 'workItem') return undefined;
   const kind = dragged.kind;
   // The server counts only sessions really placed in Unsorted, not ones that landed there when their place was archived.
   const under = (parentKey: string | null) =>
@@ -175,7 +193,7 @@ export function dropMove(
   if (position === 'inside') {
     const allowed =
       kind === 'session'
-        ? target.kind !== 'session'
+        ? target.kind !== 'session' && target.kind !== 'workItem'
         : kind === 'group' &&
           (target.kind === 'initiative' || target.kind === 'group') &&
           target.initiativeId === dragged.initiativeId &&

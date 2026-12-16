@@ -1,4 +1,4 @@
-import type { Session, SessionStatus, StatusCounts, Tree, TreeGroup } from '@iw/shared';
+import type { Session, SessionStatus, StatusCounts, Tree, TreeGroup, WorkItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { collapseOthers, dropMove, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
 
@@ -290,5 +290,55 @@ describe('dropMove', () => {
     expect(dropMove(withOrphan, 'session:s-i', UNSORTED_KEY, 'inside')).toMatchObject({ index: 2 });
     expect(dropMove(withOrphan, 'session:s-i', 'session:s-o', 'before')).toBeUndefined();
     expect(dropMove(withOrphan, 'session:s-o', 'feature:f', 'inside')).toMatchObject({ id: 's-o', parentId: 'f' });
+  });
+});
+
+describe('work items', () => {
+  const item = (id: string, branch: string, pr: Partial<WorkItem> = {}): WorkItem => ({
+    id,
+    featureId: 'f',
+    repoId: 'r',
+    worktreeId: null,
+    branch,
+    stackedOnWorkItemId: null,
+    prNumber: null,
+    prUrl: null,
+    prState: null,
+    prCheckedAt: null,
+    order: 0,
+    ...pr,
+  });
+  const withItems: Tree = structuredClone(tree);
+  const feature = withItems.initiatives[0]?.features[0];
+  if (feature) {
+    feature.workItems = [
+      item('w1', 'feat/a', { prNumber: 7, prUrl: 'https://x/pull/7', prState: 'approved' }),
+      item('w2', 'feat/b'),
+    ];
+  }
+  const rows = toRows(withItems, new Set());
+
+  it('lists a feature’s branches before its sessions, labelled by branch with their PR', () => {
+    const under = rows.filter((r) => r.parentKey === 'feature:f').map((r) => `${r.depth}:${r.key}:${r.label}`);
+    expect(under).toEqual(['2:workItem:w1:feat/a', '2:workItem:w2:feat/b', '2:session:s-f:t-s-f']);
+    expect(rows.find((r) => r.key === 'workItem:w1')).toMatchObject({
+      kind: 'workItem',
+      id: 'w1',
+      initiativeId: 'i',
+      pr: { prNumber: 7, prUrl: 'https://x/pull/7', prState: 'approved' },
+    });
+    expect(rows.find((r) => r.key === 'workItem:w2')?.pr).toEqual({ prNumber: null, prUrl: null, prState: null });
+  });
+
+  it('hides branches with their collapsed feature', () => {
+    expect(toRows(withItems, new Set(['feature:f'])).some((r) => r.kind === 'workItem')).toBe(false);
+  });
+
+  it('never drags a branch, nor drops anything inside one', () => {
+    expect(dropMove(withItems, 'workItem:w1', 'workItem:w2', 'after')).toBeUndefined();
+    expect(dropMove(withItems, 'workItem:w1', 'feature:f', 'inside')).toBeUndefined();
+    expect(dropMove(withItems, 'session:s-i', 'workItem:w1', 'inside')).toBeUndefined();
+    expect(dropMove(withItems, 'session:s-i', 'workItem:w1', 'before')).toBeUndefined();
+    expect(dropMove(withItems, 'session:s-i', 'session:s-f', 'before')).toMatchObject({ parentId: 'f', index: 0 });
   });
 });

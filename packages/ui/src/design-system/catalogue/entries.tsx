@@ -12,9 +12,11 @@ import {
   LiveDraft,
   Message,
   Panel,
+  PrBadge,
   ResizableGroup,
   ResizablePanel,
   ResizeHandle,
+  Select,
   StatusBadge,
   StatusCounts,
   StatusDot,
@@ -122,6 +124,33 @@ export const entries: Entry[] = [
           <FeatureStatusBadge key={status} status={status} />
         ))}
       </span>
+    ),
+  },
+  {
+    name: 'PrBadge',
+    description: 'A branch\'s PR number and state, linking to GitHub; "no PR" until there is one.',
+    render: () => (
+      <span className="flex flex-wrap gap-2">
+        <PrBadge number={null} url={null} state={null} />
+        {(['draft', 'open', 'review_requested', 'approved', 'changes_requested', 'merged', 'closed'] as const).map(
+          (state, i) => (
+            <PrBadge key={state} number={40 + i} url="https://github.com" state={state} />
+          ),
+        )}
+      </span>
+    ),
+  },
+  {
+    name: 'Select',
+    description: 'A compact native dropdown, for picking one of a few things (e.g. a repo).',
+    render: () => (
+      <Select
+        aria-label="Repo"
+        options={[
+          { value: 'a', label: 'initiative-workbench' },
+          { value: 'b', label: 'dotfiles' },
+        ]}
+      />
     ),
   },
   {
