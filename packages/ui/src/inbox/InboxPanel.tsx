@@ -2,14 +2,27 @@ import type { AnswerRequest, InboxItem, Session } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
-import { Button, EmptyState, Icons, InboxCard, InboxList, KeyHints, Panel, TextInput } from '../design-system/index.ts';
+import {
+  Button,
+  EmptyState,
+  Icons,
+  InboxCard,
+  InboxList,
+  KeyHints,
+  Panel,
+  ResearchNote,
+  TextInput,
+} from '../design-system/index.ts';
 import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from './keys.ts';
+import { researchMessage } from './research.ts';
 import { inboxView } from './view.ts';
 
 type Action = { item: InboxItem } & (
   | { kind: 'answer'; answer: AnswerRequest }
   | { kind: 'snooze'; minutes: number }
   | { kind: 'done' }
+  | { kind: 'research' }
+  | { kind: 'send'; text: string }
 );
 
 /** The queue of things waiting for you, oldest first; snoozed ones sink to the bottom until they wake. */
@@ -22,6 +35,8 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
     mutationFn: async (action: Action): Promise<void> => {
       if (action.kind === 'answer') await api.answer(action.item.id, action.answer);
       else if (action.kind === 'snooze') await api.snooze(action.item.id, action.minutes);
+      else if (action.kind === 'research') await api.research(action.item.id);
+      else if (action.kind === 'send') await api.send(action.item.sessionId, { text: action.text });
       else await api.done(action.item.id);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['inbox'] }),
@@ -64,6 +79,7 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
     if (!selected) return;
     if (command.kind === 'open') return onOpen(selected.sessionId);
     if (act.isPending) return;
+    if (command.kind === 'research') return act.mutate({ item: selected, kind: 'research' });
     // The item leaves (or, snoozed, sinks to the bottom): carry on with the next one.
     setSelectedId(neighbour(ids, selected.id));
     setFocusSignal((n) => n + 1);
@@ -83,7 +99,7 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
       type={item.type}
       session={title(item.sessionId)}
       summary={item.summary}
-      detail={item.payload.type === 'permission' ? item.payload.reason : undefined}
+      detail={detail(item, onOpen)}
       onOpen={() => onOpen(item.sessionId)}
       selected={item.id === current}
       onSelect={() => setSelectedId(item.id)}
@@ -96,6 +112,16 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
             busy={act.isPending}
             onAnswer={(answer) => act.mutate({ item, kind: 'answer', answer })}
           />
+          {item.research?.answer && (item.type === 'review' || item.type === 'error') && (
+            <Button
+              size="xs"
+              disabled={act.isPending}
+              onClick={() => act.mutate({ item, kind: 'send', text: researchMessage(item.research?.answer ?? '') })}
+            >
+              <Icons.Send size={12} />
+              Send to session
+            </Button>
+          )}
           {(item.type === 'review' || item.type === 'error') && (
             <>
               <Button size="xs" onClick={() => onOpen(item.sessionId)}>
@@ -106,6 +132,18 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
                 Done
               </Button>
             </>
+          )}
+          {!item.research && (
+            <Button
+              size="xs"
+              variant="ghost"
+              aria-label={`Research: ${item.summary}`}
+              disabled={act.isPending}
+              onClick={() => act.mutate({ item, kind: 'research' })}
+            >
+              <Icons.Research size={12} />
+              Research
+            </Button>
           )}
           {item.state === 'open' && (
             <Button
@@ -143,6 +181,7 @@ export function InboxPanel({ onOpen }: { onOpen(sessionId: string): void }) {
 function Answers({ item, busy, onAnswer }: { item: InboxItem; busy: boolean; onAnswer(answer: AnswerRequest): void }) {
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const { payload } = item;
+  const suggestion = item.research?.answer;
   if (payload.type === 'permission') {
     const decide = (decision: 'allow' | 'deny', remember = false) =>
       onAnswer({ kind: 'permission', decision, ...(remember ? { remember } : {}) });
@@ -195,6 +234,12 @@ function Answers({ item, busy, onAnswer }: { item: InboxItem; busy: boolean; onA
           />
         ),
       )}
+      {suggestion && questions.length === 1 && questions[0] && !questions[0].options.length && (
+        <Button size="xs" onClick={() => setChosen({ [questions[0]?.question ?? '']: suggestion })}>
+          <Icons.Research size={12} />
+          Use research
+        </Button>
+      )}
       {!(questions.length === 1 && questions[0]?.options.length) && (
         <Button
           size="xs"
@@ -205,6 +250,21 @@ function Answers({ item, busy, onAnswer }: { item: InboxItem; busy: boolean; onA
           <Icons.Send size={12} />
           Answer
         </Button>
+      )}
+    </>
+  );
+}
+
+/** Under the summary: a permission's reason, and what research found. */
+function detail(item: InboxItem, onOpen: (sessionId: string) => void) {
+  const reason = item.payload.type === 'permission' ? item.payload.reason : undefined;
+  const { research } = item;
+  if (!reason && !research) return undefined;
+  return (
+    <>
+      {reason}
+      {research && (
+        <ResearchNote title={research.title} answer={research.answer} onOpen={() => onOpen(research.sessionId)} />
       )}
     </>
   );

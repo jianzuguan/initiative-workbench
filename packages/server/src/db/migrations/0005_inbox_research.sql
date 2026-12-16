@@ -1,0 +1,1 @@
+ALTER TABLE `inbox_items` ADD `research_session_id` text REFERENCES sessions(id);

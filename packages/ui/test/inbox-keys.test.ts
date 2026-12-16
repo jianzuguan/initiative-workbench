@@ -1,6 +1,7 @@
 import type { InboxItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { INBOX_KEYS, inboxCommand, keepSelection, moveSelection, neighbour } from '../src/inbox/keys.ts';
+import { researchMessage } from '../src/inbox/research.ts';
 
 const item = (payload: InboxItem['payload'], more: Partial<InboxItem> = {}): InboxItem => ({
   id: 'x',
@@ -10,6 +11,7 @@ const item = (payload: InboxItem['payload'], more: Partial<InboxItem> = {}): Inb
   payload,
   state: 'open',
   snoozedUntil: null,
+  research: null,
   createdAt: 't',
   ...more,
 });
@@ -84,6 +86,16 @@ describe('inboxCommand', () => {
     expect(inboxCommand(press('1'), question([]))).toBeUndefined();
   });
 
+  it('starts research with r, once', () => {
+    expect(inboxCommand(press('r'), permission)).toEqual({ kind: 'research' });
+    expect(inboxCommand(press('r'), review)).toEqual({ kind: 'research' });
+    const researched = {
+      ...review,
+      research: { sessionId: 'r', title: 't', status: 'working' as const, answer: null },
+    };
+    expect(inboxCommand(press('r'), researched)).toBeUndefined();
+  });
+
   it('marks a review or an error done with e', () => {
     expect(inboxCommand(press('e'), review)).toEqual({ kind: 'done' });
     expect(inboxCommand(press('e'), item({ type: 'error', code: 'x', message: 'boom' }))).toEqual({ kind: 'done' });
@@ -91,7 +103,7 @@ describe('inboxCommand', () => {
   });
 
   it('documents every key it handles', () => {
-    expect(INBOX_KEYS.map(([key]) => key)).toEqual(['j / k', 'Enter', 'y / n', '1–9', 'e', 's', 'i']);
+    expect(INBOX_KEYS.map(([key]) => key)).toEqual(['j / k', 'Enter', 'y / n', '1–9', 'e', 's', 'r', 'i']);
   });
 });
 
@@ -135,5 +147,11 @@ describe('neighbour', () => {
     expect(neighbour(['a', 'b', 'c'], 'c')).toBe('b');
     expect(neighbour(['a'], 'a')).toBeUndefined();
     expect(neighbour(['a', 'b'], 'gone')).toBe('a');
+  });
+});
+
+describe('researchMessage', () => {
+  it('says the research came from a side session', () => {
+    expect(researchMessage('Use SQLite.')).toBe('Here is what a side session found out:\n\nUse SQLite.');
   });
 });

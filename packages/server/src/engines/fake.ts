@@ -6,6 +6,9 @@ import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession } from '.
  * as a live draft → success → idle. An interrupt ends the turn at the next step as `interrupted`.
  * A message containing "[ask]" makes the tool call wait for a permission answer first.
  */
+/** The most steps the live draft of one answer takes. */
+export const DRAFT_STEPS = 6;
+
 export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdapter {
   let forks = 0;
   const delay = () => new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0));
@@ -70,7 +73,9 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
           ]);
           const answer = allowed ? `You said: ${text}` : 'I was not allowed to echo that.';
           const words = answer.split(' ');
-          for (let i = 1; i <= words.length; i++) {
+          // Word by word, but a long answer in at most DRAFT_STEPS steps so it doesn't take ages.
+          const chunk = Math.ceil(words.length / DRAFT_STEPS);
+          for (let i = chunk; i < words.length + chunk; i += chunk) {
             if (await step()) return;
             onDraft?.(words.slice(0, i).join(' '));
           }

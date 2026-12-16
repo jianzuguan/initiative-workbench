@@ -6,7 +6,8 @@ export type InboxCommand =
   | { kind: 'open' }
   | { kind: 'answer'; answer: AnswerRequest }
   | { kind: 'done' }
-  | { kind: 'snooze' };
+  | { kind: 'snooze' }
+  | { kind: 'research' };
 
 export type KeyPress = { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean };
 
@@ -18,6 +19,7 @@ export const INBOX_KEYS: [string, string][] = [
   ['1–9', 'pick an option'],
   ['e', 'done'],
   ['s', 'snooze 1h'],
+  ['r', 'research it'],
   ['i', 'jump to the inbox'],
 ];
 
@@ -33,6 +35,7 @@ export function inboxCommand(press: KeyPress, item: InboxItem | undefined): Inbo
   if (!item) return undefined;
   if (key === 'Enter' || key === 'o') return { kind: 'open' };
   if (key === 's') return item.state === 'open' ? { kind: 'snooze' } : undefined;
+  if (key === 'r') return item.research ? undefined : { kind: 'research' };
   const { payload } = item;
   // "Always allow" lasts, so it stays a deliberate click on the card, not a key.
   if (payload.type === 'permission') {

@@ -1,13 +1,20 @@
-import { AnswerRequest, SnoozeRequest } from '@iw/shared';
+import { randomUUID } from 'node:crypto';
+import { AnswerRequest, type Session, SnoozeRequest } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
-import { getInboxItem, listInbox, resolveInboxItem, snoozeInboxItem } from '../store/inbox.ts';
+import { latestAnswer, researchPrompt } from '../inbox/research.ts';
+import { listEvents } from '../store/events.ts';
+import { getInboxItem, listInbox, resolveInboxItem, setResearchSession, snoozeInboxItem } from '../store/inbox.ts';
+import { createSession, getSession, nextOrder, siblingSessions } from '../store/sessions.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type InboxDeps = {
   db: Db;
   registry: Pick<SupervisorRegistry, 'get'>;
   onInboxChanged(): void;
+  /** The engine new research sessions run on. */
+  engine: string;
+  onSessionCreated(session: Session): void;
   now?: () => Date;
 };
 
@@ -58,6 +65,39 @@ export function inboxRoutes(deps: InboxDeps): Hono {
     snoozeInboxItem(deps.db, item.id, until);
     deps.onInboxChanged();
     return c.json({ snoozedUntil: until });
+  });
+
+  // Starts a side session that looks into the item, next to the session it came from. Its answer
+  // shows on the card; nothing goes back to the waiting session unless you send it.
+  api.post('/inbox/:id/research', async (c) => {
+    const item = live(c.req.param('id'));
+    if (!item) return c.json({ error: 'Not found or already closed' }, 404);
+    if (item.research) return c.json({ error: 'This is already being researched' }, 409);
+    const parent = getSession(deps.db, item.sessionId);
+    if (!parent) return c.json({ error: 'Not found or already closed' }, 404);
+    const lastAnswer = latestAnswer(listEvents(deps.db, parent.id).map((e) => e.body));
+    const placement = {
+      initiativeId: parent.initiativeId,
+      directionId: parent.directionId,
+      groupId: parent.groupId,
+      featureId: parent.featureId,
+    };
+    const session = createSession(deps.db, {
+      id: randomUUID(),
+      engine: deps.engine,
+      title: `Research: ${item.summary}`.slice(0, 200),
+      cwd: parent.cwd,
+      ...placement,
+      order: nextOrder(siblingSessions(deps.db, placement)),
+    });
+    setResearchSession(deps.db, item.id, session.id);
+    deps.onSessionCreated(session);
+    deps.registry
+      .get(session.id)
+      ?.send(researchPrompt(item, { title: parent.title, lastAnswer }))
+      .catch((error: unknown) => console.error('research send failed', error));
+    deps.onInboxChanged();
+    return c.json(getInboxItem(deps.db, item.id), 201);
   });
 
   api.post('/inbox/:id/done', (c) => {

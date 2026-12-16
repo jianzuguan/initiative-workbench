@@ -10,6 +10,7 @@ const item = (id: string, type: InboxItem['type'], createdAt: string, more: Part
   payload: { type: 'review' },
   state: 'open',
   snoozedUntil: null,
+  research: null,
   createdAt,
   ...more,
 });

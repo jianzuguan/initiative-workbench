@@ -17,6 +17,7 @@ import {
   Message,
   Panel,
   PrBadge,
+  ResearchNote,
   ResizableGroup,
   ResizablePanel,
   ResizeHandle,
@@ -214,6 +215,20 @@ export const entries: Entry[] = [
       <InboxList>
         <InboxCard type="review" session="Session" summary="Finished" actions={null} onOpen={() => {}} />
       </InboxList>
+    ),
+  },
+  {
+    name: 'ResearchNote',
+    description: 'What a side session found out about an inbox item, or that it is still looking. Click to open it.',
+    render: () => (
+      <span className="flex flex-col gap-2">
+        <ResearchNote title="Research: Bash: rm -rf build" answer={null} onOpen={() => {}} />
+        <ResearchNote
+          title="Research: Bash: rm -rf build"
+          answer={'It deletes the **build** folder, which `pnpm build` recreates. Safe to allow.'}
+          onOpen={() => {}}
+        />
+      </span>
     ),
   },
   {

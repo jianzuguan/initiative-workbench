@@ -29,6 +29,7 @@ export {
   Plus,
   RefreshCw as Refresh,
   Search,
+  Search as Research,
   Send,
   Settings,
   ShieldAlert as Permission,

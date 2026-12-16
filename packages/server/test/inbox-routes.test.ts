@@ -1,10 +1,11 @@
-import type { EngineEventBody, InboxItem } from '@iw/shared';
+import type { EngineEventBody, InboxItem, Session } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
-import { inboxItems } from '../src/db/schema.ts';
+import { inboxItems, initiatives, sessions } from '../src/db/schema.ts';
 import type { AnswerPayload } from '../src/engines/types.ts';
 import { inboxRoutes } from '../src/http/inbox.ts';
 import { inboxChanges } from '../src/inbox/rules.ts';
+import { appendEvents } from '../src/store/events.ts';
 import { applyInboxChanges, listInbox } from '../src/store/inbox.ts';
 import { createSession } from '../src/store/sessions.ts';
 import type { SessionSupervisor } from '../src/supervisor/session-supervisor.ts';
@@ -13,6 +14,8 @@ function setup(answer: (requestId: string, response: AnswerPayload) => Promise<v
   const db = openDb(':memory:');
   createSession(db, { id: 's', engine: 'fake', title: 's', cwd: '/' });
   const answers: unknown[] = [];
+  const sent: [string, string][] = [];
+  const created: Session[] = [];
   let changes = 0;
   const app = inboxRoutes({
     db,
@@ -25,11 +28,17 @@ function setup(answer: (requestId: string, response: AnswerPayload) => Promise<v
                 await answer(requestId, response);
               },
             } as unknown as SessionSupervisor)
-          : undefined,
+          : ({
+              send: async (text: string) => {
+                sent.push([id, text]);
+              },
+            } as unknown as SessionSupervisor),
     },
     onInboxChanged: () => {
       changes += 1;
     },
+    engine: 'fake',
+    onSessionCreated: (session) => created.push(session),
     now: () => new Date('2026-12-16T10:00:00.000Z'),
   });
   const raise = (sessionId: string, body: Parameters<typeof inboxChanges>[0]['body']) => {
@@ -50,7 +59,7 @@ function setup(answer: (requestId: string, response: AnswerPayload) => Promise<v
     return [response.status, await response.json()];
   };
   const list = async () => (await (await app.request('/inbox')).json()) as InboxItem[];
-  return { db, app, answers, raise, post, list, changes: () => changes };
+  return { db, app, answers, sent, created, raise, post, list, changes: () => changes };
 }
 
 const permission = { type: 'permission', requestId: 'p1', toolName: 'Bash', input: { command: 'ls' } } as const;
@@ -141,7 +150,13 @@ describe('inbox routes', () => {
 
   it('uses the real clock by default', async () => {
     const db = openDb(':memory:');
-    const app = inboxRoutes({ db, registry: { get: () => undefined }, onInboxChanged: () => {} });
+    const app = inboxRoutes({
+      db,
+      registry: { get: () => undefined },
+      onInboxChanged: () => {},
+      engine: 'fake',
+      onSessionCreated: () => {},
+    });
     createSession(db, { id: 's', engine: 'fake', title: 's', cwd: '/' });
     applyInboxChanges(
       db,
@@ -185,5 +200,82 @@ describe('inbox routes', () => {
     const asked = s.raise('s', permission);
     expect((await s.post(`/inbox/${asked.id}/done`, {}))[0]).toBe(400);
     expect(await s.post('/inbox/nope/done', {})).toEqual([404, { error: 'Not found or already closed' }]);
+  });
+});
+
+describe('research this', () => {
+  it('starts a side session next to the item’s session, asks it, and shows it on the card', async () => {
+    const s = setup();
+    s.db.update(sessions).set({ title: 'Fix login', cwd: '/w/app', initiativeId: null }).run();
+    appendEvents(s.db, 's', {
+      bodies: [
+        { type: 'user_message', text: 'go' },
+        { type: 'text', messageId: 'm', text: 'Done before', fromSubagent: false },
+        { type: 'final', result: 'success' },
+      ],
+    });
+    const item = s.raise('s', permission);
+    const before = s.changes();
+    const [status, body] = await s.post(`/inbox/${item.id}/research`, {});
+    expect(status).toBe(201);
+    const [session] = s.created;
+    expect(session).toMatchObject({ title: 'Research: Bash: ls', cwd: '/w/app', engine: 'fake', kind: 'main' });
+    expect(body).toMatchObject({
+      id: item.id,
+      research: { sessionId: session?.id, title: 'Research: Bash: ls', status: 'idle', answer: null },
+    });
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0]?.[0]).toBe(session?.id);
+    expect(s.sent[0]?.[1]).toContain('"Fix login"');
+    expect(s.sent[0]?.[1]).toContain('Done before');
+    expect(s.changes()).toBe(before + 1);
+    // Its answer shows once a turn finishes.
+    appendEvents(s.db, session?.id ?? '', {
+      bodies: [
+        { type: 'user_message', text: 'q' },
+        { type: 'text', messageId: 'r', text: 'It only lists files: safe.', fromSubagent: false },
+        { type: 'final', result: 'success' },
+      ],
+    });
+    expect((await s.list())[0]?.research?.answer).toBe('It only lists files: safe.');
+  });
+
+  it('places the research session where the item’s session is', async () => {
+    const s = setup();
+    s.db.insert(initiatives).values({ id: 'i', slug: 'i', name: 'i', cwd: '/i' }).run();
+    s.db.update(sessions).set({ initiativeId: 'i' }).run();
+    createSession(s.db, { id: 'other', engine: 'fake', title: 'o', cwd: '/i', initiativeId: 'i', order: 4 });
+    const item = s.raise('s', permission);
+    await s.post(`/inbox/${item.id}/research`, {});
+    expect(s.created[0]).toMatchObject({
+      initiativeId: 'i',
+      directionId: null,
+      groupId: null,
+      featureId: null,
+      order: 5,
+    });
+  });
+
+  it('refuses a second research, a closed item, and an unknown one', async () => {
+    const s = setup();
+    const item = s.raise('s', permission);
+    await s.post(`/inbox/${item.id}/research`, {});
+    expect(await s.post(`/inbox/${item.id}/research`, {})).toEqual([
+      409,
+      { error: 'This is already being researched' },
+    ]);
+    expect(await s.post('/inbox/nope/research', {})).toEqual([404, { error: 'Not found or already closed' }]);
+    await s.post(`/inbox/${item.id}/answer`, { kind: 'permission', decision: 'allow' });
+    expect(await s.post(`/inbox/${item.id}/research`, {})).toEqual([404, { error: 'Not found or already closed' }]);
+    expect(s.created).toHaveLength(1);
+  });
+
+  it('drops the research when the item reopens for new work', async () => {
+    const s = setup();
+    const review = s.raise('s', { type: 'final', result: 'success' });
+    await s.post(`/inbox/${review.id}/research`, {});
+    expect((await s.list())[0]?.research).not.toBeNull();
+    s.raise('s', { type: 'final', result: 'success' });
+    expect((await s.list())[0]?.research).toBeNull();
   });
 });
