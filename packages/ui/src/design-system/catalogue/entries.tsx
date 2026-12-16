@@ -28,6 +28,7 @@ import {
   StatusCounts,
   StatusDot,
   Tag,
+  TemplateRow,
   TerminalScreen,
   TextArea,
   TextInput,
@@ -450,6 +451,47 @@ export const entries: Entry[] = [
           <Button variant="primary">Send</Button>
         </Panel>
       </div>
+    ),
+  },
+  {
+    name: 'Panel (row with toolbar)',
+    description: 'A row panel with a strip of small controls above it: the composer with its prompt templates.',
+    render: () => (
+      <div style={{ height: 110 }}>
+        <Panel
+          row
+          toolbar={
+            <>
+              <Button size="xs" variant="ghost">
+                <Icons.Template size={12} />
+                Wrap up
+              </Button>
+              <Button size="xs" variant="ghost">
+                <Icons.Template size={12} />
+                Review
+              </Button>
+            </>
+          }
+        >
+          <TextArea aria-label="Toolbar example" placeholder="Message" />
+          <Button variant="primary">Send</Button>
+        </Panel>
+      </div>
+    ),
+  },
+  {
+    name: 'TemplateRow',
+    description: 'One prompt template in the editor: its label, the text it inserts (up to three lines) and actions.',
+    render: () => (
+      <TemplateRow
+        label="Wrap up"
+        text="Wrap up: make sure everything is committed and the tests pass, then summarise what changed."
+        actions={
+          <Button size="xs" variant="ghost" aria-label="Edit Wrap up">
+            <Icons.Edit size={12} />
+          </Button>
+        }
+      />
     ),
   },
   {

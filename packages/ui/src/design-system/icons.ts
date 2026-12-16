@@ -26,6 +26,7 @@ export {
   MessageCircleQuestion as Aside,
   MessageSquare as Message,
   Mic,
+  Pencil as Edit,
   Pin as Keep,
   Play,
   Plus,

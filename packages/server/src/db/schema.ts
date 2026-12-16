@@ -209,3 +209,11 @@ export const vocabularyTerms = sqliteTable('vocabulary_terms', {
   /** Optional note on how it sounds or what it means. */
   hint: text('hint'),
 });
+
+/** Prompt templates: one-click text for the composer (Wrap up, Review…). Inserted, never sent on their own. */
+export const promptTemplates = sqliteTable('prompt_templates', {
+  id: text('id').primaryKey(),
+  label: text('label').notNull(),
+  text: text('text').notNull(),
+  position: integer('position').notNull(),
+});

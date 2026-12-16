@@ -1,12 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, Icons, Panel, TextArea } from '../design-system/index.ts';
+import { TemplateButtons } from '../templates/TemplateButtons.tsx';
 import { VoiceInput } from '../voice/VoiceInput.tsx';
 import { appendText } from '../voice/versions.ts';
 
 export function Composer({ sessionId }: { sessionId: string | undefined }) {
   const [text, setText] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const status = sessions.data?.find((s) => s.id === sessionId)?.status;
   const turnRunning = status === 'working' || status === 'needs_input';
@@ -20,8 +22,22 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
   };
 
   return (
-    <Panel testId="panel-composer" row>
+    <Panel
+      testId="panel-composer"
+      row
+      toolbar={
+        sessionId && (
+          <TemplateButtons
+            onInsert={(template) => {
+              setText((current) => appendText(current, template));
+              box.current?.focus();
+            }}
+          />
+        )
+      }
+    >
       <TextArea
+        ref={box}
         aria-label="Message"
         placeholder={sessionId ? 'Message (Ctrl+Enter to send)' : 'Select a session first'}
         disabled={!sessionId}

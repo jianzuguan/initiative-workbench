@@ -16,6 +16,7 @@ import { ideasRoutes } from './http/ideas.ts';
 import { inboxRoutes } from './http/inbox.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
+import { templateRoutes } from './http/templates.ts';
 import { voiceRoutes } from './http/voice.ts';
 import { withoutResearchReview } from './inbox/research.ts';
 import { inboxChanges } from './inbox/rules.ts';
@@ -127,6 +128,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       complete: (system, prompt) => deps.engine.complete({ system, prompt, model: deps.config.voice.polishModel }),
     }),
   );
+  app.route('/api', templateRoutes({ db: deps.db }));
   app.route('/api', ideasRoutes({ db: deps.db, onIdeasChanged: () => hub.broadcastIdeas() }));
   if (deps.uiDist && existsSync(deps.uiDist)) {
     const root = relative(process.cwd(), deps.uiDist) || '.';

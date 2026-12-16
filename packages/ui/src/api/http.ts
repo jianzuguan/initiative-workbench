@@ -6,6 +6,7 @@ import type {
   CreateGroupRequest,
   CreateIdeaRequest,
   CreateInitiativeRequest,
+  CreatePromptTemplateRequest,
   CreateRepoRequest,
   CreateSessionRequest,
   CreateVocabularyTermRequest,
@@ -20,6 +21,7 @@ import type {
   MoveRequest,
   Polished,
   PolishRequest,
+  PromptTemplate,
   Repo,
   SendMessageRequest,
   Session,
@@ -28,6 +30,7 @@ import type {
   Tree,
   UpdateDirectionRequest,
   UpdateIdeaRequest,
+  UpdatePromptTemplateRequest,
   VocabularyTerm,
   WorkItem,
 } from '@iw/shared';
@@ -84,6 +87,12 @@ export const api = {
   addVocabulary: (body: CreateVocabularyTermRequest) =>
     request<VocabularyTerm>('/vocabulary', { method: 'POST', body: JSON.stringify(body) }),
   removeVocabulary: (id: string) => request<{ removed: true }>(`/vocabulary/${id}`, { method: 'DELETE' }),
+  templates: () => request<PromptTemplate[]>('/templates'),
+  createTemplate: (body: CreatePromptTemplateRequest) =>
+    request<PromptTemplate>('/templates', { method: 'POST', body: JSON.stringify(body) }),
+  updateTemplate: (id: string, body: UpdatePromptTemplateRequest) =>
+    request<PromptTemplate>(`/templates/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  removeTemplate: (id: string) => request<{ removed: true }>(`/templates/${id}`, { method: 'DELETE' }),
   ideas: () => request<Idea[]>('/ideas'),
   createIdea: (body: CreateIdeaRequest) => request<Idea>('/ideas', { method: 'POST', body: JSON.stringify(body) }),
   updateIdea: (id: string, body: UpdateIdeaRequest) =>
