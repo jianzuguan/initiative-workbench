@@ -52,6 +52,8 @@ services:
 
 The port is published on 127.0.0.1 only. `IW_PORT=5000` in `.env` moves it; leave `port` in `config.json` at 4317, since that is the port inside the container. To reach it from other machines, set `IW_SERVER_TOKEN` first (Remote access, below), then change `127.0.0.1` in `compose.yaml`: inside the container the server listens on every interface and relies on that line.
 
+`pnpm e2e:docker` checks all this against a fresh home (it needs Docker and a built image: `docker compose build` first); CI runs it as the `e2e (docker-compose)` job.
+
 ## Connect your Claude subscription
 
 The default engine (`claude-sdk`) runs real Claude Code sessions through the Claude Agent SDK, billed to your Claude subscription. The server starts without signing in: the tree, workspaces and terminals all work, and only Claude sessions need it.

@@ -15,6 +15,7 @@
     "test": "vitest run",
     "build": "pnpm --filter ./packages/ui build",
     "e2e": "playwright test",
+    "e2e:docker": "playwright test -c playwright.docker.config.ts",
     "verify": "node scripts/verify.ts",
     "verify:quick": "node scripts/verify.ts --quick",
     "test:mutation": "stryker run"

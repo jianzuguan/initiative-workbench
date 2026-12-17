@@ -7,6 +7,8 @@ const viewport = { width: 1400, height: 800 };
 
 export default defineConfig({
   testDir: 'e2e',
+  // Needs Docker and a built image: its own config and CI job (playwright.docker.config.ts).
+  testIgnore: 'docker/**',
   outputDir: 'test-results/e2e',
   // A stray test.only would quietly skip everything else.
   forbidOnly: true,

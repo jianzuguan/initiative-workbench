@@ -89,6 +89,44 @@ jobs:
             test-results/e2e/
           if-no-files-found: ignore
 
+  # Docker Compose: builds the image from docker/Dockerfile, runs `docker compose up` with a fresh
+  # home and drives it (e2e/docker/compose.spec.ts). Its own job because it needs Docker.
+  e2e-docker:
+    runs-on: ubuntu-latest
+    name: e2e (docker-compose)
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: docker compose build
+      - run: pnpm e2e:docker
+      - name: Upload videos and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-docker-compose
+          path: |
+            test-results/docker-compose.png
+            test-results/e2e-docker/
+          if-no-files-found: ignore
+
   # The desktop window (Tauri, Rust): its unit tests. Not part of `pnpm verify`, which needs no Rust.
   desktop:
     runs-on: ubuntu-latest
