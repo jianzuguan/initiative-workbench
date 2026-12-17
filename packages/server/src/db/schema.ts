@@ -1,82 +1,54 @@
 import { sql } from 'drizzle-orm';
-import { type AnySQLiteColumn, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  type AnySQLiteColumn,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
-export const sessions = sqliteTable('sessions', {
-  id: text('id').primaryKey(),
-  engine: text('engine').notNull(),
-  engineSessionId: text('engine_session_id'),
-  title: text('title').notNull(),
-  cwd: text('cwd').notNull(),
-  status: text('status').notNull(),
-  createdAt: text('created_at').notNull().default(now),
-  closedAt: text('closed_at'),
-  /** All null = "Unsorted". */
-  initiativeId: text('initiative_id').references((): AnySQLiteColumn => initiatives.id),
-  groupId: text('group_id').references((): AnySQLiteColumn => groups.id),
-  featureId: text('feature_id').references((): AnySQLiteColumn => features.id),
-  workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
-  directionId: text('direction_id').references((): AnySQLiteColumn => directions.id),
-  order: integer('order').notNull().default(0),
-  /** main = started on its own; branch / temp = forked from `parentSessionId` (temp: a throwaway side question). */
-  kind: text('kind').notNull().default('main'),
-  parentSessionId: text('parent_session_id').references((): AnySQLiteColumn => sessions.id),
-  archivedAt: text('archived_at'),
-});
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    engine: text('engine').notNull(),
+    engineSessionId: text('engine_session_id'),
+    title: text('title').notNull(),
+    cwd: text('cwd').notNull(),
+    status: text('status').notNull(),
+    createdAt: text('created_at').notNull().default(now),
+    closedAt: text('closed_at'),
+    workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
+    order: integer('order').notNull().default(0),
+    /** main = started on its own; branch / temp = forked from the session it sits under (temp: a throwaway side question). */
+    kind: text('kind').notNull().default('main'),
+    /** The node or session this one sits under; null = Unsorted. No foreign key: it can name either table. */
+    parentId: text('parent_id'),
+    archivedAt: text('archived_at'),
+  },
+  (t) => [index('sessions_parent').on(t.parentId)],
+);
 
-export const initiatives = sqliteTable('initiatives', {
-  id: text('id').primaryKey(),
-  slug: text('slug').notNull().unique(),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  order: integer('order').notNull().default(0),
-  cwd: text('cwd').notNull(),
-  createdAt: text('created_at').notNull().default(now),
-  archivedAt: text('archived_at'),
-});
-
-/** One of several ways an initiative might go, holding its own features and sessions. */
-export const directions = sqliteTable('directions', {
-  id: text('id').primaryKey(),
-  initiativeId: text('initiative_id')
-    .notNull()
-    .references(() => initiatives.id),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  /** exploring, chosen or dropped. */
-  state: text('state').notNull().default('exploring'),
-  order: integer('order').notNull().default(0),
-  createdAt: text('created_at').notNull().default(now),
-  archivedAt: text('archived_at'),
-});
-
-export const groups = sqliteTable('groups', {
-  id: text('id').primaryKey(),
-  initiativeId: text('initiative_id')
-    .notNull()
-    .references(() => initiatives.id),
-  parentGroupId: text('parent_group_id').references((): AnySQLiteColumn => groups.id),
-  name: text('name').notNull(),
-  order: integer('order').notNull().default(0),
-  archivedAt: text('archived_at'),
-});
-
-export const features = sqliteTable('features', {
-  id: text('id').primaryKey(),
-  initiativeId: text('initiative_id')
-    .notNull()
-    .references(() => initiatives.id),
-  /** Null: directly under the initiative. */
-  directionId: text('direction_id').references((): AnySQLiteColumn => directions.id),
-  name: text('name').notNull(),
-  description: text('description').notNull().default(''),
-  order: integer('order').notNull().default(0),
-  /** Null means the status is derived (see organization/feature-status.ts). */
-  statusOverride: text('status_override'),
-  createdAt: text('created_at').notNull().default(now),
-  closedAt: text('closed_at'),
-});
+/** A generic node of the tree: a name and children (nodes, chats, terminals, branches). */
+export const nodes = sqliteTable(
+  'nodes',
+  {
+    id: text('id').primaryKey(),
+    /** The node or session this one sits under; null at the top. No foreign key: it can name either table. */
+    parentId: text('parent_id'),
+    name: text('name').notNull(),
+    order: integer('order').notNull().default(0),
+    /** The working folder for chats and terminals under it; null = the nearest ancestor's. */
+    cwd: text('cwd'),
+    createdAt: text('created_at').notNull().default(now),
+    archivedAt: text('archived_at'),
+  },
+  (t) => [index('nodes_parent').on(t.parentId)],
+);
 
 /** A main checkout the app knows about. */
 export const repos = sqliteTable('repos', {
@@ -101,12 +73,13 @@ export const worktrees = sqliteTable('worktrees', {
   removedAt: text('removed_at'),
 });
 
-/** One branch (and its PR) that delivers part of a feature. */
+/** A git branch (and its PR) tracked under a node. */
 export const workItems = sqliteTable('work_items', {
   id: text('id').primaryKey(),
-  featureId: text('feature_id')
+  /** The node the branch is tracked under. */
+  nodeId: text('node_id')
     .notNull()
-    .references(() => features.id),
+    .references((): AnySQLiteColumn => nodes.id),
   repoId: text('repo_id')
     .notNull()
     .references(() => repos.id),

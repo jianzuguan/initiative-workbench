@@ -1,0 +1,84 @@
+import type { Node, Session } from '@iw/shared';
+import { and, asc, eq, isNull } from 'drizzle-orm';
+import type { Db } from '../db/open.ts';
+import { nodes } from '../db/schema.ts';
+import { hasValues } from './has-values.ts';
+import { getSession } from './sessions.ts';
+
+export function createNode(db: Db, values: Pick<Node, 'id' | 'parentId' | 'name' | 'order' | 'cwd'>): Node {
+  return db.insert(nodes).values(values).returning().get();
+}
+
+export function getNode(db: Db, id: string): Node | undefined {
+  return db.select().from(nodes).where(eq(nodes.id, id)).get();
+}
+
+export function listNodes(db: Db): Node[] {
+  return db.select().from(nodes).orderBy(asc(nodes.order)).all();
+}
+
+export function updateNode(
+  db: Db,
+  id: string,
+  values: Partial<Pick<Node, 'name' | 'cwd' | 'parentId' | 'order' | 'archivedAt'>>,
+): Node | undefined {
+  if (!hasValues(values)) return getNode(db, id);
+  return db.update(nodes).set(values).where(eq(nodes.id, id)).returning().get();
+}
+
+/** The live nodes directly under `parentId` (null: the top level). */
+export function childNodes(db: Db, parentId: string | null): { id: string; order: number }[] {
+  return db
+    .select({ id: nodes.id, order: nodes.order })
+    .from(nodes)
+    .where(and(parentId ? eq(nodes.parentId, parentId) : isNull(nodes.parentId), isNull(nodes.archivedAt)))
+    .all();
+}
+
+/** What an id in a `parentId` names: a node, a session, or nothing. */
+export type Parent = { kind: 'node'; node: Node } | { kind: 'session'; session: Session };
+
+export function findParent(db: Db, id: string): Parent | undefined {
+  const node = getNode(db, id);
+  if (node) return { kind: 'node', node };
+  const session = getSession(db, id);
+  return session && { kind: 'session', session };
+}
+
+const parentOf = (parent: Parent) => (parent.kind === 'node' ? parent.node.parentId : parent.session.parentId);
+
+/** `id` and everything above it, nearest first. Stops at a missing id or a loop. */
+export function ancestry(db: Db, id: string | null): Parent[] {
+  const chain: Parent[] = [];
+  const seen = new Set<string>();
+  for (let next = id; next && !seen.has(next); ) {
+    seen.add(next);
+    const parent = findParent(db, next);
+    if (!parent) break;
+    chain.push(parent);
+    next = parentOf(parent);
+  }
+  return chain;
+}
+
+/** Whether `candidate` is `ancestor` or sits somewhere below it. */
+export function isWithin(db: Db, candidate: string | null, ancestor: string): boolean {
+  return ancestry(db, candidate).some((p) => (p.kind === 'node' ? p.node.id : p.session.id) === ancestor);
+}
+
+/**
+ * The working folder for something new under `parentId`: the nearest node with its own folder, or the session it
+ * sits under (a chat or terminal under a chat shares its folder). Undefined: no ancestor has one.
+ */
+export function folderUnder(db: Db, parentId: string | null): string | undefined {
+  for (const parent of ancestry(db, parentId)) {
+    if (parent.kind === 'session') return parent.session.cwd;
+    if (parent.node.cwd) return parent.node.cwd;
+  }
+  return undefined;
+}
+
+/** Whether anything from `parentId` up is archived, so new things can't be put there. */
+export function isArchived(db: Db, parentId: string | null): boolean {
+  return ancestry(db, parentId).some((p) => (p.kind === 'node' ? p.node.archivedAt : p.session.archivedAt));
+}
