@@ -14,6 +14,11 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
   const delay = () => new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0));
   return {
     id: 'fake',
+    // Needs no sign-in, so the app never offers one.
+    account: {
+      login: null,
+      status: async () => ({ signedIn: true, method: 'fake', email: null, note: null }),
+    },
     async fork(engineSessionId) {
       forks += 1;
       return `${engineSessionId}-fork-${forks}`;

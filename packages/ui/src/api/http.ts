@@ -1,6 +1,8 @@
 import type {
   AnswerRequest,
   BranchSessionRequest,
+  ClaudeAccount,
+  ClaudeLogin,
   CloseWorktreeRequest,
   CreateDirectionRequest,
   CreateFeatureRequest,
@@ -56,6 +58,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<Health>('/health'),
+  account: () => request<ClaudeAccount>('/account'),
+  signIn: () => request<ClaudeLogin>('/account/login', { method: 'POST', body: '{}' }),
+  signInCode: (code: string) =>
+    request<{ sent: true }>('/account/login/code', { method: 'POST', body: JSON.stringify({ code }) }),
+  cancelSignIn: () => request<ClaudeLogin>('/account/login/cancel', { method: 'POST', body: '{}' }),
   sessions: () => request<Session[]>('/sessions'),
   createSession: (body: CreateSessionRequest) =>
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(body) }),

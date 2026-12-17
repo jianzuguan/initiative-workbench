@@ -140,7 +140,7 @@ Verified against `@anthropic-ai/claude-agent-sdk@0.3.346` type definitions (curr
 - Resume after server restart: `resume: engineSessionId`.
 - **Branch**: the standalone `forkSession(parentEngineId)` copies the conversation when you branch (a snapshot, no process); the branch then resumes its own copy. `resume` + `forkSession: true` + `resumeSessionAt` is still supported by the adapter for forking at an earlier point once that is verified (DECISIONS 2026-12-16).
 - Idle sessions: the process is closed after N minutes idle and resumed on next send, so dozens of sessions don't hold dozens of processes.
-- Auth: server refuses to start if `ANTHROPIC_API_KEY` is set and `auth.mode != 'api-key'`. In `oauth` mode `CLAUDE_CODE_OAUTH_TOKEN` must be present; it's passed via `env`. `init.apiKeySource` is checked to confirm.
+- Auth: server refuses to start if `ANTHROPIC_API_KEY` is set and `auth.mode != 'api-key'`. In `oauth` mode the server starts signed out if need be; Claude Code's own login (`~/.claude`, made in the app or with `claude auth login`) or `CLAUDE_CODE_OAUTH_TOKEN` is used (DECISIONS 2026-12-17). `init.apiKeySource` is checked to confirm.
 
 ## 5. Output rendering rule (one module: `packages/ui/src/render/turns.ts`)
 

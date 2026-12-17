@@ -16,6 +16,8 @@ import type {
   EngineSession,
   SessionSpec,
 } from '../types.ts';
+import { createClaudeAccount } from './account.ts';
+import { type RunClaude, spawnClaude } from './cli.ts';
 import { nextDraft } from './draft.ts';
 import { createInputQueue } from './input-queue.ts';
 import { normalize } from './normalize.ts';
@@ -44,6 +46,8 @@ export function createClaudeSdkEngine(opts: {
   forkSession?: ForkFn;
   /** How long a one-off `complete` may take before it is stopped. Default one minute. */
   completeTimeoutMs?: number;
+  /** Runs Claude Code's own commands (`auth status`, `auth login`); defaults to the SDK's binary. */
+  runClaude?: RunClaude;
 }): EngineAdapter {
   const query = opts.query ?? sdkQuery;
   const forkSession = opts.forkSession ?? sdkForkSession;
@@ -57,6 +61,7 @@ export function createClaudeSdkEngine(opts: {
 
   return {
     id: 'claude-sdk',
+    account: createClaudeAccount({ run: opts.runClaude ?? spawnClaude(sessionEnv()), authMode: opts.authMode }),
     // The SDK copies the transcript file in this process, with no subprocess. It finds transcripts
     // through CLAUDE_CONFIG_DIR, which sessions get from `opts.env` (the app's env file), so that
     // value is applied to this process for the duration of the copy. Forks run one at a time.

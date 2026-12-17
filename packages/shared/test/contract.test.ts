@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ClaudeAccount,
+  ClaudeLogin,
+  ClaudeLoginCodeRequest,
   ClientMessage,
   CreateSessionRequest,
   EngineEventBody,
@@ -142,5 +145,40 @@ describe('shared contract', () => {
     expect(MoveRequest.safeParse({ kind: 'session', id: 's', parentId: null, index: 0 }).success).toBe(true);
     expect(MoveRequest.safeParse({ kind: 'repo', id: 's', index: 0 }).success).toBe(false);
     expect(CreateSessionRequest.parse({ title: 't', featureId: 'f' })).toEqual({ title: 't', featureId: 'f' });
+  });
+});
+
+describe('Claude account contract', () => {
+  it('accepts each sign-in state and refuses anything else', () => {
+    for (const login of [
+      { state: 'idle' },
+      { state: 'waiting', url: null },
+      { state: 'waiting', url: 'https://claude.ai/oauth/authorize?z-x' },
+      { state: 'failed', error: 'nope' },
+    ]) {
+      expect(ClaudeLogin.parse(login)).toEqual(login);
+    }
+    for (const login of [{ state: 'waiting', url: 'not a link' }, { state: 'failed' }, { state: 'done' }, {}]) {
+      expect(ClaudeLogin.safeParse(login).success).toBe(false);
+    }
+    const account = {
+      signedIn: false,
+      method: 'none',
+      email: null,
+      canSignIn: true,
+      note: null,
+      login: { state: 'idle' },
+    };
+    expect(ClaudeAccount.parse(account)).toEqual(account);
+    expect(ClaudeAccount.safeParse({ ...account, signedIn: 'no' }).success).toBe(false);
+    expect(ClaudeAccount.safeParse({ ...account, login: undefined }).success).toBe(false);
+  });
+
+  it('takes a pasted code trimmed, and not an empty or huge one', () => {
+    expect(ClaudeLoginCodeRequest.parse({ code: '  abc#def \n' })).toEqual({ code: 'abc#def' });
+    expect(ClaudeLoginCodeRequest.parse({ code: 'x'.repeat(2000) }).code).toHaveLength(2000);
+    for (const code of ['', '   ', 'x'.repeat(2001), 5]) {
+      expect(ClaudeLoginCodeRequest.safeParse({ code }).success).toBe(false);
+    }
   });
 });

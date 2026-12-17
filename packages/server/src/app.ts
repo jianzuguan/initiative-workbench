@@ -12,6 +12,7 @@ import type { EngineAdapter } from './engines/types.ts';
 import { type RunGit, runGit } from './git/worktrees.ts';
 import { runGh } from './github/gh.ts';
 import { type GhRunner, PrPoller } from './github/pr-poller.ts';
+import { accountRoutes } from './http/account.ts';
 import { presentedToken, refuseRequest, tokenMatches } from './http/guard.ts';
 import { ideasRoutes } from './http/ideas.ts';
 import { inboxRoutes } from './http/inbox.ts';
@@ -163,6 +164,8 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       onTreeChanged: () => hub.broadcastTree(),
     }),
   );
+  deps.engine.account.login?.onChange(() => hub.broadcastAccount());
+  app.route('/api', accountRoutes({ account: deps.engine.account }));
   app.route('/api', templateRoutes({ db: deps.db }));
   app.route('/api', ideasRoutes({ db: deps.db, onIdeasChanged: () => hub.broadcastIdeas() }));
   if (deps.uiDist && existsSync(deps.uiDist)) {
@@ -199,6 +202,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     server,
     async close() {
       prPoller.stop();
+      deps.engine.account.login?.cancel();
       terminals.killAll();
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();

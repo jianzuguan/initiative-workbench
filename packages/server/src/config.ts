@@ -9,7 +9,10 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1']);
 export const Config = z.object({
   host: z.string().default('127.0.0.1'),
   port: z.number().int().min(0).max(65535).default(4317),
-  /** `oauth` uses CLAUDE_CODE_OAUTH_TOKEN (your subscription); `api-key` uses ANTHROPIC_API_KEY. */
+  /**
+   * `oauth` uses your Claude subscription: Claude Code's own sign-in (from the app or `claude`), or
+   * CLAUDE_CODE_OAUTH_TOKEN if set. `api-key` uses ANTHROPIC_API_KEY.
+   */
   authMode: z.enum(['oauth', 'api-key']).default('oauth'),
   /** `claude-sdk` runs real Claude Code sessions; `fake` is a scripted engine for tests and UI work. */
   engine: z.enum(['fake', 'claude-sdk']).default('claude-sdk'),
@@ -41,7 +44,7 @@ export function loadConfig(paths: Paths): Config {
 
 /**
  * The process environment plus `<config dir>/env` (KEY=value lines, where secrets such as
- * CLAUDE_CODE_OAUTH_TOKEN live). Variables already set in the process win over the file.
+ * IW_SERVER_TOKEN live). Variables already set in the process win over the file.
  */
 export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   let file: Record<string, string> = {};
@@ -55,13 +58,14 @@ export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   return { ...file, ...set };
 }
 
-/**
- * Refuses to run when an API key would silently override the subscription token.
- * Returns a list of problems; empty means OK.
- */
 /** A server token: long, and safe to carry in a WebSocket subprotocol (no spaces or separators). */
 const SERVER_TOKEN = /^[A-Za-z0-9_-]{32,}$/;
 
+/**
+ * Reasons not to start: the API open to other machines without a server token, or an API key that
+ * would silently bill instead of the subscription. Claude's own sign-in is not one: the server
+ * starts signed out and the app offers to sign in. Returns a list of problems; empty means OK.
+ */
 export function checkAuth(config: Config, env: NodeJS.ProcessEnv, envFile = '<config dir>/env'): string[] {
   const problems: string[] = [];
   // The API runs Claude sessions and shells: only this machine may reach it, unless every
@@ -82,18 +86,9 @@ export function checkAuth(config: Config, env: NodeJS.ProcessEnv, envFile = '<co
   }
   if (config.authMode === 'oauth' && env.ANTHROPIC_API_KEY) {
     problems.push(
-      'ANTHROPIC_API_KEY is set, which would override your subscription token. ' +
+      'ANTHROPIC_API_KEY is set, which would override your Claude subscription. ' +
         'Unset it, or set "authMode": "api-key" in config.json if you really want API billing.',
     );
-  }
-  if (config.engine === 'claude-sdk' && config.authMode === 'oauth' && !env.CLAUDE_CODE_OAUTH_TOKEN) {
-    problems.push(
-      'CLAUDE_CODE_OAUTH_TOKEN is not set. Run `claude setup-token` and put the token in ' +
-        `${envFile} (see docs/running.md), or set "engine": "fake" in config.json.`,
-    );
-  }
-  if (config.engine === 'claude-sdk' && config.authMode === 'api-key' && !env.ANTHROPIC_API_KEY) {
-    problems.push('"authMode" is "api-key" but ANTHROPIC_API_KEY is not set.');
   }
   return problems;
 }

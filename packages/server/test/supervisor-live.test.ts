@@ -1,6 +1,7 @@
 import type { EngineEventBody, Session } from '@iw/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open.ts';
+import { createFakeEngine } from '../src/engines/fake.ts';
 import type { EngineAdapter, EngineBatch } from '../src/engines/types.ts';
 import { listEvents } from '../src/store/events.ts';
 import { createSession, getSession } from '../src/store/sessions.ts';
@@ -14,6 +15,7 @@ function handEngine() {
   let failInterrupt = false;
   const engine: EngineAdapter = {
     id: 'fake',
+    account: createFakeEngine().account,
     fork: async (id) => `${id}-fork`,
     complete: async () => '',
     async start(spec, onBatch, onDraft) {

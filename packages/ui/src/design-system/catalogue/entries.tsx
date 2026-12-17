@@ -2,6 +2,7 @@ import { type ReactNode, useState } from 'react';
 import {
   AppFrame,
   Button,
+  ClaudeSignInBanner,
   ConnectionStatus,
   Dialog,
   DirectionStateBadge,
@@ -338,6 +339,28 @@ export const entries: Entry[] = [
           }
         />
       </>
+    ),
+  },
+  {
+    name: 'ClaudeSignInBanner',
+    description:
+      "The strip under the top bar while Claude isn't signed in. Signing in runs Claude Code's own sign-in: it shows the link, takes the code claude.ai shows, and says why a try failed.",
+    render: () => (
+      <span className="flex flex-col gap-2">
+        <ClaudeSignInBanner state="signed-out" onSignIn={noop} />
+        <ClaudeSignInBanner state="waiting" url={null} onCancel={noop} />
+        <ClaudeSignInBanner state="waiting" url="https://claude.ai/oauth/authorize" onCode={noop} onCancel={noop} />
+        <ClaudeSignInBanner
+          state="failed"
+          error="Couldn't log in: That code wasn't accepted. Sign in again to get a new code."
+          onSignIn={noop}
+          onCancel={noop}
+        />
+        <ClaudeSignInBanner
+          state="signed-out"
+          note='Set ANTHROPIC_API_KEY in the env file, or set "authMode": "oauth" in config.json to sign in with your Claude account.'
+        />
+      </span>
     ),
   },
   {

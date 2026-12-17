@@ -7,7 +7,6 @@ import { resolvePaths } from '../src/paths.ts';
 
 const oauth = Config.parse({});
 const apiKeyMode = Config.parse({ authMode: 'api-key' });
-const token = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' };
 
 describe('checkAuth', () => {
   it('refuses a host other machines could reach unless requests need the server token', () => {
@@ -46,41 +45,24 @@ describe('checkAuth', () => {
   });
 
   it('explains how to fix a stray ANTHROPIC_API_KEY', () => {
-    expect(checkAuth(oauth, { ANTHROPIC_API_KEY: 'sk-x' })[0]).toMatch(/override your subscription token.*authMode/s);
-  });
-
-  it('names the env file it actually reads when the token is missing', () => {
-    expect(checkAuth(oauth, {}, '/xdg/cfg/initiative-workbench/env')[0]).toContain('/xdg/cfg/initiative-workbench/env');
-  });
-
-  it('refuses oauth mode when ANTHROPIC_API_KEY is set', () => {
-    expect(checkAuth(oauth, { ...token, ANTHROPIC_API_KEY: 'sk-x' })).toHaveLength(1);
+    expect(checkAuth(oauth, { ANTHROPIC_API_KEY: 'sk-x' })).toEqual([
+      'ANTHROPIC_API_KEY is set, which would override your Claude subscription. ' +
+        'Unset it, or set "authMode": "api-key" in config.json if you really want API billing.',
+    ]);
   });
 
   it('treats an empty ANTHROPIC_API_KEY as unset', () => {
-    expect(checkAuth(oauth, { ...token, ANTHROPIC_API_KEY: '' })).toEqual([]);
+    expect(checkAuth(oauth, { ANTHROPIC_API_KEY: '' })).toEqual([]);
   });
 
   it('allows the key when api-key mode is chosen explicitly', () => {
     expect(checkAuth(apiKeyMode, { ANTHROPIC_API_KEY: 'sk-x' })).toEqual([]);
   });
 
-  it('passes with a token and no key in oauth mode', () => {
-    expect(checkAuth(oauth, token)).toEqual([]);
-  });
-
-  it('requires CLAUDE_CODE_OAUTH_TOKEN for the claude-sdk engine in oauth mode', () => {
-    const problems = checkAuth(oauth, {});
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain('CLAUDE_CODE_OAUTH_TOKEN');
-    expect(checkAuth(oauth, { CLAUDE_CODE_OAUTH_TOKEN: '' })).toHaveLength(1);
-  });
-
-  it('requires ANTHROPIC_API_KEY for the claude-sdk engine in api-key mode', () => {
-    expect(checkAuth(apiKeyMode, {})).toHaveLength(1);
-  });
-
-  it('needs no credentials for the fake engine', () => {
+  it('starts without any Claude credentials: the app signs in later', () => {
+    expect(checkAuth(oauth, {})).toEqual([]);
+    expect(checkAuth(apiKeyMode, {})).toEqual([]);
+    expect(checkAuth(oauth, { CLAUDE_CODE_OAUTH_TOKEN: 'tok' })).toEqual([]);
     expect(checkAuth(Config.parse({ engine: 'fake' }), {})).toEqual([]);
   });
 });
