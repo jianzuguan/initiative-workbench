@@ -255,6 +255,16 @@ try {
       assert.equal(await directionFeature.getAttribute('aria-level'), '3');
       await page.mouse.move(0, 0);
       await page.getByTestId('panel-tree').screenshot({ path: 'test-results/directions.png' });
+      // The conversation title bar shows where the session works. Make its folder a git repo on a
+      // branch: the id appears once the first message starts the Claude session, and the branch with it.
+      const place = page.getByTestId('session-place');
+      const sessions = await json<Session[]>(`${base}/api/sessions`);
+      const selected = sessions.find((s) => s.initiativeId && s.title !== 'smoke');
+      assert.ok(selected, 'the session made in the initiative');
+      assert.equal(await place.getByTestId('session-place-id').textContent(), 'not started');
+      assert.equal(await place.getByTestId('session-place-folder').textContent(), selected.cwd);
+      await place.getByTestId('session-place-branch').getByText('not a git repo').waitFor();
+      execFileSync('git', ['init', '-q', '-b', 'smoke/chat-header'], { cwd: selected.cwd });
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
       // The answer is typed live, then the finished answer replaces the draft.
@@ -264,6 +274,9 @@ try {
       const answer = page.getByTestId('final-answer');
       await answer.getByText('You said: from the browser').waitFor({ timeout: 10_000 });
       assert.equal(await draft.count(), 0, 'the draft should be gone once the answer arrives');
+      await place.getByTestId('session-place-id').getByText(`fake-${selected.id}`).waitFor({ timeout: 10_000 });
+      await place.getByTestId('session-place-branch').getByText('smoke/chat-header').waitFor({ timeout: 10_000 });
+      await page.getByTestId('panel-conversation').screenshot({ path: join(root, 'test-results/session-place.png') });
       const working = page.getByTestId('working-out');
       const tool = working.getByText('Echo', { exact: true });
       assert.equal(await tool.isVisible(), false, 'working-out should start collapsed');

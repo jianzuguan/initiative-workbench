@@ -24,3 +24,10 @@ export type BranchSessionRequest = z.input<typeof BranchSessionRequest>;
 
 export const SendMessageRequest = z.object({ text: z.string().min(1) });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
+
+/**
+ * Where a session's folder is in git right now. `branch` is the checked-out branch; `detachedAt`
+ * is the short commit when HEAD is detached. Both null: the folder is not in a git repo.
+ */
+export const SessionGit = z.object({ branch: z.string().nullable(), detachedAt: z.string().nullable() });
+export type SessionGit = z.infer<typeof SessionGit>;

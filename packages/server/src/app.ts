@@ -109,6 +109,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       fork: (engineSessionId) => deps.engine.fork(engineSessionId),
       killTerminal: (sessionId) => terminals.kill(sessionId),
+      git: deps.git ?? runGit,
       onSessionCreated: (session) => {
         hub.broadcastSession(session);
         hub.broadcastTree();

@@ -37,6 +37,7 @@ beforeEach(() => {
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
+      git: async () => '',
     }),
   );
   app.route(

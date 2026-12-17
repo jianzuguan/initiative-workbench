@@ -26,6 +26,7 @@ import {
   ResizeHandle,
   Select,
   ServerRow,
+  SessionPlace,
   SignInCard,
   StatusBadge,
   StatusCounts,
@@ -294,6 +295,22 @@ export const entries: Entry[] = [
     name: 'Tag',
     description: 'A small, quiet label beside a tree row, such as "aside" on a temporary branch.',
     render: () => <Tag>aside</Tag>,
+  },
+  {
+    name: 'SessionPlace',
+    description:
+      'Where a session works, for the conversation title bar: Claude session id, folder (cut from the start) and git branch.',
+    render: () => (
+      <span className="flex flex-col gap-2">
+        <SessionPlace
+          sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90"
+          folder="/home/zo/.local/share/initiative-workbench/worktrees/initiative-workbench-1a2b3c4d/feature/chat-header"
+          branch="feature/chat-header"
+        />
+        <SessionPlace sessionId={null} folder="/home/zo/projects/app" branch="detached at 1a2b3c4" />
+        <SessionPlace sessionId={null} folder="/home/zo/notes" branch={null} />
+      </span>
+    ),
   },
   {
     name: 'PrBadge',

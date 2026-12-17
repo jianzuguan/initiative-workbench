@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs';
 import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
+import { currentBranch } from '../git/branch.ts';
+import type { RunGit } from '../git/worktrees.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { resolvePlacement } from '../store/placement.ts';
@@ -21,6 +23,8 @@ export type RouteDeps = {
   fork(engineSessionId: string): Promise<string>;
   /** Ends a terminal session's shell (`TerminalManager.kill`). */
   killTerminal(sessionId: string): void;
+  /** Runs git, to read the branch a session's folder is on. */
+  git: RunGit;
 };
 
 const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
@@ -59,6 +63,12 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.get('/sessions/:id', (c) => {
     const session = getSession(deps.db, c.req.param('id'));
     return session ? c.json(session) : c.json({ error: 'Not found' }, 404);
+  });
+
+  api.get('/sessions/:id/git', async (c) => {
+    const session = getSession(deps.db, c.req.param('id'));
+    if (!session) return c.json({ error: 'Not found' }, 404);
+    return c.json(await currentBranch(deps.git, session.cwd));
   });
 
   api.get('/sessions/:id/events', (c) => {
