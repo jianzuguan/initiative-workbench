@@ -44,9 +44,9 @@ Needs Node 22.18+ (24 LTS recommended) and pnpm 10.
 pnpm install && pnpm build && pnpm start   # http://127.0.0.1:4317
 ```
 
-Out of the box it needs a Claude subscription token (`claude setup-token`). To look around first without spending anything, set `"engine": "fake"` in `~/.config/initiative-workbench/config.json` and you get a scripted agent that echoes back what you say.
+If you already use Claude Code on this machine, that's it: the workbench uses the same login. Otherwise press **Sign in to Claude** in the app. To look around first without spending anything, set `"engine": "fake"` in `~/.config/initiative-workbench/config.json` and you get a scripted agent that echoes back what you say.
 
-[docs/running.md](docs/running.md) covers the token, voice input, remote access, the background service and the desktop window.
+[docs/running.md](docs/running.md) covers signing in, voice input, remote access, the background service and the desktop window.
 
 ## Status
 
