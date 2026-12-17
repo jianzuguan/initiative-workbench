@@ -438,15 +438,31 @@ try {
       await branchRow.waitFor({ state: 'detached', timeout: 10_000 });
       assert.deepEqual(errors, []);
 
-      // A terminal node runs a real shell in its folder: type a command and read the answer.
+      // Settings choose where new terminals start: a missing folder is refused, a real one saved.
+      await page.getByRole('button', { name: 'Settings' }).click();
+      const startFolder = page.getByLabel('Terminal start folder');
+      await startFolder.fill(join(home, 'nope'));
+      await startFolder.press('Enter');
+      await page.getByRole('alert').getByText('There is no folder at').waitFor();
+      // The browser logs the refused request; that one 400 is expected, anything else is not.
+      assert.deepEqual(errors.splice(0), [
+        'Failed to load resource: the server responded with a status of 400 (Bad Request)',
+      ]);
+      await startFolder.fill(repoDir);
+      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Use home folder' }).waitFor();
+      await page.getByRole('dialog').screenshot({ path: join(root, 'test-results/settings.png') });
+      await page.keyboard.press('Escape');
+
+      // A terminal node runs a real shell in that folder: type a command and read the answer.
       await page.getByRole('button', { name: 'New terminal' }).click();
       const screen = page.getByTestId('terminal-screen');
       await screen.waitFor({ timeout: 10_000 });
       await page.getByRole('treeitem', { selected: true }).filter({ hasText: 'Terminal' }).waitFor();
       await screen.click();
-      await page.keyboard.type('echo smoke-$((40+2))');
+      await page.keyboard.type('echo smoke-$((40+2)) in $PWD');
       await page.keyboard.press('Enter');
-      await screen.getByText('smoke-42', { exact: false }).last().waitFor({ timeout: 10_000 });
+      await screen.getByText(`smoke-42 in ${repoDir}`, { exact: false }).last().waitFor({ timeout: 10_000 });
       await page.screenshot({ path: join(root, 'test-results/terminal.png') });
       assert.deepEqual(errors, []);
 
