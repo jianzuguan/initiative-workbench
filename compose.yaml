@@ -1,0 +1,36 @@
+# Run the workbench with `docker compose up -d`, then open http://127.0.0.1:4317.
+# First time: see "Docker Compose" in docs/running.md (create the folders below and a .env).
+#
+# Folders are mounted at the same paths as on your machine (HOME inside is your own HOME), so
+# session folders, worktrees and Claude's per-project history line up with a native install.
+name: initiative-workbench
+
+services:
+  workbench:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: initiative-workbench
+    restart: unless-stopped
+    ports:
+      # Only this machine, on port IW_PORT (config.json's "port" must stay 4317). Keep 127.0.0.1 unless IW_SERVER_TOKEN is set (docs/running.md, Remote access):
+      # inside the container the server listens on every interface and relies on this.
+      - "127.0.0.1:${IW_PORT:-4317}:4317"
+    environment:
+      HOME: ${HOME}
+      IW_UID: ${IW_UID:-1000}
+      IW_GID: ${IW_GID:-1000}
+      # Claude Code keeps its settings file inside ~/.claude, so the mount below holds the whole login.
+      CLAUDE_CONFIG_DIR: ${HOME}/.claude
+    volumes:
+      # Your Claude Code login and settings (signing in from the app writes here too).
+      - ${HOME}/.claude:${HOME}/.claude
+      # The workbench's config, env file, database, initiative folders and worktrees.
+      - ${HOME}/.config/initiative-workbench:${HOME}/.config/initiative-workbench
+      - ${HOME}/.local/share/initiative-workbench:${HOME}/.local/share/initiative-workbench
+      - ${HOME}/.local/state/initiative-workbench:${HOME}/.local/state/initiative-workbench
+      # Your repos: sessions and terminals can only open folders under here.
+      - ${IW_PROJECTS:-${HOME}/code}:${IW_PROJECTS:-${HOME}/code}
+      # git identity, and gh's login for PR status and HTTPS pushes.
+      - ${HOME}/.gitconfig:${HOME}/.gitconfig:ro
+      - ${HOME}/.config/gh:${HOME}/.config/gh

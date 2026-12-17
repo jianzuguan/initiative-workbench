@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { createApp } from './app.ts';
-import { checkAuth, loadConfig, loadEnv } from './config.ts';
+import { checkAuth, listenHost, loadConfig, loadEnv } from './config.ts';
 import { openDb } from './db/open.ts';
 import { pickEngine } from './engines/pick.ts';
 import { resolvePaths } from './paths.ts';
@@ -30,7 +30,7 @@ const { server, close } = createApp({
   uiDist: join(import.meta.dirname, '../../ui/dist'),
 });
 
-server.listen(config.port, config.host, () => {
+server.listen(config.port, listenHost(config, env), () => {
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : config.port;
   console.log(`listening http://${config.host}:${port}`);

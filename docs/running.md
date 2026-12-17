@@ -15,6 +15,43 @@ pnpm start          # http://127.0.0.1:4317
 
 Open http://127.0.0.1:4317, press **New**, type a message and press Ctrl+Enter. Close the tab, reopen it: the session and its history are still there. Restart the server: same.
 
+## Docker Compose
+
+Instead of installing Node and pnpm, you can run the server in a container. It needs no token to start and uses your existing Claude Code login, as `pnpm start` does.
+
+First time, from the checkout:
+
+```sh
+# Folders the container mounts. Docker would create missing ones as root, and a missing
+# ~/.gitconfig as a folder, so make them yourself.
+mkdir -p ~/.claude ~/.config/initiative-workbench ~/.local/share/initiative-workbench \
+  ~/.local/state/initiative-workbench ~/.config/gh ~/code
+touch ~/.gitconfig
+# Run as you, so files it writes in those folders are yours.
+printf 'IW_UID=%s\nIW_GID=%s\n' "$(id -u)" "$(id -g)" > .env
+docker compose up -d --build
+```
+
+Open http://127.0.0.1:4317. `docker compose logs -f` shows the log, `docker compose down` stops it, and `docker compose up -d --build` after a `git pull` updates it. It restarts with Docker unless you stop it.
+
+What it mounts, each at the same path as on your machine (inside, `HOME` is your own), so folder paths, worktrees and Claude's per-project history match a native install:
+
+- `~/.claude`: your Claude Code login and settings. Already signed in with `claude` on Linux? Nothing to do. On macOS, Claude Code keeps the login in the Keychain, which the container can't read, so press **Sign in to Claude** in the strip once (use the code-paste route) and the login is saved in `~/.claude`.
+- `~/.config`, `~/.local/share` and `~/.local/state` `/initiative-workbench`: the same config, `env` file, database and worktrees as `pnpm start`. Don't run both at once against the same data.
+- `~/code`: your repos. Sessions and terminal nodes can only open folders under it. Put `IW_PROJECTS=/path/to/repos` in `.env` to mount another folder.
+- `~/.gitconfig` (read-only) and `~/.config/gh`: your git name and email, and the `gh` login for PR status. On macOS `gh` also keeps its login in the Keychain: run `gh auth login` once in a workbench terminal.
+
+The image has `git`, `gh`, `ssh` and `bash`, but not whisper.cpp (voice input) or your own tools. For SSH git remotes, or any other folder, add a `compose.override.yaml` beside `compose.yaml`, for example:
+
+```yaml
+services:
+  workbench:
+    volumes:
+      - ${HOME}/.ssh:${HOME}/.ssh:ro
+```
+
+The port is published on 127.0.0.1 only. `IW_PORT=5000` in `.env` moves it; leave `port` in `config.json` at 4317, since that is the port inside the container. To reach it from other machines, set `IW_SERVER_TOKEN` first (Remote access, below), then change `127.0.0.1` in `compose.yaml`: inside the container the server listens on every interface and relies on that line.
+
 ## Connect your Claude subscription
 
 The default engine (`claude-sdk`) runs real Claude Code sessions through the Claude Agent SDK, billed to your Claude subscription. The server starts without signing in: the tree, workspaces and terminals all work, and only Claude sessions need it.

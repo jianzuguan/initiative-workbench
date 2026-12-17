@@ -58,6 +58,16 @@ export function loadEnv(paths: Paths, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
   return { ...file, ...set };
 }
 
+/**
+ * The address to listen on. Inside the Docker image (`IW_CONTAINER=1`) a loopback host means "this
+ * machine" as seen from outside the container: compose publishes the port on the host's loopback
+ * only, so the server listens on every interface of the container, or the published port could
+ * never reach it. Any other host, and anywhere outside the image, is used as configured.
+ */
+export function listenHost(config: Config, env: NodeJS.ProcessEnv): string {
+  return env.IW_CONTAINER === '1' && LOOPBACK.has(config.host) ? '0.0.0.0' : config.host;
+}
+
 /** A server token: long, and safe to carry in a WebSocket subprotocol (no spaces or separators). */
 const SERVER_TOKEN = /^[A-Za-z0-9_-]{32,}$/;
 

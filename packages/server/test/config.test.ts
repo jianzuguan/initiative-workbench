@@ -2,11 +2,27 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { Config, checkAuth, loadConfig, loadEnv } from '../src/config.ts';
+import { Config, checkAuth, listenHost, loadConfig, loadEnv } from '../src/config.ts';
 import { resolvePaths } from '../src/paths.ts';
 
 const oauth = Config.parse({});
 const apiKeyMode = Config.parse({ authMode: 'api-key' });
+
+describe('listenHost', () => {
+  it('listens on every container interface only inside the image, and only for a loopback host', () => {
+    for (const host of ['127.0.0.1', 'localhost', '::1']) {
+      const config = Config.parse({ host });
+      expect(listenHost(config, {})).toBe(host);
+      expect(listenHost(config, { IW_CONTAINER: '0' })).toBe(host);
+      expect(listenHost(config, { IW_CONTAINER: 'true' })).toBe(host);
+      expect(listenHost(config, { IW_CONTAINER: '1' })).toBe('0.0.0.0');
+    }
+    // A host you chose for other machines keeps needing the server token, container or not.
+    const tailnet = Config.parse({ host: '100.64.0.7' });
+    expect(listenHost(tailnet, { IW_CONTAINER: '1' })).toBe('100.64.0.7');
+    expect(checkAuth(tailnet, { IW_CONTAINER: '1' })).toHaveLength(1);
+  });
+});
 
 describe('checkAuth', () => {
   it('refuses a host other machines could reach unless requests need the server token', () => {
