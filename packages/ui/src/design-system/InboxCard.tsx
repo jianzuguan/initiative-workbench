@@ -1,7 +1,6 @@
 import type { InboxItemType } from '@iw/shared';
 import { CircleAlert, CircleCheck, CircleHelp, ShieldAlert } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
-import { clicksCard } from './clickThrough.ts';
 import { cn } from './cn.ts';
 import { Card } from './ui/card.tsx';
 
@@ -21,7 +20,7 @@ type Props = {
   detail?: ReactNode;
   /** Answer, snooze, done… */
   actions: ReactNode;
-  /** Opens the session: a click anywhere on the card that isn't on one of its controls. */
+  /** Opens the session. */
   onOpen(): void;
   /** Shown dimmed with this note while snoozed. */
   snoozedNote?: string;
@@ -61,11 +60,8 @@ export function InboxCard({
       ref={ref}
       tabIndex={selected ? 0 : -1}
       onFocus={onSelect}
-      onClick={(event) => {
-        if (clicksCard(event.target as Element, !(window.getSelection()?.isCollapsed ?? true))) onOpen();
-      }}
       className={cn(
-        'cursor-pointer gap-2 px-3 py-2.5 text-sm outline-none',
+        'gap-2 px-3 py-2.5 text-sm outline-none',
         snoozedNote && 'opacity-60',
         selected && 'ring-2 ring-ring/60',
       )}
