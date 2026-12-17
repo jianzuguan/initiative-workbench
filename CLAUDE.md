@@ -25,6 +25,7 @@ Run `pnpm verify` before you say any work is done, and paste its last line (`ver
   - **Design system** (`src/design-system/`): every colour, spacing value and component the UI draws. Feature code imports from `design-system/index.ts` only: no raw `<button>`/`<textarea>`/headings, no `className`/`style`, no hex colours, no `.css` files outside it (`scripts/check-design-system.ts` enforces this in `pnpm lint`).
   - Need something new? Add the component to the design system, export it from `index.ts`, and add an entry in `design-system/catalogue/entries.tsx` (a unit test fails otherwise). Built on shadcn/ui + Tailwind 4 + Lucide: shadcn sources live in `design-system/ui/`, colours in `theme.css` (mirrored in `tokens.ts` for the catalogue). Only the design system may use Tailwind classes or import `radix-ui`, `lucide-react`, `class-variance-authority` or `tailwind-merge`.
   - The catalogue is at `/design-system.html` (`pnpm dev` or the running server); the smoke test screenshots it to `test-results/design-system.png`.
+- `desktop/`: the Tauri desktop window (Rust), outside the pnpm workspace. It only opens the server's own page; it gets no Tauri capabilities. `cargo test --manifest-path desktop/Cargo.toml` runs its tests (CI job `desktop`; needs `libwebkit2gtk-4.1-dev`).
 - `docs/`: every document. Only README.md and CLAUDE.md live at the root.
 
 ## Conventions

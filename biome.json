@@ -8,7 +8,9 @@
       "!pnpm-lock.yaml",
       "!**/*.md",
       "!**/test-results",
-      "!**/.stryker-tmp"
+      "!**/.stryker-tmp",
+      "!desktop/target",
+      "!desktop/gen"
     ]
   },
   "formatter": {
