@@ -333,6 +333,12 @@ try {
         .filter({ hasText: 'Research: Finished' })
         .getByText('research', { exact: true })
         .waitFor();
+      // A click anywhere on a card (not on its buttons) opens its session in the tree.
+      const mineTitle = (await mine.getByRole('button', { name: /^Session \d/ }).textContent()) ?? '';
+      await page.getByRole('treeitem').filter({ hasText: 'Research: Finished' }).first().click();
+      await page.getByRole('treeitem', { selected: true }).filter({ hasText: 'Research: Finished' }).waitFor();
+      await mine.getByText('Finished, ready for review', { exact: true }).click();
+      await page.getByRole('treeitem', { selected: true }).filter({ hasText: mineTitle }).waitFor();
       await mine.getByRole('button', { name: 'Send to session' }).click();
       await page
         .getByTestId('final-answer')
