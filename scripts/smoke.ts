@@ -229,7 +229,7 @@ try {
       const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });
       await branch.getByText('no PR').waitFor();
       assert.equal(await branch.getAttribute('aria-level'), '3');
-      // Its own worktree, made by the app; closing it previews what happens, then deletes the group.
+      // Its own worktree, made by the app; closing it previews what happens, then deletes the folder.
       await branch.hover();
       await page.getByRole('button', { name: 'Create worktree for smoke/branch' }).click();
       await branch.hover();
