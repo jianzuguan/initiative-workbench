@@ -116,11 +116,14 @@ describe('nodes', () => {
   it('runs a chat under a node with its own folder there, and under a chat in that chat folder', async () => {
     const a = await newNode('a');
     const b = await newNode('b', a.id);
-    await call('PATCH', `/nodes/${b.id}`, { cwd: '/elsewhere' });
+    await call('PATCH', `/nodes/${b.id}`, { cwd: join(root, 'elsewhere') });
     const s = await newSession(b.id);
-    expect(s.cwd).toBe('/elsewhere');
-    db.update(sessions).set({ cwd: '/chat-folder' }).where(eq(sessions.id, s.id)).run();
-    expect((await newSession(s.id)).cwd).toBe('/chat-folder');
+    expect(s.cwd).toBe(join(root, 'elsewhere'));
+    db.update(sessions)
+      .set({ cwd: join(root, 'chat-folder') })
+      .where(eq(sessions.id, s.id))
+      .run();
+    expect((await newSession(s.id)).cwd).toBe(join(root, 'chat-folder'));
     expect((await newSession()).cwd).toBe(join(root, 'unsorted'));
   });
 
