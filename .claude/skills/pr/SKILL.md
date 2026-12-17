@@ -84,7 +84,7 @@ Use one, sometimes two. Place each visual next to the sentence it supports, and 
 
 ## Evidence
 
-Best to worst: a screenshot for a visual change (Playwright smoke test can capture one); test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+For a change to the UI, show the changed flow: the video Playwright recorded of its e2e spec (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally) and a screenshot the spec saved in `test-results/`. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
 
 ## Size
 
@@ -93,8 +93,8 @@ Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and pa
 | Category | What counts |
 |---|---|
 | Runtime code | code that runs in the app: `packages/*/src/**` (server, UI, shared contract), the UI's `index.html`, and the desktop window (`desktop/src/**`, `desktop/dist/**`) |
-| Support code | code that never runs in the app: `scripts/**` (verify, smoke helpers, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
-| Tests | `test/` folders, `*.test.ts(x)`, `scripts/smoke*` |
+| Support code | code that never runs in the app: `scripts/**` (verify, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
+| Tests | `test/` folders, `*.test.ts(x)`, `e2e/**` |
 | Documentation | other `.md` files (`docs/`, README) |
 | Agent instructions | `.claude/**`, `CLAUDE.md` |
 | Config, build and CI | `.github/`, `service/`, `*.json`, `*.yaml`, `*.toml`, `tsconfig*`, dotfiles |

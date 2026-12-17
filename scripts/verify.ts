@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 
 const quick = process.argv.includes('--quick');
-const steps = quick ? ['typecheck', 'lint', 'test'] : ['typecheck', 'lint', 'test', 'build', 'smoke'];
+const steps = quick ? ['typecheck', 'lint', 'test'] : ['typecheck', 'lint', 'test', 'build', 'e2e'];
 const results: string[] = [];
 const started = Date.now();
 
