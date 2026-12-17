@@ -2,6 +2,7 @@
 // Feature code imports from this file only; scripts/check-design-system.ts enforces it.
 export { AppFrame } from './AppFrame.tsx';
 export { Button } from './Button.tsx';
+export { ClaudeSignInBanner, type ClaudeSignInState } from './ClaudeSignInBanner.tsx';
 export { ConnectionStatus } from './ConnectionStatus.tsx';
 export { Dialog } from './Dialog.tsx';
 export { DirectionStateBadge } from './DirectionStateBadge.tsx';

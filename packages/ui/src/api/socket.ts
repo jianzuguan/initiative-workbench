@@ -10,6 +10,8 @@ type Handlers = {
   /** The inbox changed: refetch it. */
   onInbox?(): void;
   onIdeas?(): void;
+  /** Claude's sign-in changed: refetch the account. */
+  onAccount?(): void;
   /** Terminal output; `replay` is the whole recent history, so clear the screen first. */
   onTerminal?(sessionId: string, data: string, replay: boolean): void;
   onConnectionChange(connected: boolean): void;
@@ -53,6 +55,7 @@ export function connectSocket(handlers: Handlers) {
       if (data.type === 'tree') handlers.onTree();
       if (data.type === 'inbox') handlers.onInbox?.();
       if (data.type === 'ideas') handlers.onIdeas?.();
+      if (data.type === 'account') handlers.onAccount?.();
       if (data.type === 'terminal_output') handlers.onTerminal?.(data.sessionId, data.data, data.replay);
       if (data.type === 'event') {
         const seen = lastSeq.get(data.event.sessionId);

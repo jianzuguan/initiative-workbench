@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { ClaudeSignIn } from './account/ClaudeSignIn.tsx';
 import { api } from './api/http.ts';
 import { LiveProvider, useLive } from './api/live.tsx';
 import { forgetToken, SignInNeeded, savedToken } from './api/token.ts';
@@ -41,6 +42,7 @@ function Shell() {
   return (
     <AppFrame
       status={<ConnectionStatus connected={connected} />}
+      banner={<ClaudeSignIn />}
       actions={
         <>
           <VocabularyButton />

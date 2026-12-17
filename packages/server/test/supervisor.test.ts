@@ -170,6 +170,7 @@ describe('SupervisorRegistry and recording', () => {
     const stops: string[] = [];
     const engine: EngineAdapter = {
       id: 'fake',
+      account: createFakeEngine().account,
       fork: async (id) => `${id}-fork`,
       complete: async () => '',
       async start(spec, emit) {

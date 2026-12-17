@@ -17,12 +17,15 @@ export default {
     'packages/ui/src/templates/**/*.ts',
     'packages/ui/src/workspace/**/*.ts',
     'packages/ui/src/servers/**/*.ts',
+    'packages/ui/src/account/**/*.ts',
     'packages/ui/src/voice/**/*.ts',
     // Entry points, wiring and thin I/O wrappers: the smoke test drives these through the real server.
     '!packages/server/src/main.ts',
     '!packages/server/src/app.ts',
     '!packages/server/src/db/open.ts',
     '!packages/server/src/terminals/pty.ts',
+    // Starts the real Claude Code binary; cli.test.ts runs it against Node instead.
+    '!packages/server/src/engines/claude-sdk/cli.ts',
     '!packages/ui/src/api/http.ts',
     // Browser microphone access (getUserMedia): the smoke test records with Chromium's fake microphone.
     '!packages/ui/src/voice/recorder.ts',

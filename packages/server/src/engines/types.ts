@@ -1,4 +1,4 @@
-import type { EngineEventBody } from '@iw/shared';
+import type { ClaudeLogin, EngineEventBody } from '@iw/shared';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan' | 'dontAsk' | 'auto';
 
@@ -31,8 +31,35 @@ export interface EngineSession {
   stop(): Promise<void>;
 }
 
+/** Whether the engine can reach Claude, as far as the engine itself knows. */
+export type AccountStatus = { signedIn: boolean; method: string; email: string | null; note: string | null };
+
+/**
+ * A sign-in run by the engine's own login command. The app only shows its link and passes on the
+ * code claude.ai gives; it never sees or keeps the login.
+ */
+export interface LoginControl {
+  state(): ClaudeLogin;
+  /** Starts a sign-in, unless one is already waiting. */
+  start(): void;
+  /** Gives the waiting sign-in the code from claude.ai; false when no sign-in is waiting. */
+  sendCode(code: string): boolean;
+  cancel(): void;
+  /** Called whenever `state()` changes. */
+  onChange(listener: () => void): void;
+}
+
+export interface EngineAccount {
+  /** Never throws: an unknown status is reported as not signed in, with a note. */
+  status(): Promise<AccountStatus>;
+  /** Null when this engine is not signed in from the app (API key mode, the fake engine). */
+  readonly login: LoginControl | null;
+}
+
 export interface EngineAdapter {
   readonly id: string;
+  /** Is the engine signed in to Claude, and a way to sign it in. Starting the server never needs it. */
+  readonly account: EngineAccount;
   /**
    * `onDraft` gets the top-level text block Claude is typing, so far (`''` when a new block starts).
    * It is live only: the finished block arrives later as a `text` event.
