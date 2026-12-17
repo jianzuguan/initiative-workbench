@@ -15,6 +15,7 @@
     "test": "vitest run",
     "build": "pnpm --filter ./packages/ui build",
     "smoke": "node scripts/smoke.ts",
+    "evidence": "node scripts/evidence.ts",
     "verify": "node scripts/verify.ts",
     "verify:quick": "node scripts/verify.ts --quick",
     "test:mutation": "stryker run"

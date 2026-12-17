@@ -13,6 +13,7 @@ Run `pnpm verify` before you say any work is done, and paste its last line (`ver
 - Tests ship in the same PR as the runtime code they cover. Don't open a code PR and leave its tests for later.
 - If the smoke test can't find Chromium locally, set `CHROMIUM_PATH` to an installed Chrome/Chromium, or run `pnpm exec playwright-core install chromium`.
 - `pnpm format` applies Biome's formatting and import ordering.
+- A PR that changes the UI carries evidence: a UI diagram marking the change, screenshots, and a video of the main flows and the changed one (`pnpm evidence`; see the `pr` skill).
 
 ## Layout
 

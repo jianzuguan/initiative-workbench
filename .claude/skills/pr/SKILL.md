@@ -84,7 +84,9 @@ Use one, sometimes two. Place each visual next to the sentence it supports, and 
 
 ## Evidence
 
-Best to worst: a screenshot for a visual change (Playwright smoke test can capture one); test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+**A PR that changes the UI must show it:** a diagram of the UI that marks what changed, screenshots, and a video of the main flows (add a node, add a nested node, add a terminal, start a chat) plus the changed flow. `pnpm build && pnpm evidence` records the video (`test-results/evidence/flow.webm`) and a screenshot per step; extend `scripts/evidence.ts` with the flow you changed. Convert it for GitHub (`ffmpeg -i flow.webm flow.mp4`, and a GIF to show inline), commit the files under `docs/evidence/<topic>/`, and embed them from `raw.githubusercontent.com` pinned to that commit.
+
+Otherwise, best to worst: a screenshot for a visual change (Playwright smoke test can capture one); test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
 
 ## Size
 
