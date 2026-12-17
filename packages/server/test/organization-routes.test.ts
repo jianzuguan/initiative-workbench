@@ -11,7 +11,6 @@ import { createFakeEngine } from '../src/engines/fake.ts';
 import { organizationRoutes, slugify } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { createSession, getSession } from '../src/store/sessions.ts';
-import { createWorkItem } from '../src/store/work-items.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
 let app: Hono;
@@ -80,7 +79,12 @@ describe('nodes', () => {
   it('gives a top-level node its own folder named after it, and notifies the tree', async () => {
     const { status, json } = await call<Node>('POST', '/nodes', { name: 'Voice Pipeline!' });
     expect(status).toBe(201);
-    expect(json).toMatchObject({ name: 'Voice Pipeline!', parentId: null, cwd: join(root, 'voice-pipeline'), order: 0 });
+    expect(json).toMatchObject({
+      name: 'Voice Pipeline!',
+      parentId: null,
+      cwd: join(root, 'voice-pipeline'),
+      order: 0,
+    });
     expect(treeChanges).toBe(1);
     expect((await newNode('Voice pipeline')).cwd).toBe(join(root, 'voice-pipeline-2'));
     expect((await newNode('Unsorted')).cwd).toBe(join(root, 'unsorted-2'));
@@ -351,8 +355,7 @@ describe('work items', () => {
   it('refuses bad work items with a reason', async () => {
     const { a, f, repo } = await setupFeature();
     const error = (message: string, status: number) => ({ status, json: { error: message } });
-    const add = (body: object) =>
-      call('POST', '/work-items', { nodeId: f.id, repoId: repo.id, branch: 'b', ...body });
+    const add = (body: object) => call('POST', '/work-items', { nodeId: f.id, repoId: repo.id, branch: 'b', ...body });
     expect(await add({ nodeId: 'nope' })).toEqual(error('Unknown or archived node', 400));
     expect(await add({ repoId: 'nope' })).toEqual(error('Unknown repo', 400));
     expect(await add({ worktreeId: 'nope' })).toEqual(error('Worktree must belong to the repo', 400));
@@ -375,9 +378,8 @@ describe('work items', () => {
 
   it('stacks a branch on another and links a worktree of the same repo', async () => {
     const { f, repo } = await setupFeature();
-    const base = (
-      await call<{ id: string }>('POST', '/work-items', { nodeId: f.id, repoId: repo.id, branch: 'base' })
-    ).json;
+    const base = (await call<{ id: string }>('POST', '/work-items', { nodeId: f.id, repoId: repo.id, branch: 'base' }))
+      .json;
     const wt = (await call<Worktree>('POST', '/worktrees', { repoId: repo.id, path: '/src/wt', branch: 'top' })).json;
     const top = await call('POST', '/work-items', {
       nodeId: f.id,
@@ -391,9 +393,8 @@ describe('work items', () => {
 
   it('refreshes on demand and deletes, letting go of sessions and stacked branches', async () => {
     const { f, repo } = await setupFeature();
-    const base = (
-      await call<{ id: string }>('POST', '/work-items', { nodeId: f.id, repoId: repo.id, branch: 'base' })
-    ).json;
+    const base = (await call<{ id: string }>('POST', '/work-items', { nodeId: f.id, repoId: repo.id, branch: 'base' }))
+      .json;
     const top = (
       await call<{ id: string }>('POST', '/work-items', {
         nodeId: f.id,

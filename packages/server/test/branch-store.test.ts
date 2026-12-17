@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../src/store/branch.ts';
 import { appendEvents, listEvents } from '../src/store/events.ts';
-import { createNode } from '../src/store/nodes.ts';
 import { moveNode } from '../src/store/move.ts';
+import { createNode } from '../src/store/nodes.ts';
 import { createSession, getSession, sessionSubtree, siblingSessions } from '../src/store/sessions.ts';
 
 function setup() {

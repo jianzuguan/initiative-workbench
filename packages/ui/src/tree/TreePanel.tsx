@@ -1,14 +1,12 @@
-import type { CreateSessionRequest, DirectionState, Repo } from '@iw/shared';
+import type { Repo } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { api } from '../api/http.ts';
 import { upsertSession } from '../api/live.tsx';
 import {
   Button,
-  DirectionStateBadge,
   type DropPosition,
   EmptyState,
-  FeatureStatusBadge,
   Icons,
   Panel,
   PrBadge,
@@ -22,14 +20,14 @@ import {
   TreeRow,
 } from '../design-system/index.ts';
 import { CloseWorkspaceDialog } from '../workspace/CloseWorkspaceDialog.tsx';
-import { type NamedKind, placeholderName } from './placeholder.ts';
+import { placeholderName } from './placeholder.ts';
 import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
 /**
- * What still needs typing before it can be added: a repo (at the top) or a branch under a feature.
- * Nodes (initiatives, directions, groups, features) don't: they are created at once with a placeholder name.
+ * What still needs typing before it can be added: a repo (at the top) or a git branch under a node.
+ * Nodes don't: they are created at once with a placeholder name.
  */
 type Adding = { kind: 'repo' } | { kind: 'branch'; under: Row };
 
@@ -38,12 +36,12 @@ const placeholder: Record<Adding['kind'], string> = {
   branch: 'Branch name',
 };
 
-/** A new node: its kind and the row it goes under (none for an initiative). */
-type NewNode = { kind: NamedKind; under?: Row };
+/** Where a new chat or terminal goes: under a node or session, or (no parent) in Unsorted. */
+type NewSession = { parentId?: string; kind?: 'terminal' };
 
 const STORAGE_KEY = 'iw-tree-collapsed';
 
-/** The tree panel, the left column's top half: initiatives, their groups, features and sessions, plus Unsorted. */
+/** The tree panel, the left column's top half: nodes, chats and terminals nested in each other, plus Unsorted. */
 export function TreePanel({ selectedId, onSelect }: Props) {
   const queryClient = useQueryClient();
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
@@ -57,9 +55,9 @@ export function TreePanel({ selectedId, onSelect }: Props) {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['tree'] });
   const newSession = useMutation({
-    mutationFn: (placement: Omit<CreateSessionRequest, 'title'>) =>
+    mutationFn: (placement: NewSession) =>
       api.createSession({
-        title: `${placement.kind === 'terminal' ? 'Terminal' : 'Session'} ${new Date().toLocaleTimeString()}`,
+        title: `${placement.kind === 'terminal' ? 'Terminal' : 'Chat'} ${new Date().toLocaleTimeString()}`,
         ...placement,
       }),
     onSuccess: (session) => {
@@ -72,7 +70,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
     mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
       if (what.kind === 'repo') return api.createRepo({ path: name });
       if (!repoId) throw new Error('Add a repo first (the folder button at the top).');
-      return api.createWorkItem({ featureId: what.under.id, repoId, branch: name });
+      return api.createWorkItem({ nodeId: what.under.id, repoId, branch: name });
     },
     onSuccess: (_, { what }) => {
       setAdding(undefined);
@@ -82,34 +80,22 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   });
   // Creates the node at once with a placeholder name, then opens that name for renaming.
   const createNode = useMutation({
-    mutationFn: async ({ kind, under }: NewNode): Promise<{ id: string }> => {
-      const siblings = rows.filter((r) => r.kind === kind && r.parentKey === (under?.key ?? null)).map((r) => r.label);
-      const name = placeholderName(kind, siblings);
-      if (kind === 'initiative' || !under) return api.createInitiative({ name });
-      const initiativeId = under.initiativeId ?? '';
-      if (kind === 'direction') return api.createDirection({ initiativeId, name });
-      if (kind === 'feature') {
-        const directionId = under.kind === 'direction' ? under.id : undefined;
-        return api.createFeature({ initiativeId, name, ...(directionId ? { directionId } : {}) });
-      }
-      const parentGroupId = under.kind === 'group' ? under.id : undefined;
-      return api.createGroup({ initiativeId, name, ...(parentGroupId ? { parentGroupId } : {}) });
+    mutationFn: (under?: Row) => {
+      const parentKey = under?.key ?? null;
+      const siblings = rows.filter((r) => r.kind === 'node' && r.parentKey === parentKey).map((r) => r.label);
+      return api.createNode({ name: placeholderName(siblings), ...(under ? { parentId: under.id } : {}) });
     },
-    onSuccess: (node, { kind }) => {
-      setRenaming(`${kind}:${node.id}`);
+    onSuccess: (node) => {
+      setRenaming(`node:${node.id}`);
       refresh();
     },
   });
   const rename = useMutation({
-    mutationFn: ({ row, name }: { row: Row; name: string }): Promise<{ id: string }> => {
-      if (row.kind === 'initiative') return api.updateInitiative(row.id, { name });
-      if (row.kind === 'direction') return api.updateDirection(row.id, { name });
-      if (row.kind === 'feature') return api.updateFeature(row.id, { name });
-      return api.updateGroup(row.id, { name });
-    },
+    mutationFn: ({ row, name }: { row: Row; name: string }) => api.updateNode(row.id, { name }),
     onSuccess: () => setRenaming(undefined),
     onSettled: refresh,
   });
+  const archiveNode = useMutation({ mutationFn: api.archiveNode, onSettled: refresh });
   const workItem = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' | 'worktree' }) => {
       if (action === 'refresh') await api.refreshWorkItem(id);
@@ -132,14 +118,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       for (const session of sessions) upsertSession(queryClient, session);
       const [first] = sessions;
       if ((action === 'branch' || action === 'aside') && first) onSelect(first.id);
-    },
-    onSettled: refresh,
-  });
-
-  const direction = useMutation({
-    mutationFn: async ({ id, action }: { id: string; action: DirectionAction }) => {
-      if (action === 'archive') await api.archiveDirection(id);
-      else await api.updateDirection(id, { state: action });
     },
     onSettled: refresh,
   });
@@ -177,23 +155,15 @@ export function TreePanel({ selectedId, onSelect }: Props) {
     if ('under' in what) expand(what.under.key);
     setAdding(what);
   };
-  const addNode = (node: NewNode) => {
+  const addNode = (under?: Row) => {
     if (createNode.isPending) return;
-    if (node.under) expand(node.under.key);
-    createNode.mutate(node);
+    if (under) expand(under.key);
+    createNode.mutate(under);
   };
   const startRenaming = (row: Row) => {
     rename.reset();
     setRenaming(row.key);
   };
-  const sessionIn = (row: Row): Omit<CreateSessionRequest, 'title'> => {
-    if (row.kind === 'feature') return { featureId: row.id };
-    if (row.kind === 'group') return { groupId: row.id };
-    if (row.kind === 'direction') return { directionId: row.id };
-    if (row.kind === 'initiative') return { initiativeId: row.id };
-    return {};
-  };
-
   const nameField = (what: Adding, depth: number) => (
     <NameField
       key="adding"
@@ -211,24 +181,26 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       }}
     />
   );
-  const addSession = (placement: Omit<CreateSessionRequest, 'title'>) => {
-    if (!newSession.isPending) newSession.mutate(placement);
+  const addSession = (placement: NewSession, under?: Row) => {
+    if (newSession.isPending) return;
+    if (under) expand(under.key);
+    newSession.mutate(placement);
   };
 
   return (
     <Panel
-      title="Initiatives"
+      title="Tree"
       testId="panel-tree"
       actions={
         <span>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="New initiative"
+            aria-label="New node"
             disabled={createNode.isPending}
-            onClick={() => addNode({ kind: 'initiative' })}
+            onClick={() => addNode()}
           >
-            <Icons.Initiative size={14} />
+            <Icons.NewNode size={14} />
           </Button>
           <Button variant="ghost" size="icon" aria-label="Add repo" onClick={() => startAdding({ kind: 'repo' })}>
             <Icons.AddRepo size={14} />
@@ -236,7 +208,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label="New session"
+            aria-label="New chat"
             disabled={newSession.isPending}
             onClick={() => addSession({})}
           >
@@ -254,7 +226,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
         </span>
       }
     >
-      <Tree label="Initiatives">
+      <Tree label="Tree">
         {adding && !('under' in adding) && nameField(adding, 0)}
         {rows.flatMap((row): ReactNode[] => {
           if (row.key === renaming) {
@@ -286,17 +258,11 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               onToggle={() => toggle(row.key)}
               selected={row.kind === 'session' && row.id === selectedId}
               onSelect={row.kind === 'session' ? () => onSelect(row.id) : undefined}
-              muted={row.kind === 'unsorted' || row.directionState === 'dropped'}
+              muted={row.kind === 'unsorted'}
               drag={dragFor(row)}
               trailing={trailing(row)}
               actions={
-                row.kind === 'session' ? (
-                  <SessionActions
-                    row={row}
-                    busy={sessionAction.isPending}
-                    onAction={(action) => sessionAction.mutate({ row, action })}
-                  />
-                ) : row.kind === 'workItem' ? (
+                row.kind === 'workItem' ? (
                   <WorkItemActions
                     row={row}
                     busy={workItem.isPending}
@@ -307,18 +273,35 @@ export function TreePanel({ selectedId, onSelect }: Props) {
                     }
                   />
                 ) : (
-                  <RowActions
-                    row={row}
-                    busy={direction.isPending}
-                    onDirection={(action) => direction.mutate({ id: row.id, action })}
-                    onNewSession={() => addSession(sessionIn(row))}
-                    onNewTerminal={() => addSession({ ...sessionIn(row), kind: 'terminal' })}
-                    onAdd={(kind) =>
-                      kind === 'branch' ? startAdding({ kind, under: row }) : addNode({ kind, under: row })
-                    }
-                    onRename={() => startRenaming(row)}
-                    onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
-                  />
+                  <>
+                    {row.kind === 'session' && (
+                      <SessionActions
+                        row={row}
+                        busy={sessionAction.isPending}
+                        onAction={(action) => sessionAction.mutate({ row, action })}
+                      />
+                    )}
+                    {row.kind === 'node' && (
+                      <NodeActions
+                        row={row}
+                        busy={archiveNode.isPending}
+                        onAddBranch={() => startAdding({ kind: 'branch', under: row })}
+                        onRename={() => startRenaming(row)}
+                        onArchive={() => archiveNode.mutate(row.id)}
+                        onCollapseOthers={() =>
+                          tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))
+                        }
+                      />
+                    )}
+                    <AddActions
+                      row={row}
+                      busy={newSession.isPending || createNode.isPending}
+                      onNode={() => addNode(row)}
+                      onChat={(kind) =>
+                        addSession({ ...(row.kind === 'unsorted' ? {} : { parentId: row.id }), kind }, row)
+                      }
+                    />
+                  </>
                 )
               }
             />,
@@ -340,10 +323,10 @@ export function TreePanel({ selectedId, onSelect }: Props) {
           onClose={() => setClosing(undefined)}
         />
       )}
-      {direction.error && <EmptyState>Couldn't update that direction: {direction.error.message}</EmptyState>}
+      {archiveNode.error && <EmptyState>Couldn't archive that: {archiveNode.error.message}</EmptyState>}
       {sessionAction.error && <EmptyState>Couldn't do that: {sessionAction.error.message}</EmptyState>}
       {tree.data && rows.length === 0 && !adding && (
-        <EmptyState>No initiatives yet. Add one, or start a session.</EmptyState>
+        <EmptyState>Nothing here yet. Add a node, or start a chat.</EmptyState>
       )}
     </Panel>
   );
@@ -353,15 +336,6 @@ function trailing(row: Row): ReactNode {
   if (row.branch === 'temp') return <Tag>aside</Tag>;
   if (row.research) return <Tag>research</Tag>;
   if (row.pr) return <PrBadge number={row.pr.prNumber} url={row.pr.prUrl} state={row.pr.prState} />;
-  if (row.featureStatus) return <FeatureStatusBadge status={row.featureStatus} />;
-  if (row.directionState) {
-    return (
-      <>
-        {row.counts && <StatusCounts counts={row.counts} />}
-        <DirectionStateBadge state={row.directionState} />
-      </>
-    );
-  }
   return row.counts && <StatusCounts counts={row.counts} />;
 }
 
@@ -369,14 +343,8 @@ function icon(row: Row): ReactNode {
   switch (row.kind) {
     case 'workItem':
       return <Icons.Branch size={14} />;
-    case 'initiative':
-      return <Icons.Initiative size={14} />;
-    case 'direction':
-      return <Icons.Direction size={14} />;
-    case 'group':
-      return <Icons.Group size={14} />;
-    case 'feature':
-      return <Icons.Feature size={14} />;
+    case 'node':
+      return <Icons.Node size={14} />;
     case 'unsorted':
       return <Icons.Unsorted size={14} />;
     default:
@@ -384,92 +352,78 @@ function icon(row: Row): ReactNode {
   }
 }
 
-type DirectionAction = DirectionState | 'archive';
-
-const directionActions: { action: DirectionAction; label: string; icon: ReactNode }[] = [
-  { action: 'exploring', label: 'Mark exploring', icon: <Icons.Explore size={14} /> },
-  { action: 'chosen', label: 'Choose', icon: <Icons.Choose size={14} /> },
-  { action: 'dropped', label: 'Drop', icon: <Icons.Drop size={14} /> },
-  { action: 'archive', label: 'Archive', icon: <Icons.Archive size={14} /> },
-];
-
-function RowActions({
+/** What can be put under any row (but a git branch): a node, a chat or a terminal. Unsorted takes chats only. */
+function AddActions({
   row,
   busy,
-  onDirection,
-  onNewSession,
-  onNewTerminal,
-  onAdd,
-  onRename,
-  onCollapseOthers,
+  onNode,
+  onChat,
 }: {
   row: Row;
   busy: boolean;
-  onDirection(action: DirectionAction): void;
-  onNewSession(): void;
-  onNewTerminal(): void;
-  onAdd(kind: NamedKind | 'branch'): void;
-  onRename(): void;
-  onCollapseOthers(): void;
+  onNode(): void;
+  onChat(kind?: 'terminal'): void;
 }) {
   return (
     <>
       {row.kind !== 'unsorted' && (
-        <Button variant="ghost" size="icon" aria-label={`Rename ${row.label}`} onClick={onRename}>
-          <Icons.Edit size={14} />
+        <Button variant="ghost" size="icon" aria-label={`New node in ${row.label}`} disabled={busy} onClick={onNode}>
+          <Icons.NewNode size={14} />
         </Button>
       )}
-      <Button variant="ghost" size="icon" aria-label={`New session in ${row.label}`} onClick={onNewSession}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`New chat in ${row.label}`}
+        disabled={busy}
+        onClick={() => onChat()}
+      >
         <Icons.Plus size={14} />
       </Button>
-      <Button variant="ghost" size="icon" aria-label={`New terminal in ${row.label}`} onClick={onNewTerminal}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={`New terminal in ${row.label}`}
+        disabled={busy}
+        onClick={() => onChat('terminal')}
+      >
         <Icons.Terminal size={14} />
       </Button>
-      {(row.kind === 'initiative' || row.kind === 'group') && (
-        <Button variant="ghost" size="icon" aria-label={`New group in ${row.label}`} onClick={() => onAdd('group')}>
-          <Icons.Group size={14} />
-        </Button>
-      )}
-      {row.kind === 'initiative' && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`New direction in ${row.label}`}
-          onClick={() => onAdd('direction')}
-        >
-          <Icons.Direction size={14} />
-        </Button>
-      )}
-      {(row.kind === 'initiative' || row.kind === 'direction') && (
-        <Button variant="ghost" size="icon" aria-label={`New feature in ${row.label}`} onClick={() => onAdd('feature')}>
-          <Icons.Feature size={14} />
-        </Button>
-      )}
-      {row.directionState &&
-        directionActions
-          .filter(({ action }) => action !== row.directionState)
-          .map(({ action, label, icon }) => (
-            <Button
-              key={action}
-              variant="ghost"
-              size="icon"
-              aria-label={`${label} ${row.label}`}
-              disabled={busy}
-              onClick={() => onDirection(action)}
-            >
-              {icon}
-            </Button>
-          ))}
-      {row.kind === 'feature' && (
-        <Button variant="ghost" size="icon" aria-label={`Add branch to ${row.label}`} onClick={() => onAdd('branch')}>
-          <Icons.Branch size={14} />
-        </Button>
-      )}
-      {row.kind === 'initiative' && (
-        <Button variant="ghost" size="icon" aria-label={`Collapse others`} onClick={onCollapseOthers}>
+    </>
+  );
+}
+
+function NodeActions({
+  row,
+  busy,
+  onAddBranch,
+  onRename,
+  onArchive,
+  onCollapseOthers,
+}: {
+  row: Row;
+  busy: boolean;
+  onAddBranch(): void;
+  onRename(): void;
+  onArchive(): void;
+  onCollapseOthers(): void;
+}) {
+  return (
+    <>
+      <Button variant="ghost" size="icon" aria-label={`Rename ${row.label}`} onClick={onRename}>
+        <Icons.Edit size={14} />
+      </Button>
+      <Button variant="ghost" size="icon" aria-label={`Add branch to ${row.label}`} onClick={onAddBranch}>
+        <Icons.Branch size={14} />
+      </Button>
+      {row.depth === 0 && (
+        <Button variant="ghost" size="icon" aria-label="Collapse others" onClick={onCollapseOthers}>
           <Icons.Collapse size={14} />
         </Button>
       )}
+      <Button variant="ghost" size="icon" aria-label={`Archive ${row.label}`} disabled={busy} onClick={onArchive}>
+        <Icons.Archive size={14} />
+      </Button>
     </>
   );
 }

@@ -1,22 +1,13 @@
-/** The kinds of node the tree panel creates straight away, without asking for a name first. */
-export type NamedKind = 'initiative' | 'direction' | 'group' | 'feature';
-
-const base: Record<NamedKind, string> = {
-  initiative: 'New initiative',
-  direction: 'New direction',
-  group: 'New group',
-  feature: 'New feature',
-};
+const BASE = 'New node';
 
 /**
- * The placeholder name for a new node: "New group", or "New group 2", "New group 3"… when its siblings already
- * use the earlier ones. Pure.
+ * The placeholder name for a new node: "New node", or "New node 2", "New node 3"… when its siblings already use the
+ * earlier ones. Pure.
  */
-export function placeholderName(kind: NamedKind, siblingNames: readonly string[]): string {
+export function placeholderName(siblingNames: readonly string[]): string {
   const taken = new Set(siblingNames);
-  const name = base[kind];
-  if (!taken.has(name)) return name;
+  if (!taken.has(BASE)) return BASE;
   let n = 2;
-  while (taken.has(`${name} ${n}`)) n++;
-  return `${name} ${n}`;
+  while (taken.has(`${BASE} ${n}`)) n++;
+  return `${BASE} ${n}`;
 }

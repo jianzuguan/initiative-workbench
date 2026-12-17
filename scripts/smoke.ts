@@ -187,49 +187,51 @@ try {
         treeBox && inboxBox && inboxBox.y > treeBox.y && Math.abs(inboxBox.x - treeBox.x) < 2,
         'tree over inbox',
       );
-      // Make an initiative in place, then start a session inside it.
-      await page.getByRole('button', { name: 'New initiative' }).click();
-      await page.getByLabel('Name for New initiative').fill('Smoke initiative');
-      await page.getByLabel('Name for New initiative').press('Enter');
-      const initiative = page.getByRole('treeitem').filter({ hasText: 'Smoke initiative' });
-      await initiative.waitFor();
-      // A group appears at once with a placeholder name; Escape keeps it. Groups nest.
-      await initiative.hover();
-      await page.getByRole('button', { name: 'New group in Smoke initiative' }).click();
-      await page.getByLabel('Name for New group').press('Escape');
-      const group = page.getByRole('treeitem').filter({ hasText: 'New group' });
-      assert.equal(await group.getAttribute('aria-level'), '2');
-      await group.hover();
-      await page.getByRole('button', { name: 'New group in New group' }).click();
-      await page.getByLabel('Name for New group').fill('Nested group');
-      await page.getByLabel('Name for New group').press('Enter');
-      const nested = page.getByRole('treeitem').filter({ hasText: 'Nested group' });
+      // Make a node: it appears at once as "New node", named in place. Then start a chat inside it.
+      await page.getByRole('button', { name: 'New node', exact: true }).click();
+      await page.getByLabel('Name for New node').fill('Smoke node');
+      await page.getByLabel('Name for New node').press('Enter');
+      const top = page.getByRole('treeitem').filter({ hasText: 'Smoke node' });
+      await top.waitFor();
+      // A child node keeps its placeholder name on Escape. Nodes nest in nodes.
+      await top.hover();
+      await page.getByRole('button', { name: 'New node in Smoke node' }).click();
+      await page.getByLabel('Name for New node').press('Escape');
+      const child = page.getByRole('treeitem').filter({ hasText: 'New node' });
+      assert.equal(await child.getAttribute('aria-level'), '2');
+      await child.hover();
+      await page.getByRole('button', { name: 'New node in New node' }).click();
+      await page.getByLabel('Name for New node').fill('Nested node');
+      await page.getByLabel('Name for New node').press('Enter');
+      const nested = page.getByRole('treeitem').filter({ hasText: 'Nested node' });
       assert.equal(await nested.getAttribute('aria-level'), '3');
-      await initiative.hover();
-      await page.getByRole('button', { name: 'New session in Smoke initiative' }).click();
+      await top.hover();
+      await page.getByRole('button', { name: 'New chat in Smoke node' }).click();
       await page.getByRole('treeitem', { level: 2, selected: true }).waitFor();
-      // Drag the API-made session out of Unsorted into the initiative; Unsorted disappears once empty.
+      // Drag the API-made chat out of Unsorted into the node; Unsorted disappears once empty.
       const loose = page.getByRole('treeitem').filter({ has: page.getByText('smoke', { exact: true }) });
-      await loose.dragTo(initiative);
+      await loose.dragTo(top);
       await page.getByRole('treeitem', { name: 'Unsorted' }).waitFor({ state: 'detached', timeout: 10_000 });
       assert.equal(await loose.getAttribute('aria-level'), '2');
-      // Register a repo, add a feature, and put a branch on it: it shows with no PR yet.
+      // A chat can hold nodes too.
+      await loose.hover();
+      await page.getByRole('button', { name: 'New node in smoke' }).click();
+      await page.getByLabel('Name for New node').fill('Under the chat');
+      await page.getByLabel('Name for New node').press('Enter');
+      const underChat = page.getByRole('treeitem').filter({ hasText: 'Under the chat' });
+      assert.equal(await underChat.getAttribute('aria-level'), '3');
+      // Register a repo and put a git branch on the node: it shows with no PR yet.
       await page.getByRole('button', { name: 'Add repo' }).click();
       await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(repoDir);
       await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
-      await initiative.hover();
-      await page.getByRole('button', { name: 'New feature in Smoke initiative' }).click();
-      await page.getByLabel('Name for New feature').fill('Smoke feature');
-      await page.getByLabel('Name for New feature').press('Enter');
-      const feature = page.getByRole('treeitem').filter({ hasText: 'Smoke feature' });
-      await feature.hover();
-      await page.getByRole('button', { name: 'Add branch to Smoke feature' }).click();
+      await top.hover();
+      await page.getByRole('button', { name: 'Add branch to Smoke node' }).click();
       await page.getByLabel('Branch name').fill('smoke/branch');
       await page.getByLabel('Branch name').press('Enter');
       const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });
       await branch.getByText('no PR').waitFor();
-      assert.equal(await branch.getAttribute('aria-level'), '3');
-      // Its own worktree, made by the app; closing it previews what happens, then deletes the group.
+      assert.equal(await branch.getAttribute('aria-level'), '2');
+      // Its own worktree, made by the app; closing it previews what happens, then deletes the folder.
       await branch.hover();
       await page.getByRole('button', { name: 'Create worktree for smoke/branch' }).click();
       await branch.hover();
@@ -247,26 +249,8 @@ try {
         execFileSync('git', ['worktree', 'list'], { cwd: repoDir, encoding: 'utf8' }).trim().split('\n').length,
         1,
       );
-      // A second way to go: a direction holds its own features; choosing it marks it.
-      await initiative.hover();
-      await page.getByRole('button', { name: 'New direction in Smoke initiative' }).click();
-      await page.getByLabel('Name for New direction').fill('Smoke direction');
-      await page.getByLabel('Name for New direction').press('Enter');
-      const direction = page.getByRole('treeitem').filter({ hasText: 'Smoke direction' });
-      await direction.getByText('exploring').waitFor();
-      assert.equal(await direction.getAttribute('aria-level'), '2');
-      await direction.hover();
-      await page.getByRole('button', { name: 'Choose Smoke direction' }).click();
-      await direction.getByText('chosen').waitFor();
-      await direction.hover();
-      await page.getByRole('button', { name: 'New feature in Smoke direction' }).click();
-      await page.getByLabel('Name for New feature').fill('Direction feature');
-      await page.getByLabel('Name for New feature').press('Enter');
-      const directionFeature = page.getByRole('treeitem').filter({ hasText: 'Direction feature' });
-      await directionFeature.waitFor();
-      assert.equal(await directionFeature.getAttribute('aria-level'), '3');
       await page.mouse.move(0, 0);
-      await page.getByTestId('panel-tree').screenshot({ path: 'test-results/directions.png' });
+      await page.getByTestId('panel-tree').screenshot({ path: 'test-results/tree.png' });
       await page.getByLabel('Message').fill('from the browser');
       await page.getByLabel('Message').press('Control+Enter');
       // The answer is typed live, then the finished answer replaces the draft.
@@ -326,7 +310,7 @@ try {
       await page.getByLabel('Message').fill('plain');
       await page.getByLabel('Message').press('Control+Enter');
       await page.getByTestId('final-answer').getByText('You said: plain').waitFor({ timeout: 10_000 });
-      const mine = reviews.filter({ hasText: /Session \d/ });
+      const mine = reviews.filter({ hasText: /Chat \d/ });
       await mine.waitFor({ timeout: 10_000 });
       await mine.getByRole('button', { name: 'Research: Finished, ready for review' }).click();
       const note = mine.getByTestId('research');
@@ -451,7 +435,7 @@ try {
       assert.deepEqual(errors, []);
 
       // A terminal node runs a real shell in its folder: type a command and read the answer.
-      await page.getByRole('button', { name: 'New terminal' }).click();
+      await page.getByRole('button', { name: 'New terminal', exact: true }).click();
       const screen = page.getByTestId('terminal-screen');
       await screen.waitFor({ timeout: 10_000 });
       await page.getByRole('treeitem', { selected: true }).filter({ hasText: 'Terminal' }).waitFor();

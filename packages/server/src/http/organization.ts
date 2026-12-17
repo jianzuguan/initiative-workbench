@@ -12,8 +12,8 @@ import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import type { Db } from '../db/open.ts';
 import { buildTree } from '../organization/tree.ts';
-import { childNodes, createNode, findParent, getNode, isArchived, listNodes, updateNode } from '../store/nodes.ts';
 import { moveNode } from '../store/move.ts';
+import { childNodes, createNode, findParent, getNode, isArchived, listNodes, updateNode } from '../store/nodes.ts';
 import {
   createRepo,
   createWorktree,

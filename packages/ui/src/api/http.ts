@@ -4,24 +4,18 @@ import type {
   ClaudeAccount,
   ClaudeLogin,
   CloseWorktreeRequest,
-  CreateDirectionRequest,
-  CreateFeatureRequest,
-  CreateGroupRequest,
   CreateIdeaRequest,
-  CreateInitiativeRequest,
+  CreateNodeRequest,
   CreatePromptTemplateRequest,
   CreateRepoRequest,
   CreateSessionRequest,
   CreateVocabularyTermRequest,
   CreateWorkItemRequest,
-  Direction,
-  Feature,
-  Group,
   Health,
   Idea,
   InboxItem,
-  Initiative,
   MoveRequest,
+  Node,
   Polished,
   PolishRequest,
   PromptTemplate,
@@ -31,11 +25,8 @@ import type {
   TranscribeRequest,
   Transcript,
   Tree,
-  UpdateDirectionRequest,
-  UpdateFeatureRequest,
-  UpdateGroupRequest,
   UpdateIdeaRequest,
-  UpdateInitiativeRequest,
+  UpdateNodeRequest,
   UpdatePromptTemplateRequest,
   VocabularyTerm,
   WorkItem,
@@ -72,22 +63,10 @@ export const api = {
   send: (sessionId: string, body: SendMessageRequest) =>
     request<{ accepted: true }>(`/sessions/${sessionId}/messages`, { method: 'POST', body: JSON.stringify(body) }),
   tree: () => request<Tree>('/tree'),
-  createInitiative: (body: CreateInitiativeRequest) =>
-    request<Initiative>('/initiatives', { method: 'POST', body: JSON.stringify(body) }),
-  updateInitiative: (id: string, body: UpdateInitiativeRequest) =>
-    request<Initiative>(`/initiatives/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  createGroup: (body: CreateGroupRequest) => request<Group>('/groups', { method: 'POST', body: JSON.stringify(body) }),
-  updateGroup: (id: string, body: UpdateGroupRequest) =>
-    request<Group>(`/groups/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  createDirection: (body: CreateDirectionRequest) =>
-    request<Direction>('/directions', { method: 'POST', body: JSON.stringify(body) }),
-  updateDirection: (id: string, body: UpdateDirectionRequest) =>
-    request<Direction>(`/directions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  archiveDirection: (id: string) => request<Direction>(`/directions/${id}`, { method: 'DELETE' }),
-  createFeature: (body: CreateFeatureRequest) =>
-    request<Feature>('/features', { method: 'POST', body: JSON.stringify(body) }),
-  updateFeature: (id: string, body: UpdateFeatureRequest) =>
-    request<Feature>(`/features/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  createNode: (body: CreateNodeRequest) => request<Node>('/nodes', { method: 'POST', body: JSON.stringify(body) }),
+  updateNode: (id: string, body: UpdateNodeRequest) =>
+    request<Node>(`/nodes/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  archiveNode: (id: string) => request<Node>(`/nodes/${id}`, { method: 'DELETE' }),
   repos: () => request<Repo[]>('/repos'),
   createRepo: (body: Omit<CreateRepoRequest, 'defaultBranch'> & { defaultBranch?: string }) =>
     request<Repo>('/repos', { method: 'POST', body: JSON.stringify(body) }),
