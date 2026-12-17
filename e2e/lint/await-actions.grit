@@ -1,0 +1,32 @@
+// A Playwright action that isn't awaited runs after the test has moved on (or after it ended).
+// Biome's own noFloatingPromises can't see Playwright's types, so this names the actions.
+language js
+
+`$target.$action($...)` as $call where {
+  $call <: within `$call;`,
+  $action <: or {
+    "check",
+    "uncheck",
+    "click",
+    "dblclick",
+    "tap",
+    "fill",
+    "clear",
+    "press",
+    "pressSequentially",
+    "type",
+    "hover",
+    "focus",
+    "blur",
+    "dragTo",
+    "selectOption",
+    "setInputFiles",
+    "goto",
+    "reload",
+    "goBack",
+    "route",
+    "screenshot",
+    "waitFor"
+  },
+  register_diagnostic(span=$call, message="Await this Playwright action: without await it runs after the test has moved on.")
+}
