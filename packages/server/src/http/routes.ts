@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
-import { findParent, folderUnder, isArchived } from '../store/nodes.ts';
+import { findParent, folderFor, isArchived } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
@@ -15,6 +15,8 @@ export type RouteDeps = {
   health: Health;
   /** Working directory for sessions under no node with a folder. */
   defaultCwd: string;
+  /** Where top-level nodes get their working folders (`paths.initiatives`). */
+  nodesRoot: string;
   /** A session was created or changed (branched, archived, kept). */
   onSessionCreated(session: Session): void;
   /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
@@ -40,7 +42,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const { title, kind = 'main', parentId = null } = parsed.data;
     if (parentId && !findParent(deps.db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
     if (isArchived(deps.db, parentId)) return c.json({ error: 'That place is archived' }, 400);
-    const cwd = folderUnder(deps.db, parentId) ?? deps.defaultCwd;
+    const cwd = folderFor(deps.db, parentId, deps.nodesRoot) ?? deps.defaultCwd;
     mkdirSync(cwd, { recursive: true });
     const session = createSession(deps.db, {
       id: randomUUID(),

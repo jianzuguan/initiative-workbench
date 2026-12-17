@@ -215,7 +215,8 @@ try {
       assert.equal(await loose.getAttribute('aria-level'), '2');
       // A chat can hold nodes too.
       await loose.hover();
-      await page.getByRole('button', { name: 'New node in smoke' }).click();
+      await page.getByRole('button', { name: 'More actions for smoke' }).click();
+      await page.getByRole('menuitem', { name: 'New node' }).click();
       await page.getByLabel('Name for New node').fill('Under the chat');
       await page.getByLabel('Name for New node').press('Enter');
       const underChat = page.getByRole('treeitem').filter({ hasText: 'Under the chat' });
@@ -225,7 +226,8 @@ try {
       await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(repoDir);
       await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
       await top.hover();
-      await page.getByRole('button', { name: 'Add branch to Smoke node' }).click();
+      await page.getByRole('button', { name: 'More actions for Smoke node' }).click();
+      await page.getByRole('menuitem', { name: 'Add branch' }).click();
       await page.getByLabel('Branch name').fill('smoke/branch');
       await page.getByLabel('Branch name').press('Enter');
       const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });

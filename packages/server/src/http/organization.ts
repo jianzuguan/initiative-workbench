@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import {
   CreateNodeRequest,
   CreateRepoRequest,
@@ -30,8 +30,6 @@ import { reopenRegisteredWorktree } from '../store/worktree-close.ts';
 
 export type OrganizationDeps = {
   db: Db;
-  /** Root folder for the working folders of top-level nodes (`paths.initiatives`). */
-  initiativesRoot: string;
   /** Called after every change, so clients refetch the tree. */
   onTreeChanged(): void;
   /** Checks a work item's PR on GitHub now (the PR poller). */
@@ -58,22 +56,15 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     ),
   );
 
-  // A top-level node gets its own working folder, named after it; nodes below use their ancestor's.
   api.post('/nodes', async (c) => {
     const body = await parse(c, CreateNodeRequest);
     if (!body.ok) return body.response;
     const { name, parentId = null } = body.data;
     if (parentId && !findParent(db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
     if (isArchived(db, parentId)) return c.json({ error: 'That place is archived' }, 400);
-    let cwd: string | null = null;
-    if (!parentId) {
-      const used = new Set(listNodes(db).map((n) => n.cwd));
-      // "unsorted" is the folder for sessions outside any node.
-      const taken = (slug: string) => slug === 'unsorted' || used.has(join(deps.initiativesRoot, slug));
-      cwd = join(deps.initiativesRoot, uniqueSlug(slugify(name), taken));
-    }
+    // The folder comes later, with the first chat or terminal, so it is named after the node's real name.
     const order = nextOrder(childNodes(db, parentId));
-    return changed(c, createNode(db, { id: randomUUID(), parentId, name, cwd, order }), 201);
+    return changed(c, createNode(db, { id: randomUUID(), parentId, name, cwd: null, order }), 201);
   });
 
   api.patch('/nodes/:id', async (c) => {
@@ -190,22 +181,4 @@ async function parse<S extends z.ZodType>(c: Context, schema: S): Promise<Parsed
   return parsed.success
     ? { ok: true, data: parsed.data }
     : { ok: false, response: c.json({ error: parsed.error.message }, 400) };
-}
-
-/** "My Big Idea!" → "my-big-idea". */
-export function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-    .replace(/-+$/, '');
-  return slug || 'node';
-}
-
-function uniqueSlug(base: string, taken: (slug: string) => boolean): string {
-  let slug = base;
-  for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
-  return slug;
 }

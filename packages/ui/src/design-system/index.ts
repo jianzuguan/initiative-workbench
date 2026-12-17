@@ -12,6 +12,7 @@ export { InboxCard, InboxList, KeyHints } from './InboxCard.tsx';
 export * as Icons from './icons.ts';
 export { List, ListItem } from './ListItem.tsx';
 export { LiveDraft } from './LiveDraft.tsx';
+export { Menu, type MenuItem } from './Menu.tsx';
 export { Message, type MessageKind, Transcript } from './Message.tsx';
 export { Panel } from './Panel.tsx';
 export { PrBadge } from './PrBadge.tsx';

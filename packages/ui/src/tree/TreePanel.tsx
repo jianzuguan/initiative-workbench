@@ -8,6 +8,8 @@ import {
   type DropPosition,
   EmptyState,
   Icons,
+  Menu,
+  type MenuItem,
   Panel,
   PrBadge,
   type RowDrag,
@@ -281,25 +283,17 @@ export function TreePanel({ selectedId, onSelect }: Props) {
                         onAction={(action) => sessionAction.mutate({ row, action })}
                       />
                     )}
-                    {row.kind === 'node' && (
-                      <NodeActions
-                        row={row}
-                        busy={archiveNode.isPending}
-                        onAddBranch={() => startAdding({ kind: 'branch', under: row })}
-                        onRename={() => startRenaming(row)}
-                        onArchive={() => archiveNode.mutate(row.id)}
-                        onCollapseOthers={() =>
-                          tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))
-                        }
-                      />
-                    )}
-                    <AddActions
+                    <RowActions
                       row={row}
-                      busy={newSession.isPending || createNode.isPending}
+                      busy={newSession.isPending || createNode.isPending || archiveNode.isPending}
                       onNode={() => addNode(row)}
                       onChat={(kind) =>
                         addSession({ ...(row.kind === 'unsorted' ? {} : { parentId: row.id }), kind }, row)
                       }
+                      onAddBranch={() => startAdding({ kind: 'branch', under: row })}
+                      onRename={() => startRenaming(row)}
+                      onArchive={() => archiveNode.mutate(row.id)}
+                      onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
                     />
                   </>
                 )
@@ -352,50 +346,16 @@ function icon(row: Row): ReactNode {
   }
 }
 
-/** What can be put under any row (but a git branch): a node, a chat or a terminal. Unsorted takes chats only. */
-function AddActions({
+/**
+ * Adding under a row, and a node's own actions. A node shows "new node" and "new chat" and keeps the rest in a menu;
+ * a session keeps all of it in the menu, since its fork buttons already take the room; Unsorted takes chats and
+ * terminals only.
+ */
+function RowActions({
   row,
   busy,
   onNode,
   onChat,
-}: {
-  row: Row;
-  busy: boolean;
-  onNode(): void;
-  onChat(kind?: 'terminal'): void;
-}) {
-  return (
-    <>
-      {row.kind !== 'unsorted' && (
-        <Button variant="ghost" size="icon" aria-label={`New node in ${row.label}`} disabled={busy} onClick={onNode}>
-          <Icons.NewNode size={14} />
-        </Button>
-      )}
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`New chat in ${row.label}`}
-        disabled={busy}
-        onClick={() => onChat()}
-      >
-        <Icons.Plus size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={`New terminal in ${row.label}`}
-        disabled={busy}
-        onClick={() => onChat('terminal')}
-      >
-        <Icons.Terminal size={14} />
-      </Button>
-    </>
-  );
-}
-
-function NodeActions({
-  row,
-  busy,
   onAddBranch,
   onRename,
   onArchive,
@@ -403,27 +363,57 @@ function NodeActions({
 }: {
   row: Row;
   busy: boolean;
+  onNode(): void;
+  onChat(kind?: 'terminal'): void;
   onAddBranch(): void;
   onRename(): void;
   onArchive(): void;
   onCollapseOthers(): void;
 }) {
+  const newNode = { label: 'New node', icon: <Icons.NewNode size={14} />, onSelect: onNode, disabled: busy };
+  const newChat = { label: 'New chat', icon: <Icons.Plus size={14} />, onSelect: () => onChat(), disabled: busy };
+  const newTerminal = {
+    label: 'New terminal',
+    icon: <Icons.Terminal size={14} />,
+    onSelect: () => onChat('terminal'),
+    disabled: busy,
+  };
+  const button = (item: MenuItem) => (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={`${item.label} in ${row.label}`}
+      disabled={item.disabled}
+      onClick={item.onSelect}
+    >
+      {item.icon}
+    </Button>
+  );
+  if (row.kind === 'unsorted') {
+    return (
+      <>
+        {button(newChat)}
+        {button(newTerminal)}
+      </>
+    );
+  }
+  if (row.kind === 'session') {
+    return <Menu label={`More actions for ${row.label}`} items={[newNode, newChat, newTerminal]} />;
+  }
+  const more: MenuItem[] = [
+    newTerminal,
+    { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: onRename },
+    { label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch },
+    ...(row.depth === 0
+      ? [{ label: 'Collapse others', icon: <Icons.Collapse size={14} />, onSelect: onCollapseOthers }]
+      : []),
+    { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: onArchive, disabled: busy },
+  ];
   return (
     <>
-      <Button variant="ghost" size="icon" aria-label={`Rename ${row.label}`} onClick={onRename}>
-        <Icons.Edit size={14} />
-      </Button>
-      <Button variant="ghost" size="icon" aria-label={`Add branch to ${row.label}`} onClick={onAddBranch}>
-        <Icons.Branch size={14} />
-      </Button>
-      {row.depth === 0 && (
-        <Button variant="ghost" size="icon" aria-label="Collapse others" onClick={onCollapseOthers}>
-          <Icons.Collapse size={14} />
-        </Button>
-      )}
-      <Button variant="ghost" size="icon" aria-label={`Archive ${row.label}`} disabled={busy} onClick={onArchive}>
-        <Icons.Archive size={14} />
-      </Button>
+      {button(newNode)}
+      {button(newChat)}
+      <Menu label={`More actions for ${row.label}`} items={more} />
     </>
   );
 }

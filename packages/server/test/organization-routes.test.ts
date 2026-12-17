@@ -8,8 +8,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { sessions, worktrees } from '../src/db/schema.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
-import { organizationRoutes, slugify } from '../src/http/organization.ts';
+import { organizationRoutes } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
+import { slugify } from '../src/store/nodes.ts';
 import { createSession, getSession } from '../src/store/sessions.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
@@ -33,6 +34,7 @@ beforeEach(() => {
       registry,
       health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth' },
       defaultCwd: join(root, 'unsorted'),
+      nodesRoot: root,
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
@@ -42,7 +44,6 @@ beforeEach(() => {
     '/api',
     organizationRoutes({
       db,
-      initiativesRoot: root,
       onTreeChanged: () => treeChanges++,
       refreshWorkItem: async (id) => {
         refreshed.push(id);
@@ -76,19 +77,25 @@ const shape = (entries: TreeNode[]): unknown[] =>
   });
 
 describe('nodes', () => {
-  it('gives a top-level node its own folder named after it, and notifies the tree', async () => {
-    const { status, json } = await call<Node>('POST', '/nodes', { name: 'Voice Pipeline!' });
+  it('makes a node with no folder yet, and notifies the tree', async () => {
+    const { status, json } = await call<Node>('POST', '/nodes', { name: 'New node' });
     expect(status).toBe(201);
-    expect(json).toMatchObject({
-      name: 'Voice Pipeline!',
-      parentId: null,
-      cwd: join(root, 'voice-pipeline'),
-      order: 0,
-    });
+    expect(json).toMatchObject({ name: 'New node', parentId: null, cwd: null, order: 0 });
     expect(treeChanges).toBe(1);
-    expect((await newNode('Voice pipeline')).cwd).toBe(join(root, 'voice-pipeline-2'));
-    expect((await newNode('Unsorted')).cwd).toBe(join(root, 'unsorted-2'));
-    expect((await newNode('!!!')).cwd).toBe(join(root, 'node'));
+  });
+
+  it('gives a top-level node its folder with its first chat, named after what it is called by then', async () => {
+    const a = await newNode('New node');
+    await call('PATCH', `/nodes/${a.id}`, { name: 'Voice Pipeline!' });
+    const inner = await newNode('inner', a.id);
+    expect((await newSession(inner.id)).cwd).toBe(join(root, 'voice-pipeline'));
+    expect((await call<Node[]>('GET', '/tree')).status).toBe(200);
+    expect((await tree()).nodes[0]?.node?.cwd).toBe(join(root, 'voice-pipeline'));
+    expect((await newSession(a.id)).cwd).toBe(join(root, 'voice-pipeline'));
+    const again = await newNode('Voice pipeline');
+    expect((await newSession(again.id)).cwd).toBe(join(root, 'voice-pipeline-2'));
+    expect((await newSession((await newNode('Unsorted')).id)).cwd).toBe(join(root, 'unsorted-2'));
+    expect((await newSession((await newNode('!!!')).id)).cwd).toBe(join(root, 'node'));
   });
 
   it('nests nodes in nodes and in sessions; nested nodes use their ancestor folder', async () => {
@@ -98,11 +105,11 @@ describe('nodes', () => {
     expect(b).toMatchObject({ parentId: a.id, cwd: null, order: 0 });
     expect(c.order).toBe(1);
     const s = await newSession(b.id);
-    expect(s).toMatchObject({ parentId: b.id, cwd: a.cwd });
+    expect(s).toMatchObject({ parentId: b.id, cwd: join(root, 'a') });
     const underChat = await newNode('under chat', s.id);
     expect(underChat.parentId).toBe(s.id);
     const t = await newSession(underChat.id, { kind: 'terminal' });
-    expect(t).toMatchObject({ engine: 'shell', kind: 'terminal', cwd: a.cwd });
+    expect(t).toMatchObject({ engine: 'shell', kind: 'terminal', cwd: join(root, 'a') });
     expect(shape((await tree()).nodes)).toEqual([['a', [['b', [['s', [['under chat', ['s']]]]]], 'c']]]);
   });
 

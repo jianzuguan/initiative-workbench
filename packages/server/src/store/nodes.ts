@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type { Node, Session } from '@iw/shared';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
@@ -78,7 +79,44 @@ export function folderUnder(db: Db, parentId: string | null): string | undefined
   return undefined;
 }
 
+/**
+ * The working folder for a new chat or terminal under `parentId`, as `folderUnder`. When nothing above has one yet,
+ * the top-level node above it gets its own now, under `root` and named after it ("Voice pipeline" →
+ * `<root>/voice-pipeline`). Doing it here rather than when the node is made means the folder takes the node's real
+ * name, not its placeholder. Undefined: `parentId` is null or under no node.
+ */
+export function folderFor(db: Db, parentId: string | null, root: string): string | undefined {
+  const found = folderUnder(db, parentId);
+  if (found) return found;
+  const top = ancestry(db, parentId).at(-1);
+  if (top?.kind !== 'node') return undefined;
+  const used = new Set(listNodes(db).map((n) => n.cwd));
+  // "unsorted" is the folder for sessions under no node.
+  const taken = (slug: string) => slug === 'unsorted' || used.has(join(root, slug));
+  const cwd = join(root, uniqueSlug(slugify(top.node.name), taken));
+  updateNode(db, top.node.id, { cwd });
+  return cwd;
+}
+
 /** Whether anything from `parentId` up is archived, so new things can't be put there. */
 export function isArchived(db: Db, parentId: string | null): boolean {
   return ancestry(db, parentId).some((p) => (p.kind === 'node' ? p.node.archivedAt : p.session.archivedAt));
+}
+
+/** "My Big Idea!" → "my-big-idea". */
+export function slugify(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '');
+  return slug || 'node';
+}
+
+function uniqueSlug(base: string, taken: (slug: string) => boolean): string {
+  let slug = base;
+  for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
+  return slug;
 }

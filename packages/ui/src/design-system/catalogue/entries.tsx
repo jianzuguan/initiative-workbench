@@ -15,6 +15,7 @@ import {
   List,
   ListItem,
   LiveDraft,
+  Menu,
   Message,
   Panel,
   PrBadge,
@@ -134,6 +135,20 @@ export const entries: Entry[] = [
           muted
         />
       </Tree>
+    ),
+  },
+  {
+    name: 'Menu',
+    description: 'A "more actions" button that opens a short list of actions, for rows with too many to show.',
+    render: () => (
+      <Menu
+        label="More actions for Website"
+        items={[
+          { label: 'New terminal', icon: <Icons.Terminal size={14} />, onSelect: noop },
+          { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: noop },
+          { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: noop, disabled: true },
+        ]}
+      />
     ),
   },
   {
