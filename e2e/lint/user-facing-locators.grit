@@ -1,0 +1,11 @@
+// Find elements the way a person does (role, label, text) or by test id, not by CSS or XPath,
+// and wait with expect() rather than by polling the page with a function.
+language js
+
+`$page.$method($...)` where {
+  $method <: or {
+    "locator",
+    "waitForFunction"
+  },
+  register_diagnostic(span=$method, message="Use getByRole, getByLabel, getByText or getByTestId with expect() instead of CSS selectors or waitForFunction.")
+}

@@ -38,7 +38,7 @@ A feature's status follows the PRs of its work items (branches). The server chec
 `"engine"` in `config.json`:
 
 - `"claude-sdk"` (default): real Claude Code sessions. Each session's agents see your user, project and local Claude settings (`~/.claude`, `.claude/` in the repo), including CLAUDE.md, MCP servers and permission rules. Tool permissions the rules don't settle, and AskUserQuestion, wait for your answer in the app; nothing is auto-approved.
-- `"fake"`: a scripted engine that echoes your message with a pretend tool call. Costs nothing and needs no sign-in; good for UI work. Tests and the smoke test always use it.
+- `"fake"`: a scripted engine that echoes your message with a pretend tool call. Costs nothing and needs no sign-in; good for UI work. Tests and the e2e specs always use it.
 
 The design system catalogue (every colour and component) is at http://127.0.0.1:4317/design-system.html.
 

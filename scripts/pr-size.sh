@@ -9,7 +9,7 @@ base="${1:-origin/main}"
 git diff --numstat "$(git merge-base "$base" HEAD)" HEAD | awk -F'\t' '
 function category(path) {
   if (path ~ /(^|\/)(pnpm-lock\.yaml|Cargo\.lock)$/ || path ~ /\/migrations\//) return "Generated (lockfile, migrations)"
-  if (path ~ /(^|\/)test\// || path ~ /\.test\.tsx?$/ || path ~ /^scripts\/smoke/) return "Tests"
+  if (path ~ /(^|\/)test\// || path ~ /\.test\.tsx?$/ || path ~ /^e2e\//) return "Tests"
   if (path ~ /^\.claude\// || path ~ /(^|\/)CLAUDE\.md$/) return "Agent instructions (skills, CLAUDE.md)"
   if (path ~ /\.md$/) return "Documentation"
   if (path ~ /^\.github\// || path ~ /^service\// || path ~ /\.(json|ya?ml|toml)$/ || path ~ /(^|\/)tsconfig[^\/]*$/ || path ~ /^\./) return "Config, build and CI"
