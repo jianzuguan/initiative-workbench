@@ -1,0 +1,21 @@
+// Reading a value once and then asserting on it doesn't retry, so it races the UI.
+// Playwright's own assertions (toBeVisible, toHaveValue, toHaveAttribute, toHaveCount…) wait for the value.
+language js
+
+`expect(await $locator.$method($...))` where {
+  $method <: or {
+    "isVisible",
+    "isHidden",
+    "isEnabled",
+    "isDisabled",
+    "isChecked",
+    "isEditable",
+    "inputValue",
+    "getAttribute",
+    "textContent",
+    "innerText",
+    "innerHTML",
+    "count"
+  },
+  register_diagnostic(span=$method, message="Use a web-first assertion that retries, e.g. await expect(locator).toBeVisible() or toHaveCount(n).")
+}

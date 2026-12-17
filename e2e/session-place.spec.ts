@@ -1,0 +1,72 @@
+// The conversation title bar shows where a session works: its Claude session id, folder and git branch.
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import type { Page } from '@playwright/test';
+import { createSession, expect, shots, test } from './fixtures.ts';
+
+async function post<T>(url: string, path: string, body: unknown): Promise<T> {
+  const response = await fetch(`${url}/api${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  expect(response.ok).toBe(true);
+  return (await response.json()) as T;
+}
+
+/** A session in an initiative whose folder is the test's git repo (on `main`). */
+async function sessionInRepo(url: string, repoDir: string): Promise<string> {
+  const initiative = await post<{ id: string }>(url, '/initiatives', { name: 'Payments', cwd: repoDir });
+  return (await post<{ id: string }>(url, '/sessions', { title: 'chat', initiativeId: initiative.id })).id;
+}
+
+async function openChat(page: Page) {
+  await page.goto('/');
+  await page
+    .getByRole('treeitem')
+    .filter({ has: page.getByText('chat', { exact: true }) })
+    .click();
+}
+
+async function send(page: Page, text: string) {
+  await page.getByLabel('Message').fill(text);
+  await page.getByLabel('Message').press('Control+Enter');
+  await expect(page.getByTestId('final-answer').getByText(`You said: ${text}`)).toBeVisible();
+}
+
+test('shows the folder and branch at once, and the Claude session id once the first message starts it', async ({
+  page,
+  server,
+}) => {
+  const id = await sessionInRepo(server.url, server.repoDir);
+  await openChat(page);
+  const place = page.getByTestId('session-place');
+  await expect(place.getByTestId('session-place-id')).toHaveText('not started');
+  await expect(place.getByTestId('session-place-folder')).toHaveText(server.repoDir);
+  await expect(place.getByTestId('session-place-branch')).toHaveText('main');
+  await send(page, 'hello');
+  // The fake engine names its sessions `fake-<workbench id>`.
+  await expect(place.getByTestId('session-place-id')).toHaveText(`fake-${id}`);
+  await page.getByTestId('panel-conversation').screenshot({ path: join(shots, 'session-place.png') });
+});
+
+test('follows the branch when the folder switches it, and shows a detached HEAD', async ({ page, server }) => {
+  await sessionInRepo(server.url, server.repoDir);
+  await openChat(page);
+  const branch = page.getByTestId('session-place-branch');
+  await expect(branch).toHaveText('main');
+  // As an agent would during a turn: the next status change reads the branch again.
+  execFileSync('git', ['switch', '-q', '-c', 'fix/refund-rounding'], { cwd: server.repoDir });
+  await send(page, 'switched');
+  await expect(branch).toHaveText('fix/refund-rounding');
+  execFileSync('git', ['switch', '-q', '--detach'], { cwd: server.repoDir });
+  const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: server.repoDir }).toString().trim();
+  await send(page, 'detached');
+  await expect(branch).toHaveText(`detached at ${commit}`);
+});
+
+test('says when the folder is not in a git repo', async ({ page, server }) => {
+  await createSession(server.url, 'chat');
+  await openChat(page);
+  await expect(page.getByTestId('session-place-branch')).toHaveText('not a git repo');
+});
