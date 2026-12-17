@@ -84,7 +84,7 @@ Use one, sometimes two. Place each visual next to the sentence it supports, and 
 
 ## Evidence
 
-For a change to the UI, show the changed flow: the video Playwright recorded of its e2e spec (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally) and a screenshot the spec saved in `test-results/`. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+For a change to the UI, show it with a diagram of the UI that marks what changed, screenshots, and the video Playwright recorded of the changed flow (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally). The `walkthrough` spec records the main flows (add a node, add a nested node, add a terminal, start a chat); include its video too. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). For the PR body, convert videos (`ffmpeg -i video.webm flow.mp4`, and a GIF to show inline), commit them under `docs/evidence/<topic>/`, and embed them from github.com pinned to that commit (`blob/<sha>/…?raw=true`). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
 
 ## Size
 

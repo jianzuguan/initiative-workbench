@@ -17,6 +17,7 @@ export { LiveDraft } from './LiveDraft.tsx';
 export { Message, type MessageKind, Transcript } from './Message.tsx';
 export { Panel } from './Panel.tsx';
 export { PrBadge } from './PrBadge.tsx';
+export { PromptBox } from './PromptBox.tsx';
 export { ResearchNote } from './ResearchNote.tsx';
 export { ResizableGroup, ResizablePanel, ResizeHandle } from './Resizable.tsx';
 export { Select } from './Select.tsx';

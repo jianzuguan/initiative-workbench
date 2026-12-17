@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api } from '../api/http.ts';
-import { Button, Icons, Panel, TextArea } from '../design-system/index.ts';
+import { PromptBox } from '../design-system/index.ts';
 import { TemplateButtons } from '../templates/TemplateButtons.tsx';
 import { VoiceInput } from '../voice/VoiceInput.tsx';
 import { appendText } from '../voice/versions.ts';
@@ -20,44 +20,54 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
   const submit = () => {
     if (sessionId && text.trim()) send.mutate(text.trim());
   };
+  // One round button, as in Orca: Stop while a turn runs and the box is empty, otherwise Send.
+  const stops = turnRunning && !text.trim();
 
   return (
-    <Panel
-      testId="panel-composer"
-      row
-      toolbar={
-        sessionId && (
-          <TemplateButtons
-            onInsert={(template) => {
-              setText((current) => appendText(current, template));
-              box.current?.focus();
+    <VoiceInput onUse={(spoken) => setText((current) => appendText(current, spoken))}>
+      {(mic, transcript) => (
+        <PromptBox
+          testId="panel-composer"
+          above={sessionId && transcript}
+          start={
+            sessionId && (
+              <TemplateButtons
+                onInsert={(template) => {
+                  setText((current) => appendText(current, template));
+                  box.current?.focus();
+                }}
+              />
+            )
+          }
+          end={
+            <>
+              {sessionId && mic}
+              {stops ? (
+                <PromptBox.Action action="stop" onClick={() => stop.mutate()} disabled={stop.isPending} />
+              ) : (
+                <PromptBox.Action
+                  action="send"
+                  onClick={submit}
+                  busy={send.isPending}
+                  disabled={!sessionId || !text.trim() || send.isPending}
+                />
+              )}
+            </>
+          }
+        >
+          <PromptBox.Input
+            ref={box}
+            aria-label="Message"
+            placeholder={sessionId ? 'Message (Ctrl+Enter to send)' : 'Select a session first'}
+            disabled={!sessionId}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
             }}
           />
-        )
-      }
-    >
-      <TextArea
-        ref={box}
-        aria-label="Message"
-        placeholder={sessionId ? 'Message (Ctrl+Enter to send)' : 'Select a session first'}
-        disabled={!sessionId}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) submit();
-        }}
-      />
-      {sessionId && <VoiceInput onUse={(spoken) => setText((current) => appendText(current, spoken))} />}
-      {turnRunning && (
-        <Button variant="danger" onClick={() => stop.mutate()} disabled={stop.isPending}>
-          <Icons.Stop size={14} />
-          Stop
-        </Button>
+        </PromptBox>
       )}
-      <Button variant="primary" onClick={submit} disabled={!sessionId || !text.trim() || send.isPending}>
-        <Icons.Send size={14} />
-        Send
-      </Button>
-    </Panel>
+    </VoiceInput>
   );
 }

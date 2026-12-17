@@ -15,6 +15,7 @@ Run `pnpm verify` before you say any work is done, and paste its last line (`ver
 - Write specs the way `pnpm lint` checks them: await every action, assert with `await expect(locator).toBe…()` (it retries), find elements with `getByRole`/`getByLabel`/`getByText`/`getByTestId`, no CSS selectors, fixed sleeps, `waitForFunction`, `test.only`/`skip`/`fixme` or `node:assert`. The custom rules are in `e2e/lint/*.grit`.
 - If `pnpm e2e` can't find Chromium locally, set `CHROMIUM_PATH` to an installed Chrome/Chromium, or run `pnpm exec playwright install chromium`.
 - `pnpm format` applies Biome's formatting and import ordering.
+- A PR that changes the UI carries evidence: a UI diagram marking the change, screenshots, and videos of the changed flow and of the main flows (`e2e/walkthrough.spec.ts`); see the `pr` skill.
 
 ## Layout
 
