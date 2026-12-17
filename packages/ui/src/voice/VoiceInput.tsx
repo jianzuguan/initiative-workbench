@@ -1,5 +1,5 @@
 import { MAX_RECORDING_SECONDS, type Transcript } from '@iw/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, EmptyState, Icons, TranscriptChoice, VoiceButton, type VoiceState } from '../design-system/index.ts';
 import { type Recording, startRecording } from './recorder.ts';
@@ -8,8 +8,22 @@ import { polishSource, transcriptVersions, type VersionKey } from './versions.ts
 /**
  * Record, transcribe, pick a version, then `onUse` puts it in the box. Nothing is ever sent from
  * here: you read the text and send it yourself (confirm-before-send).
+ *
+ * By default the microphone and the versions to pick from sit side by side; pass `children` to put
+ * them in separate places (the composer puts the microphone in its bar and the versions above it).
  */
-export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcript): void }) {
+export function VoiceInput({
+  onUse,
+  children = (mic, panel) => (
+    <>
+      {mic}
+      {panel}
+    </>
+  ),
+}: {
+  onUse(text: string, transcript: Transcript): void;
+  children?: (mic: ReactNode, panel: ReactNode) => ReactNode;
+}) {
   const [state, setState] = useState<VoiceState>('idle');
   const [transcript, setTranscript] = useState<Transcript>();
   const [chosen, setChosen] = useState<VersionKey>('tidy');
@@ -110,9 +124,8 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
 
   const versions = transcript ? transcriptVersions(transcript, polished) : [];
   const text = versions.find((v) => v.key === chosen)?.text ?? '';
-  return (
+  const panel = (error || transcript) && (
     <>
-      <VoiceButton state={state} onClick={() => void toggle()} />
       {error && <EmptyState>{error}</EmptyState>}
       {transcript && (
         <TranscriptChoice
@@ -153,4 +166,5 @@ export function VoiceInput({ onUse }: { onUse(text: string, transcript: Transcri
       )}
     </>
   );
+  return children(<VoiceButton state={state} onClick={() => void toggle()} />, panel);
 }
