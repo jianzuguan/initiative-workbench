@@ -1,5 +1,5 @@
 import type { EngineEventBody, StoredEvent } from '@iw/shared';
-import { and, asc, desc, eq, gt, inArray, max } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, max, sql } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { events, rawEvents } from '../db/schema.ts';
 
@@ -67,16 +67,8 @@ export function listEvents(db: Db, sessionId: string, afterSeq = 0): StoredEvent
  * branch shows the conversation it was forked from. Raw engine messages stay with the original.
  */
 export function copyEvents(db: Db, fromSessionId: string, toSessionId: string): void {
-  const rows = db.select().from(events).where(eq(events.sessionId, fromSessionId)).orderBy(asc(events.seq)).all();
-  for (const row of rows) {
-    db.insert(events)
-      .values({
-        sessionId: toSessionId,
-        seq: row.seq,
-        type: row.type,
-        bodyJson: row.bodyJson,
-        createdAt: row.createdAt,
-      })
-      .run();
-  }
+  // One statement, so a long conversation is copied inside SQLite rather than row by row through JS.
+  db.run(sql`
+    insert into events (session_id, seq, type, body_json, created_at)
+    select ${toSessionId}, seq, type, body_json, created_at from events where session_id = ${fromSessionId}`);
 }
