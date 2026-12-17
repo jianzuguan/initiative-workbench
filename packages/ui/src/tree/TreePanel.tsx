@@ -22,32 +22,36 @@ import {
   TreeRow,
 } from '../design-system/index.ts';
 import { CloseWorkspaceDialog } from '../workspace/CloseWorkspaceDialog.tsx';
+import { type NamedKind, placeholderName } from './placeholder.ts';
 import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
-/** What is being named in place: an initiative or repo (at the top), or a direction, group, feature or branch under a row. */
-type Adding = { kind: 'initiative' | 'repo' } | { kind: UnderKind; under: Row };
-type UnderKind = 'direction' | 'group' | 'feature' | 'branch';
+/**
+ * What still needs typing before it can be added: a repo (at the top) or a branch under a feature.
+ * Nodes (initiatives, directions, groups, features) don't: they are created at once with a placeholder name.
+ */
+type Adding = { kind: 'repo' } | { kind: 'branch'; under: Row };
 
 const placeholder: Record<Adding['kind'], string> = {
-  initiative: 'New initiative name',
   repo: 'Repo folder, e.g. /home/me/code/app',
-  direction: 'New direction name',
-  group: 'New group name',
-  feature: 'New feature name',
   branch: 'Branch name',
 };
 
+/** A new node: its kind and the row it goes under (none for an initiative). */
+type NewNode = { kind: NamedKind; under?: Row };
+
 const STORAGE_KEY = 'iw-tree-collapsed';
 
-/** The left column's top half: initiatives, their groups, features and sessions, plus Unsorted. */
-export function InitiativeTree({ selectedId, onSelect }: Props) {
+/** The tree panel, the left column's top half: initiatives, their groups, features and sessions, plus Unsorted. */
+export function TreePanel({ selectedId, onSelect }: Props) {
   const queryClient = useQueryClient();
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
   const repos = useQuery({ queryKey: ['repos'], queryFn: api.repos });
   const [collapsed, setCollapsed] = useCollapsed();
   const [adding, setAdding] = useState<Adding>();
+  // The key of the row being renamed in place, e.g. a node just created with its placeholder name.
+  const [renaming, setRenaming] = useState<string>();
   const [dragging, setDragging] = useState<string>();
   const rows = useMemo(() => (tree.data ? toRows(tree.data, collapsed) : []), [tree.data, collapsed]);
 
@@ -66,27 +70,45 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
   });
   const create = useMutation({
     mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
-      if (!('under' in what)) {
-        return what.kind === 'initiative' ? api.createInitiative({ name }) : api.createRepo({ path: name });
-      }
-      if (what.kind === 'branch') {
-        if (!repoId) throw new Error('Add a repo first (the folder button at the top).');
-        return api.createWorkItem({ featureId: what.under.id, repoId, branch: name });
-      }
-      const initiativeId = what.under.initiativeId ?? '';
-      if (what.kind === 'direction') return api.createDirection({ initiativeId, name });
-      if (what.kind === 'feature') {
-        const directionId = what.under.kind === 'direction' ? what.under.id : undefined;
-        return api.createFeature({ initiativeId, name, ...(directionId ? { directionId } : {}) });
-      }
-      const parentGroupId = what.under.kind === 'group' ? what.under.id : undefined;
-      return api.createGroup({ initiativeId, name, ...(parentGroupId ? { parentGroupId } : {}) });
+      if (what.kind === 'repo') return api.createRepo({ path: name });
+      if (!repoId) throw new Error('Add a repo first (the folder button at the top).');
+      return api.createWorkItem({ featureId: what.under.id, repoId, branch: name });
     },
     onSuccess: (_, { what }) => {
       setAdding(undefined);
       refresh();
       if (what.kind === 'repo') queryClient.invalidateQueries({ queryKey: ['repos'] });
     },
+  });
+  // Creates the node at once with a placeholder name, then opens that name for renaming.
+  const createNode = useMutation({
+    mutationFn: async ({ kind, under }: NewNode): Promise<{ id: string }> => {
+      const siblings = rows.filter((r) => r.kind === kind && r.parentKey === (under?.key ?? null)).map((r) => r.label);
+      const name = placeholderName(kind, siblings);
+      if (kind === 'initiative' || !under) return api.createInitiative({ name });
+      const initiativeId = under.initiativeId ?? '';
+      if (kind === 'direction') return api.createDirection({ initiativeId, name });
+      if (kind === 'feature') {
+        const directionId = under.kind === 'direction' ? under.id : undefined;
+        return api.createFeature({ initiativeId, name, ...(directionId ? { directionId } : {}) });
+      }
+      const parentGroupId = under.kind === 'group' ? under.id : undefined;
+      return api.createGroup({ initiativeId, name, ...(parentGroupId ? { parentGroupId } : {}) });
+    },
+    onSuccess: (node, { kind }) => {
+      setRenaming(`${kind}:${node.id}`);
+      refresh();
+    },
+  });
+  const rename = useMutation({
+    mutationFn: ({ row, name }: { row: Row; name: string }): Promise<{ id: string }> => {
+      if (row.kind === 'initiative') return api.updateInitiative(row.id, { name });
+      if (row.kind === 'direction') return api.updateDirection(row.id, { name });
+      if (row.kind === 'feature') return api.updateFeature(row.id, { name });
+      return api.updateGroup(row.id, { name });
+    },
+    onSuccess: () => setRenaming(undefined),
+    onSettled: refresh,
   });
   const workItem = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' | 'worktree' }) => {
@@ -155,6 +177,15 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     if ('under' in what) expand(what.under.key);
     setAdding(what);
   };
+  const addNode = (node: NewNode) => {
+    if (createNode.isPending) return;
+    if (node.under) expand(node.under.key);
+    createNode.mutate(node);
+  };
+  const startRenaming = (row: Row) => {
+    rename.reset();
+    setRenaming(row.key);
+  };
   const sessionIn = (row: Row): Omit<CreateSessionRequest, 'title'> => {
     if (row.kind === 'feature') return { featureId: row.id };
     if (row.kind === 'group') return { groupId: row.id };
@@ -194,7 +225,8 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
             variant="ghost"
             size="icon"
             aria-label="New initiative"
-            onClick={() => startAdding({ kind: 'initiative' })}
+            disabled={createNode.isPending}
+            onClick={() => addNode({ kind: 'initiative' })}
           >
             <Icons.Initiative size={14} />
           </Button>
@@ -224,7 +256,26 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
     >
       <Tree label="Initiatives">
         {adding && !('under' in adding) && nameField(adding, 0)}
-        {rows.flatMap((row) => {
+        {rows.flatMap((row): ReactNode[] => {
+          if (row.key === renaming) {
+            return [
+              <RenameField
+                key={row.key}
+                depth={row.depth}
+                name={row.label}
+                busy={rename.isPending}
+                error={rename.error?.message}
+                onSubmit={(name) => {
+                  if (name === row.label) setRenaming(undefined);
+                  else if (!rename.isPending) rename.mutate({ row, name });
+                }}
+                onCancel={() => {
+                  rename.reset();
+                  setRenaming(undefined);
+                }}
+              />,
+            ];
+          }
           const out: ReactNode[] = [
             <TreeRow
               key={row.key}
@@ -262,7 +313,10 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
                     onDirection={(action) => direction.mutate({ id: row.id, action })}
                     onNewSession={() => addSession(sessionIn(row))}
                     onNewTerminal={() => addSession({ ...sessionIn(row), kind: 'terminal' })}
-                    onAdd={(kind) => startAdding({ kind, under: row })}
+                    onAdd={(kind) =>
+                      kind === 'branch' ? startAdding({ kind, under: row }) : addNode({ kind, under: row })
+                    }
+                    onRename={() => startRenaming(row)}
                     onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
                   />
                 )
@@ -275,6 +329,7 @@ export function InitiativeTree({ selectedId, onSelect }: Props) {
           return out;
         })}
       </Tree>
+      {createNode.error && <EmptyState>Couldn't add that: {createNode.error.message}</EmptyState>}
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
@@ -345,6 +400,7 @@ function RowActions({
   onNewSession,
   onNewTerminal,
   onAdd,
+  onRename,
   onCollapseOthers,
 }: {
   row: Row;
@@ -352,11 +408,17 @@ function RowActions({
   onDirection(action: DirectionAction): void;
   onNewSession(): void;
   onNewTerminal(): void;
-  onAdd(kind: UnderKind): void;
+  onAdd(kind: NamedKind | 'branch'): void;
+  onRename(): void;
   onCollapseOthers(): void;
 }) {
   return (
     <>
+      {row.kind !== 'unsorted' && (
+        <Button variant="ghost" size="icon" aria-label={`Rename ${row.label}`} onClick={onRename}>
+          <Icons.Edit size={14} />
+        </Button>
+      )}
       <Button variant="ghost" size="icon" aria-label={`New session in ${row.label}`} onClick={onNewSession}>
         <Icons.Plus size={14} />
       </Button>
@@ -543,6 +605,49 @@ function NameField({
       onBlur={(e) => {
         // Moving focus to the repo picker isn't leaving the field.
         if (!name.trim() && !e.currentTarget.parentElement?.contains(e.relatedTarget)) onCancel();
+      }}
+    />
+  );
+}
+
+/**
+ * A node's name as a text field, all selected so typing replaces it. Enter saves; Escape, or leaving the field
+ * unchanged, keeps the old name. Leaving it with a new name saves that.
+ */
+function RenameField({
+  depth,
+  name,
+  busy,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  depth: number;
+  name: string;
+  busy: boolean;
+  error: string | undefined;
+  onSubmit(name: string): void;
+  onCancel(): void;
+}) {
+  const [value, setValue] = useState(name);
+  const submit = () => (value.trim() ? onSubmit(value.trim()) : onCancel());
+  return (
+    <TreeField
+      depth={depth}
+      autoFocus
+      aria-label={`Name for ${name}`}
+      maxLength={200}
+      readOnly={busy}
+      error={error}
+      value={value}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') submit();
+        if (e.key === 'Escape') onCancel();
+      }}
+      onBlur={() => {
+        if (!busy && !error) submit();
       }}
     />
   );

@@ -189,10 +189,22 @@ try {
       );
       // Make an initiative in place, then start a session inside it.
       await page.getByRole('button', { name: 'New initiative' }).click();
-      await page.getByLabel('New initiative name').fill('Smoke initiative');
-      await page.getByLabel('New initiative name').press('Enter');
+      await page.getByLabel('Name for New initiative').fill('Smoke initiative');
+      await page.getByLabel('Name for New initiative').press('Enter');
       const initiative = page.getByRole('treeitem').filter({ hasText: 'Smoke initiative' });
       await initiative.waitFor();
+      // A group appears at once with a placeholder name; Escape keeps it. Groups nest.
+      await initiative.hover();
+      await page.getByRole('button', { name: 'New group in Smoke initiative' }).click();
+      await page.getByLabel('Name for New group').press('Escape');
+      const group = page.getByRole('treeitem').filter({ hasText: 'New group' });
+      assert.equal(await group.getAttribute('aria-level'), '2');
+      await group.hover();
+      await page.getByRole('button', { name: 'New group in New group' }).click();
+      await page.getByLabel('Name for New group').fill('Nested group');
+      await page.getByLabel('Name for New group').press('Enter');
+      const nested = page.getByRole('treeitem').filter({ hasText: 'Nested group' });
+      assert.equal(await nested.getAttribute('aria-level'), '3');
       await initiative.hover();
       await page.getByRole('button', { name: 'New session in Smoke initiative' }).click();
       await page.getByRole('treeitem', { level: 2, selected: true }).waitFor();
@@ -207,8 +219,8 @@ try {
       await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
       await initiative.hover();
       await page.getByRole('button', { name: 'New feature in Smoke initiative' }).click();
-      await page.getByLabel('New feature name').fill('Smoke feature');
-      await page.getByLabel('New feature name').press('Enter');
+      await page.getByLabel('Name for New feature').fill('Smoke feature');
+      await page.getByLabel('Name for New feature').press('Enter');
       const feature = page.getByRole('treeitem').filter({ hasText: 'Smoke feature' });
       await feature.hover();
       await page.getByRole('button', { name: 'Add branch to Smoke feature' }).click();
@@ -217,7 +229,7 @@ try {
       const branch = page.getByRole('treeitem').filter({ hasText: 'smoke/branch' });
       await branch.getByText('no PR').waitFor();
       assert.equal(await branch.getAttribute('aria-level'), '3');
-      // Its own worktree, made by the app; closing it previews what happens, then deletes the folder.
+      // Its own worktree, made by the app; closing it previews what happens, then deletes the group.
       await branch.hover();
       await page.getByRole('button', { name: 'Create worktree for smoke/branch' }).click();
       await branch.hover();
@@ -238,8 +250,8 @@ try {
       // A second way to go: a direction holds its own features; choosing it marks it.
       await initiative.hover();
       await page.getByRole('button', { name: 'New direction in Smoke initiative' }).click();
-      await page.getByLabel('New direction name').fill('Smoke direction');
-      await page.getByLabel('New direction name').press('Enter');
+      await page.getByLabel('Name for New direction').fill('Smoke direction');
+      await page.getByLabel('Name for New direction').press('Enter');
       const direction = page.getByRole('treeitem').filter({ hasText: 'Smoke direction' });
       await direction.getByText('exploring').waitFor();
       assert.equal(await direction.getAttribute('aria-level'), '2');
@@ -248,8 +260,8 @@ try {
       await direction.getByText('chosen').waitFor();
       await direction.hover();
       await page.getByRole('button', { name: 'New feature in Smoke direction' }).click();
-      await page.getByLabel('New feature name').fill('Direction feature');
-      await page.getByLabel('New feature name').press('Enter');
+      await page.getByLabel('Name for New feature').fill('Direction feature');
+      await page.getByLabel('Name for New feature').press('Enter');
       const directionFeature = page.getByRole('treeitem').filter({ hasText: 'Direction feature' });
       await directionFeature.waitFor();
       assert.equal(await directionFeature.getAttribute('aria-level'), '3');

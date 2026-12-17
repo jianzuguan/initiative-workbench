@@ -13,7 +13,7 @@ import { Workbench } from './layout/Workbench.tsx';
 import { ServersButton } from './servers/ServersButton.tsx';
 import { SignIn } from './signin/SignIn.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
-import { InitiativeTree } from './tree/InitiativeTree.tsx';
+import { TreePanel } from './tree/TreePanel.tsx';
 import { VocabularyButton } from './voice/VocabularyButton.tsx';
 
 export function App() {
@@ -53,7 +53,7 @@ function Shell() {
       }
     >
       <Workbench
-        tree={<InitiativeTree selectedId={selectedId} onSelect={setSelectedId} />}
+        tree={<TreePanel selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel onOpen={setSelectedId} />}
         conversation={<ConversationPanel sessionId={selectedId} />}
         composer={<Composer sessionId={selectedId} />}

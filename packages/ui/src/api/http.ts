@@ -32,7 +32,10 @@ import type {
   Transcript,
   Tree,
   UpdateDirectionRequest,
+  UpdateFeatureRequest,
+  UpdateGroupRequest,
   UpdateIdeaRequest,
+  UpdateInitiativeRequest,
   UpdatePromptTemplateRequest,
   VocabularyTerm,
   WorkItem,
@@ -71,7 +74,11 @@ export const api = {
   tree: () => request<Tree>('/tree'),
   createInitiative: (body: CreateInitiativeRequest) =>
     request<Initiative>('/initiatives', { method: 'POST', body: JSON.stringify(body) }),
+  updateInitiative: (id: string, body: UpdateInitiativeRequest) =>
+    request<Initiative>(`/initiatives/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createGroup: (body: CreateGroupRequest) => request<Group>('/groups', { method: 'POST', body: JSON.stringify(body) }),
+  updateGroup: (id: string, body: UpdateGroupRequest) =>
+    request<Group>(`/groups/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   createDirection: (body: CreateDirectionRequest) =>
     request<Direction>('/directions', { method: 'POST', body: JSON.stringify(body) }),
   updateDirection: (id: string, body: UpdateDirectionRequest) =>
@@ -79,6 +86,8 @@ export const api = {
   archiveDirection: (id: string) => request<Direction>(`/directions/${id}`, { method: 'DELETE' }),
   createFeature: (body: CreateFeatureRequest) =>
     request<Feature>('/features', { method: 'POST', body: JSON.stringify(body) }),
+  updateFeature: (id: string, body: UpdateFeatureRequest) =>
+    request<Feature>(`/features/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   repos: () => request<Repo[]>('/repos'),
   createRepo: (body: Omit<CreateRepoRequest, 'defaultBranch'> & { defaultBranch?: string }) =>
     request<Repo>('/repos', { method: 'POST', body: JSON.stringify(body) }),
