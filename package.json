@@ -9,19 +9,20 @@
   "scripts": {
     "dev": "pnpm --parallel --filter ./packages/server --filter ./packages/ui dev",
     "start": "node packages/server/src/main.ts",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && tsc -p .",
     "lint": "biome check . && node scripts/check-design-system.ts",
     "format": "biome check --write .",
     "test": "vitest run",
     "build": "pnpm --filter ./packages/ui build",
-    "smoke": "node scripts/smoke.ts",
-    "evidence": "node scripts/evidence.ts",
+    "e2e": "playwright test",
     "verify": "node scripts/verify.ts",
     "verify:quick": "node scripts/verify.ts --quick",
     "test:mutation": "stryker run"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",
+    "@iw/shared": "workspace:*",
+    "@playwright/test": "1.66.0",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^24.19.5",

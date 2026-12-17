@@ -57,6 +57,54 @@
           }
         }
       }
+    },
+    {
+      "includes": ["e2e/**", "playwright.config.ts"],
+      "plugins": [
+        "./e2e/lint/await-actions.grit",
+        "./e2e/lint/web-first-assertions.grit",
+        "./e2e/lint/user-facing-locators.grit"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noPlaywrightMissingAwait": "error",
+            "usePlaywrightValidDescribeCallback": "error"
+          },
+          "suspicious": {
+            "noFocusedTests": "error",
+            "noSkippedTests": "error",
+            "noPlaywrightForceOption": "error",
+            "noPlaywrightNetworkidle": "error",
+            "noPlaywrightPagePause": "error",
+            "noPlaywrightWaitForNavigation": "error",
+            "noPlaywrightWaitForTimeout": "error"
+          },
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "node:assert": "Use expect from ./fixtures.ts: its assertions retry until the UI catches up.",
+                  "node:assert/strict": "Use expect from ./fixtures.ts: its assertions retry until the UI catches up.",
+                  "playwright-core": "Use @playwright/test through ./fixtures.ts, so every test gets its own server, a video and the page-error check."
+                }
+              }
+            },
+            "noPlaywrightElementHandle": "error",
+            "noPlaywrightEval": "error",
+            "noPlaywrightWaitForSelector": "error"
+          },
+          "complexity": {
+            "noPlaywrightUselessAwait": "error"
+          },
+          "nursery": {
+            "noFloatingPromises": "error",
+            "noMisusedPromises": "error",
+            "noPlaywrightUnsafeReferences": "error"
+          }
+        }
+      }
     }
   ]
 }

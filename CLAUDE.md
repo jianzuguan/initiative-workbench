@@ -6,14 +6,16 @@ A personal app for running many Claude Code agents, organized around initiatives
 
 Run `pnpm verify` before you say any work is done, and paste its last line (`verify passed: …`) in your summary or PR.
 
-- It runs typecheck, lint (Biome), unit tests (Vitest), the UI build, and a smoke test that boots the real server and drives the UI in headless Chromium.
+- It runs typecheck, lint (Biome), unit tests (Vitest), the UI build, and the end-to-end specs (`pnpm e2e`, Playwright Test), which boot the real server and drive the UI in headless Chromium.
 - `pnpm verify:quick` (typecheck, lint, tests) is for the inner loop only.
 - `pnpm test:mutation` (Stryker, about a minute) checks the tests catch small bugs; CI fails below a 90% mutation score. When you add logic, run it and add tests for any surviving mutant that is a real gap. The HTML report is `test-results/mutation/index.html`.
 - Never skip, delete or weaken a test to get green. Fix the cause.
 - Tests ship in the same PR as the runtime code they cover. Don't open a code PR and leave its tests for later.
-- If the smoke test can't find Chromium locally, set `CHROMIUM_PATH` to an installed Chrome/Chromium, or run `pnpm exec playwright-core install chromium`.
+- End-to-end specs live in `e2e/`, one file per feature path (`tree.spec.ts`, `inbox.spec.ts`…). A feature PR adds or extends its spec in the same PR; CI runs each spec as its own job and uploads its videos (`test-results/e2e/<test>/video.webm`) and screenshots as PR evidence. Use `test`, `expect` and `createSession` from `e2e/fixtures.ts`: every test gets its own server and fails on any console error.
+- Write specs the way `pnpm lint` checks them: await every action, assert with `await expect(locator).toBe…()` (it retries), find elements with `getByRole`/`getByLabel`/`getByText`/`getByTestId`, no CSS selectors, fixed sleeps, `waitForFunction`, `test.only`/`skip`/`fixme` or `node:assert`. The custom rules are in `e2e/lint/*.grit`.
+- If `pnpm e2e` can't find Chromium locally, set `CHROMIUM_PATH` to an installed Chrome/Chromium, or run `pnpm exec playwright install chromium`.
 - `pnpm format` applies Biome's formatting and import ordering.
-- A PR that changes the UI carries evidence: a UI diagram marking the change, screenshots, and a video of the main flows and the changed one (`pnpm evidence`; see the `pr` skill).
+- A PR that changes the UI carries evidence: a UI diagram marking the change, screenshots, and videos of the changed flow and of the main flows (`e2e/walkthrough.spec.ts`); see the `pr` skill.
 
 ## Layout
 
@@ -25,7 +27,7 @@ Run `pnpm verify` before you say any work is done, and paste its last line (`ver
 - `packages/ui`: React + Vite. All conversation rendering rules live in `src/render/`.
   - **Design system** (`src/design-system/`): every colour, spacing value and component the UI draws. Feature code imports from `design-system/index.ts` only: no raw `<button>`/`<textarea>`/headings, no `className`/`style`, no hex colours, no `.css` files outside it (`scripts/check-design-system.ts` enforces this in `pnpm lint`).
   - Need something new? Add the component to the design system, export it from `index.ts`, and add an entry in `design-system/catalogue/entries.tsx` (a unit test fails otherwise). Built on shadcn/ui + Tailwind 4 + Lucide: shadcn sources live in `design-system/ui/`, colours in `theme.css` (mirrored in `tokens.ts` for the catalogue). Only the design system may use Tailwind classes or import `radix-ui`, `lucide-react`, `class-variance-authority` or `tailwind-merge`.
-  - The catalogue is at `/design-system.html` (`pnpm dev` or the running server); the smoke test screenshots it to `test-results/design-system.png`.
+  - The catalogue is at `/design-system.html` (`pnpm dev` or the running server); `e2e/design-system.spec.ts` screenshots it to `test-results/design-system.png`.
 - `desktop/`: the Tauri desktop window (Rust), outside the pnpm workspace. It only opens the server's own page; it gets no Tauri capabilities. `cargo test --manifest-path desktop/Cargo.toml` runs its tests (CI job `desktop`; needs `libwebkit2gtk-4.1-dev`).
 - `docs/`: every document. Only README.md and CLAUDE.md live at the root.
 

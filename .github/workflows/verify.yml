@@ -25,19 +25,68 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The e2e specs run in the e2e jobs below, one job per spec.
+      - run: pnpm verify:quick
+      - run: pnpm build
+
+  # Lists the e2e specs, so each feature's path gets its own job (and a new spec gets one too).
+  e2e-specs:
+    runs-on: ubuntu-latest
+    outputs:
+      specs: ${{ steps.list.outputs.specs }}
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - id: list
+        run: echo "specs=$(ls e2e/*.spec.ts | xargs -n1 basename | sed 's/\.spec\.ts$//' | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+
+  # One end-to-end spec (one feature's path) per job. Its videos and screenshots are the
+  # artifact e2e-<spec>, for a PR to show the changed flow.
+  e2e:
+    needs: e2e-specs
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: ${{ fromJson(needs.e2e-specs.outputs.specs) }}
+    name: e2e (${{ matrix.spec }})
+    steps:
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Cache Playwright browsers
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright-core install --with-deps chromium
-      - run: pnpm verify
-      - name: Upload smoke screenshot
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm e2e e2e/${{ matrix.spec }}.spec.ts
+      - name: Upload videos and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-screenshot
-          path: test-results/
+          name: e2e-${{ matrix.spec }}
+          path: |
+            test-results/*.png
+            test-results/e2e/
           if-no-files-found: ignore
 
   # The desktop window (Tauri, Rust): its unit tests. Not part of `pnpm verify`, which needs no Rust.

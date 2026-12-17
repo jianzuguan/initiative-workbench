@@ -206,11 +206,11 @@ initiative-workbench/
 One command, `pnpm verify`, is the definition of "done" for any change, for humans and agents alike. It runs, in order, failing fast:
 
 1. `pnpm typecheck`: `tsc -b` across all packages (strict mode).
-2. `pnpm lint`: Biome (lint + format check, one fast tool, no plugin tree).
+2. `pnpm lint`: Biome (lint + format check, one fast tool, no plugin tree; the e2e specs get its Playwright rules and a few GritQL rules).
    (`pnpm verify:quick` runs only steps 1 to 3.)
 3. `pnpm test`: Vitest unit tests (supervisor, adapter normalization, inbox rules, render/turns).
 4. `pnpm build`: server bundle + Vite UI build.
-5. `pnpm smoke`: boots the real server on a temp SQLite file and a random port with the fake echo engine, checks `/health`, opens a WebSocket, creates a session, sends a message, and asserts the events arrive in order. Then loads the built UI in headless Chromium (Playwright) and checks the four panels render with no console errors.
+5. `pnpm e2e`: Playwright Test specs in `e2e/`, one per feature path. Each test boots its own real server (fake engine, temp XDG home and SQLite, random port) and drives the built UI in headless Chromium; a console error fails it. Every test records a video in `test-results/e2e/`, and CI runs each spec as its own job so a PR can link the video of the flow it changed. `pnpm lint` checks the specs with Biome's Playwright rules plus `e2e/lint/*.grit`.
 
 Supporting pieces:
 
