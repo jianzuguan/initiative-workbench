@@ -219,6 +219,25 @@ describe('connectSocket', () => {
     expect(inboxes()).toBe(1);
   });
 
+  it("tells the app when Claude's sign-in changed", () => {
+    const accounts: number[] = [];
+    const ideas: number[] = [];
+    connectSocket({
+      onIdeas: () => ideas.push(1),
+      onEvent: () => {},
+      onSession: () => {},
+      onDraft: () => {},
+      onTree: () => {},
+      onConnectionChange: () => {},
+      onAccount: () => accounts.push(1),
+    });
+    latest().open();
+    latest().receive({ type: 'ideas' });
+    expect([ideas.length, accounts.length]).toEqual([1, 0]);
+    latest().receive({ type: 'account' });
+    expect([ideas.length, accounts.length]).toEqual([1, 1]);
+  });
+
   it('attaches to a terminal every time, sends keystrokes and sizes, and passes output on', () => {
     const { socket, terminal } = connect();
     latest().open();

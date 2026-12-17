@@ -71,7 +71,7 @@ describe('Hub terminals', () => {
 });
 
 describe('Hub', () => {
-  it('tells every client when the inbox changed', () => {
+  it("tells every client when the inbox, the ideas or Claude's sign-in changed", () => {
     const hub = new Hub(() => []);
     const a = fakeSocket();
     const b = fakeSocket();
@@ -79,9 +79,10 @@ describe('Hub', () => {
     hub.connect(b.socket);
     hub.broadcastInbox();
     hub.broadcastIdeas();
+    hub.broadcastAccount();
     expect([a.received, b.received]).toEqual([
-      [{ type: 'inbox' }, { type: 'ideas' }],
-      [{ type: 'inbox' }, { type: 'ideas' }],
+      [{ type: 'inbox' }, { type: 'ideas' }, { type: 'account' }],
+      [{ type: 'inbox' }, { type: 'ideas' }, { type: 'account' }],
     ]);
   });
 

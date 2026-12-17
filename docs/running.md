@@ -17,18 +17,17 @@ Open http://127.0.0.1:4317, press **New**, type a message and press Ctrl+Enter. 
 
 ## Connect your Claude subscription
 
-The default engine (`claude-sdk`) runs real Claude Code sessions through the Claude Agent SDK, billed to your Claude subscription. It needs a long-lived token:
+The default engine (`claude-sdk`) runs real Claude Code sessions through the Claude Agent SDK, billed to your Claude subscription. The server starts without signing in: the tree, workspaces and terminals all work, and only Claude sessions need it.
 
-```sh
-claude setup-token        # opens a browser; prints a token starting with sk-ant-oat
-mkdir -p ~/.config/initiative-workbench
-echo 'CLAUDE_CODE_OAUTH_TOKEN=<paste the token>' >> ~/.config/initiative-workbench/env
-chmod 600 ~/.config/initiative-workbench/env
-```
+- **Already use Claude Code on this machine?** Nothing to do. The workbench uses the same login (`~/.claude`), the way `claude` in a terminal does.
+- **Otherwise**, press **Sign in to Claude** in the strip under the top bar. The server runs Claude Code's own `claude auth login`; on the server's own machine a browser tab opens and the sign-in finishes by itself. From another machine, open the link in the strip, sign in, and paste the code claude.ai shows into the strip. Claude Code keeps the login and refreshes it; the workbench never sees it.
+- Signing in with `claude auth login` (or `/login` inside `claude`) in any terminal, including a workbench terminal node, works too.
 
-The server reads that `env` file on start (`pnpm start` and the systemd service alike); a variable already set in your shell wins over the file. Without a token the server refuses to start and says why.
+You don't need to install Claude Code separately: the Agent SDK brings its own copy, and the workbench runs that one.
 
-The server also refuses to start if `ANTHROPIC_API_KEY` is set while `authMode` is `oauth`, because the key would silently override your subscription token, and it strips that key from the agents' environment. To pay per token instead, set `"authMode": "api-key"` and put `ANTHROPIC_API_KEY` in the `env` file.
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) still works if you set it in `~/.config/initiative-workbench/env`, for headless machines where you'd rather not sign in interactively. It wins over the stored login. The server reads that `env` file on start (`pnpm start` and the systemd service alike); a variable already set in your shell wins over the file.
+
+The server refuses to start if `ANTHROPIC_API_KEY` is set while `authMode` is `oauth`, because the key would silently override your subscription, and it strips that key from the agents' environment. To pay per token instead, set `"authMode": "api-key"` and put `ANTHROPIC_API_KEY` in the `env` file; until it's set, the strip says so.
 
 ## PR status
 
@@ -39,7 +38,7 @@ A feature's status follows the PRs of its work items (branches). The server chec
 `"engine"` in `config.json`:
 
 - `"claude-sdk"` (default): real Claude Code sessions. Each session's agents see your user, project and local Claude settings (`~/.claude`, `.claude/` in the repo), including CLAUDE.md, MCP servers and permission rules. Tool permissions the rules don't settle, and AskUserQuestion, wait for your answer in the app; nothing is auto-approved.
-- `"fake"`: a scripted engine that echoes your message with a pretend tool call. Costs nothing and needs no token; good for UI work. Tests and the smoke test always use it.
+- `"fake"`: a scripted engine that echoes your message with a pretend tool call. Costs nothing and needs no sign-in; good for UI work. Tests and the smoke test always use it.
 
 The design system catalogue (every colour and component) is at http://127.0.0.1:4317/design-system.html.
 

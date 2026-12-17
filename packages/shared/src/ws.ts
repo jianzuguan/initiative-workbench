@@ -32,6 +32,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('inbox') }),
   /** The ideas changed: refetch `GET /api/ideas`. */
   z.object({ type: z.literal('ideas') }),
+  /** Claude's sign-in changed (signed in, a sign-in link arrived, it failed): refetch `GET /api/account`. */
+  z.object({ type: z.literal('account') }),
   z.object({ type: z.literal('draft'), sessionId: z.string(), text: z.string() }),
   z.object({ type: z.literal('terminal_output'), sessionId: z.string(), data: z.string(), replay: z.boolean() }),
   z.object({ type: z.literal('error'), message: z.string() }),
