@@ -3,10 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
+import { terminalStartFolder } from '../settings/start-folder.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { resolvePlacement } from '../store/placement.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
+import { getTerminalStartFolder } from '../store/settings.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type RouteDeps = {
@@ -15,6 +17,8 @@ export type RouteDeps = {
   health: Health;
   /** Working directory for sessions outside any initiative. */
   defaultCwd: string;
+  /** The home folder: where terminals start unless Settings says otherwise. */
+  home: string;
   /** A session was created or changed (branched, archived, kept). */
   onSessionCreated(session: Session): void;
   /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
@@ -40,12 +44,17 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const { title, kind = 'main', ...ids } = parsed.data;
     const resolved = resolvePlacement(deps.db, ids);
     if (!resolved.ok) return c.json({ error: resolved.error }, 400);
-    const cwd = resolved.initiative?.cwd ?? deps.defaultCwd;
-    mkdirSync(cwd, { recursive: true });
+    // A terminal starts in the folder from Settings (home by default), wherever it sits in the tree.
+    // That folder is the user's own, so it is never created here: a missing one shows on the terminal.
+    const terminal = kind === 'terminal';
+    const cwd = terminal
+      ? terminalStartFolder(getTerminalStartFolder(deps.db), deps.home)
+      : (resolved.initiative?.cwd ?? deps.defaultCwd);
+    if (!terminal) mkdirSync(cwd, { recursive: true });
     const session = createSession(deps.db, {
       id: randomUUID(),
       // A terminal runs a shell, not an engine; its shell starts when the UI opens it.
-      engine: kind === 'terminal' ? 'shell' : deps.health.engine,
+      engine: terminal ? 'shell' : deps.health.engine,
       kind,
       title,
       cwd,
