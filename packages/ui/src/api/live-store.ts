@@ -19,8 +19,10 @@ export function createLiveStore() {
   };
 
   return {
+    /** Adds an event unless it is already held: a session subscribed again from the start replays what we have. */
     addEvent(event: StoredEvent): void {
       const list = events.get(event.sessionId) ?? [];
+      if ((list.at(-1)?.seq ?? 0) >= event.seq) return;
       list.push(event);
       events.set(event.sessionId, list);
       snapshots.delete(event.sessionId);

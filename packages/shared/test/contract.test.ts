@@ -69,6 +69,7 @@ describe('shared contract', () => {
       kind: 'main',
       archivedAt: null,
       order: 0,
+      view: 'chat',
     };
     expect(ServerMessage.parse({ type: 'session', session })).toEqual({ type: 'session', session });
     expect(StoredEvent.safeParse({ ...event, seq: undefined }).success).toBe(false);

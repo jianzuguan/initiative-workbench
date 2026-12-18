@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "44c2ae8c-3dbb-4ac3-aa40-d6cf219a7566",
+  "id": "874b2c19-cf20-4056-a8f1-257a855c8b2e",
   "prevId": "0055768d-ebf7-44af-94da-679167eaf0a4",
   "tables": {
     "events": {
@@ -286,13 +286,6 @@
             "dedupe_key"
           ],
           "isUnique": true
-        },
-        "inbox_items_session": {
-          "name": "inbox_items_session",
-          "columns": [
-            "session_id"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -565,15 +558,7 @@
           "autoincrement": false
         }
       },
-      "indexes": {
-        "session_worktrees_worktree": {
-          "name": "session_worktrees_worktree",
-          "columns": [
-            "worktree_id"
-          ],
-          "isUnique": false
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "session_worktrees_session_id_sessions_id_fk": {
           "name": "session_worktrees_session_id_sessions_id_fk",
@@ -667,6 +652,13 @@
           "autoincrement": false,
           "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
         },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "work_item_id": {
           "name": "work_item_id",
           "type": "text",
@@ -697,15 +689,23 @@
           "notNull": false,
           "autoincrement": false
         },
-        "forked_from_seq": {
-          "name": "forked_from_seq",
-          "type": "integer",
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "archived_at": {
-          "name": "archived_at",
+        "view": {
+          "name": "view",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'chat'"
+        },
+        "terminal_mark": {
+          "name": "terminal_mark",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

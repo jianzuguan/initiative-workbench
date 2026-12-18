@@ -20,6 +20,21 @@ describe('live store', () => {
     expect(store.events('c')).toEqual([]);
   });
 
+  it('ignores an event it already holds, as when a session is subscribed again from the start', () => {
+    const store = createLiveStore();
+    const listener = vi.fn();
+    store.subscribe('a', listener);
+    store.addEvent(event('a', 1));
+    store.addEvent(event('a', 2));
+    const held = store.events('a');
+    store.addEvent(event('a', 1));
+    store.addEvent(event('a', 2));
+    expect(store.events('a')).toBe(held);
+    expect(listener).toHaveBeenCalledTimes(2);
+    store.addEvent(event('a', 3));
+    expect(store.events('a').map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
   it('returns the same list until the session changes, then a new one', () => {
     const store = createLiveStore();
     expect(store.events('a')).toBe(store.events('a'));

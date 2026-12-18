@@ -385,3 +385,84 @@ describe('session git', () => {
     expect((await setup().app.request('/sessions/nope/git')).status).toBe(404);
   });
 });
+
+describe('chat view routes', () => {
+  const view = (s: ReturnType<typeof setup>, id: string, body: string) => s.post(`/sessions/${id}/view`, body);
+  const answer = async (response: Response | Promise<Response>) => {
+    const r = await response;
+    return [r.status, await r.json()];
+  };
+
+  it('switches a chat to its terminal view and back, ending the terminal’s program first', async () => {
+    const s = setup();
+    const chat = await createSession(s.post);
+    const [status, opened] = await answer(view(s, chat.id, '{"view":"terminal"}'));
+    expect([status, (opened as Session).view]).toEqual([200, 'terminal']);
+    expect(s.killed).toEqual([]);
+    const [, closed] = await answer(view(s, chat.id, '{"view":"chat"}'));
+    expect((closed as Session).view).toBe('chat');
+    expect(s.killed).toEqual([chat.id]);
+  });
+
+  it('refuses to send from the chat, or to branch, while the terminal has the conversation', async () => {
+    const s = setup();
+    const chat = await createSession(s.post);
+    await view(s, chat.id, '{"view":"terminal"}');
+    expect(await answer(s.post(`/sessions/${chat.id}/messages`, '{"text":"hi"}'))).toEqual([
+      409,
+      { error: 'This chat is in its terminal view: type into it, or switch back to the chat' },
+    ]);
+    updateSession(s.db, chat.id, { engineSessionId: 'c', engine: 'fake' });
+    expect(await answer(s.post(`/sessions/${chat.id}/branch`, '{}'))).toEqual([
+      409,
+      { error: 'Switch back to the chat view before branching' },
+    ]);
+  });
+
+  it('refuses what cannot switch', async () => {
+    const s = setup();
+    expect((await view(s, 'nope', '{"view":"terminal"}')).status).toBe(404);
+    const chat = await createSession(s.post);
+    const sideways = await answer(view(s, chat.id, '{"view":"sideways"}'));
+    expect(sideways[0]).toBe(400);
+    expect(String((sideways[1] as { error: string }).error)).toContain('view');
+    expect((await view(s, chat.id, 'not json')).status).toBe(400);
+    const shell = (await (await s.post('/sessions', '{"title":"sh","kind":"terminal"}')).json()) as Session;
+    expect(await answer(view(s, shell.id, '{"view":"terminal"}'))).toEqual([
+      400,
+      { error: 'A terminal has no chat view' },
+    ]);
+    updateSession(s.db, chat.id, { archivedAt: 'then' });
+    expect(await answer(view(s, chat.id, '{"view":"terminal"}'))).toEqual([409, { error: 'This session is archived' }]);
+  });
+
+  it('refuses the terminal while a turn is running, but not the way back', async () => {
+    const s = setup(1000);
+    const chat = await createSession(s.post);
+    await s.post(`/sessions/${chat.id}/messages`, '{"text":"slow"}');
+    const status = async () => ((await (await s.app.request(`/sessions/${chat.id}`)).json()) as Session).status;
+    await waitFor(async () => (await status()) === 'working');
+    expect(await answer(view(s, chat.id, '{"view":"terminal"}'))).toEqual([
+      409,
+      { error: 'Wait for the turn to end, or stop it, before switching to the terminal' },
+    ]);
+    const [code, back] = await answer(view(s, chat.id, '{"view":"chat"}'));
+    expect([code, (back as Session).view]).toEqual([200, 'chat']);
+    await s.post(`/sessions/${chat.id}/stop`, '');
+  });
+
+  it('holds a switch while the chat is being branched', async () => {
+    let release: (id: string) => void = () => {};
+    const s = setup(0, () => new Promise((resolve) => (release = resolve)));
+    const chat = await createSession(s.post);
+    updateSession(s.db, chat.id, { engineSessionId: 'c', engine: 'fake' });
+    const branching = s.post(`/sessions/${chat.id}/branch`, '{}');
+    await waitFor(async () => true);
+    expect(await answer(view(s, chat.id, '{"view":"terminal"}'))).toEqual([
+      409,
+      { error: 'Branching this session; switch again in a moment' },
+    ]);
+    release('c-fork');
+    expect((await branching).status).toBe(201);
+  });
+});

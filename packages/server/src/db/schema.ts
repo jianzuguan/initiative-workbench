@@ -30,6 +30,13 @@ export const sessions = sqliteTable(
     /** A fork's history up to this seq is read from its parent rather than copied (store/events.ts). */
     forkedFromSeq: integer('forked_from_seq'),
     archivedAt: text('archived_at'),
+    /** A chat shown as `chat` (the workbench's own view) or `terminal` (the engine's own CLI on the same conversation). */
+    view: text('view').notNull().default('chat'),
+    /**
+     * While the terminal view is open: the id of the last transcript message the chat already had
+     * ('' for none), so switching back brings in only what was typed in the terminal. Null otherwise.
+     */
+    terminalMark: text('terminal_mark'),
   },
   (t) => [index('sessions_parent').on(t.parentId)],
 );

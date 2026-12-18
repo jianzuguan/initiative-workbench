@@ -4,6 +4,10 @@ import { SessionStatus } from './events.ts';
 export const SessionKind = z.enum(['main', 'branch', 'temp', 'terminal', 'research']);
 export type SessionKind = z.infer<typeof SessionKind>;
 
+/** How a chat is shown: the workbench's chat, or the engine's own CLI in a terminal. Both are one conversation. */
+export const SessionView = z.enum(['chat', 'terminal']);
+export type SessionView = z.infer<typeof SessionView>;
+
 export const Session = z.object({
   id: z.string(),
   engine: z.string(),
@@ -26,5 +30,7 @@ export const Session = z.object({
   kind: SessionKind,
   /** Archived sessions (and their branches) leave the tree; nothing is deleted. */
   archivedAt: z.string().nullable(),
+  /** A chat's view (always `chat` for a terminal node). Kept on the server, so every window shows the same one. */
+  view: SessionView,
 });
 export type Session = z.infer<typeof Session>;

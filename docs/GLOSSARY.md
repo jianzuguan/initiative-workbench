@@ -30,6 +30,10 @@ _Avoid_: Session (in the UI), conversation, agent, thread
 A **Node** that is a shell running on the server. At the top level it sits in **Unsorted**.
 _Avoid_: Console, shell node
 
+**Chat view** / **Terminal view**:
+The two ways to show a **Chat**, switched in its title bar: the workbench's own chat with its prompt box, or Claude Code itself running in a terminal on the same conversation. What is typed in the terminal view joins the chat when you switch back.
+_Avoid_: Mode, UI mode, CLI mode, Terminal (that is a node)
+
 **Placeholder name**:
 The name a **Generic node** gets when it is created, such as "New node", kept until it is renamed.
 _Avoid_: Default name, temporary title

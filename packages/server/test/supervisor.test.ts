@@ -179,6 +179,8 @@ describe('SupervisorRegistry and recording', () => {
       account: createFakeEngine().account,
       fork: async (id) => `${id}-fork`,
       complete: async () => '',
+      history: async () => [],
+      cli: async () => ({ name: 'cli', file: 'cli', args: [], env: {} }),
       async start(spec, emit) {
         specs.push(spec);
         onBatch = emit;

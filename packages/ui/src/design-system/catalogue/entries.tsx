@@ -44,6 +44,7 @@ import {
   Tree,
   TreeField,
   TreeRow,
+  ViewSwitch,
   VoiceButton,
   WorkingOut,
 } from '../index.ts';
@@ -71,6 +72,21 @@ function TranscriptDemo() {
           </Button>
         </>
       }
+    />
+  );
+}
+
+function ViewSwitchDemo() {
+  const [view, setView] = useState<'chat' | 'terminal'>('chat');
+  return (
+    <ViewSwitch
+      label="Chat view"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: 'chat', label: 'Chat', icon: <Icons.Message size={12} /> },
+        { value: 'terminal', label: 'Terminal', icon: <Icons.Terminal size={12} /> },
+      ]}
     />
   );
 }
@@ -500,6 +516,18 @@ export const entries: Entry[] = [
       <div style={{ height: 120 }}>
         <Panel title="Sessions" actions={<Button>New</Button>}>
           <EmptyState>Panel body</EmptyState>
+        </Panel>
+      </div>
+    ),
+  },
+  {
+    name: 'ViewSwitch',
+    description:
+      'Switches between ways of showing the same thing, in a panel’s title bar: a chat as the workbench’s chat or as Claude Code in a terminal.',
+    render: () => (
+      <div style={{ height: 120 }}>
+        <Panel title="Conversation" actions={<ViewSwitchDemo />}>
+          <EmptyState>Both views show one conversation.</EmptyState>
         </Panel>
       </div>
     ),
