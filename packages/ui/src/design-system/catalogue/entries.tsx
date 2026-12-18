@@ -20,12 +20,14 @@ import {
   Message,
   Panel,
   PrBadge,
+  PromptBox,
   ResearchNote,
   ResizableGroup,
   ResizablePanel,
   ResizeHandle,
   Select,
   ServerRow,
+  SettingField,
   SignInCard,
   StatusBadge,
   StatusCounts,
@@ -500,41 +502,65 @@ export const entries: Entry[] = [
     ),
   },
   {
-    name: 'Panel (row)',
-    description: 'Panel with `row`: padded horizontal layout, used by the composer.',
+    name: 'PromptBox',
+    description:
+      "The composer, drawn like Orca's: a rounded card with a borderless field that grows with its text, and a bar under it ending in a round send button (Stop while a turn runs and the box is empty).",
     render: () => (
-      <div style={{ height: 70 }}>
-        <Panel row>
-          <TextArea aria-label="Row example" placeholder="Message" />
-          <Button variant="primary">Send</Button>
-        </Panel>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ height: 150 }}>
+          <PromptBox
+            start={
+              <>
+                <Button size="xs" variant="ghost">
+                  <Icons.Template size={12} />
+                  Wrap up
+                </Button>
+                <Button size="xs" variant="ghost">
+                  <Icons.Template size={12} />
+                  Review
+                </Button>
+              </>
+            }
+            end={
+              <>
+                <VoiceButton state="idle" onClick={noop} />
+                <PromptBox.Action action="send" disabled />
+              </>
+            }
+          >
+            <PromptBox.Input aria-label="Prompt example" placeholder="Message (Ctrl+Enter to send)" />
+          </PromptBox>
+        </div>
+        <div style={{ height: 150 }}>
+          <PromptBox end={<PromptBox.Action action="stop" />}>
+            <PromptBox.Input aria-label="Running example" defaultValue="Something to send next" />
+          </PromptBox>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <PromptBox.Action action="send" />
+          <PromptBox.Action action="send" busy />
+          <PromptBox.Action action="send" disabled />
+          <PromptBox.Action action="stop" />
+        </div>
       </div>
     ),
   },
   {
-    name: 'Panel (row with toolbar)',
-    description: 'A row panel with a strip of small controls above it: the composer with its prompt templates.',
+    name: 'SettingField',
+    description: 'One setting in the Settings dialog: label, hint, the control with its buttons, and a problem if any.',
     render: () => (
-      <div style={{ height: 110 }}>
-        <Panel
-          row
-          toolbar={
-            <>
-              <Button size="xs" variant="ghost">
-                <Icons.Template size={12} />
-                Wrap up
-              </Button>
-              <Button size="xs" variant="ghost">
-                <Icons.Template size={12} />
-                Review
-              </Button>
-            </>
-          }
-        >
-          <TextArea aria-label="Toolbar example" placeholder="Message" />
-          <Button variant="primary">Send</Button>
-        </Panel>
-      </div>
+      <SettingField
+        label="Terminal start folder"
+        hint="New terminals open here. Leave it empty for your home folder (/home/you)."
+        error="There is no folder at /home/you/nope"
+        actions={
+          <Button size="xs" variant="primary">
+            Save
+          </Button>
+        }
+      >
+        {(id) => <TextInput id={id} placeholder="/home/you" defaultValue="/home/you/nope" />}
+      </SettingField>
     ),
   },
   {
@@ -559,7 +585,7 @@ export const entries: Entry[] = [
   },
   {
     name: 'TextArea',
-    description: 'Multi-line input (the composer).',
+    description: 'Multi-line input, for forms and cards (the composer uses PromptBox).',
     render: () => (
       <div style={{ display: 'flex', height: 60 }}>
         <TextArea aria-label="Example" placeholder="Message (Ctrl+Enter to send)" />

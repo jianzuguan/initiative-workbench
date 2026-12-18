@@ -34,6 +34,7 @@ beforeEach(() => {
       registry,
       health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth' },
       defaultCwd: join(root, 'unsorted'),
+      home: '/tmp/iw-home',
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
@@ -149,6 +150,12 @@ describe('sessions in the tree', () => {
     const created = await call<Session>('POST', '/sessions', { title: 'loose' });
     expect(created.json).toMatchObject({ initiativeId: null, cwd: join(root, 'unsorted') });
     expect((await tree()).unsorted.sessions.map((s) => s.title)).toEqual(['loose']);
+  });
+
+  it('starts a terminal at home even inside an initiative, but still places it there', async () => {
+    const a = await newInitiative('a');
+    const created = await call<Session>('POST', '/sessions', { title: 't', kind: 'terminal', initiativeId: a.id });
+    expect(created.json).toMatchObject({ initiativeId: a.id, cwd: '/tmp/iw-home' });
   });
 
   it('places a new session and runs it in the initiative folder', async () => {
