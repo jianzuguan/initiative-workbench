@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SessionView } from './domain.ts';
 
 export const Health = z.object({ ok: z.literal(true), version: z.string(), engine: z.string(), authMode: z.string() });
 export type Health = z.infer<typeof Health>;
@@ -28,3 +29,7 @@ export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
  */
 export const SessionGit = z.object({ branch: z.string().nullable(), detachedAt: z.string().nullable() });
 export type SessionGit = z.infer<typeof SessionGit>;
+
+/** Switches a chat between its chat view and its terminal view (the engine's own CLI). */
+export const SetSessionViewRequest = z.object({ view: SessionView });
+export type SetSessionViewRequest = z.infer<typeof SetSessionViewRequest>;
