@@ -1,4 +1,5 @@
-// The tree: initiatives, sessions, drag and drop, repos, features, branches, worktrees and directions.
+// The tree: generic nodes nested in nodes and chats, chats and terminals under any node, drag and
+// drop, repos, git branches on a node, and worktrees.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,41 +18,86 @@ test('the shell shows four panels, the tree above the inbox', async ({ page }) =
   expect(Math.abs((inbox?.x ?? 0) - (tree?.x ?? 1e6))).toBeLessThan(2);
 });
 
-test('an initiative holds sessions, features, branches with worktrees, and directions', async ({ page, server }) => {
+test('a node appears at once with a placeholder name, and nodes nest in nodes', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').fill('E2E node');
+  await page.getByLabel('Name for New node').press('Enter');
+  const top = page.getByRole('treeitem').filter({ hasText: 'E2E node' });
+  await expect(top).toHaveAttribute('aria-level', '1');
+
+  // Escape keeps the placeholder name.
+  await top.hover();
+  await page.getByRole('button', { name: 'New node in E2E node' }).click();
+  await page.getByLabel('Name for New node').press('Escape');
+  const child = page.getByRole('treeitem').filter({ hasText: 'New node' });
+  await expect(child).toHaveAttribute('aria-level', '2');
+
+  await child.hover();
+  await page.getByRole('button', { name: 'New node in New node' }).click();
+  await page.getByLabel('Name for New node').fill('Nested node');
+  await page.getByLabel('Name for New node').press('Enter');
+  await expect(page.getByRole('treeitem').filter({ hasText: 'Nested node' })).toHaveAttribute('aria-level', '3');
+
+  // Rename from the row menu.
+  await top.hover();
+  await page.getByRole('button', { name: 'More actions for E2E node' }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByLabel('Name for E2E node').fill('Renamed node');
+  await page.getByLabel('Name for E2E node').press('Enter');
+  await expect(page.getByRole('treeitem').filter({ hasText: 'Renamed node' })).toHaveAttribute('aria-level', '1');
+});
+
+test('chats and terminals go under any node, and a chat can hold nodes', async ({ page, server }) => {
   await createSession(server.url, 'loose');
   await page.goto('/');
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').fill('Work');
+  await page.getByLabel('Name for New node').press('Enter');
+  const work = page.getByRole('treeitem').filter({ hasText: 'Work' });
 
-  // Make an initiative in place, then start a session inside it.
-  await page.getByRole('button', { name: 'New initiative' }).click();
-  await page.getByLabel('New initiative name').fill('E2E initiative');
-  await page.getByLabel('New initiative name').press('Enter');
-  const initiative = page.getByRole('treeitem').filter({ hasText: 'E2E initiative' });
-  await initiative.hover();
-  await page.getByRole('button', { name: 'New session in E2E initiative' }).click();
+  await work.hover();
+  await page.getByRole('button', { name: 'New chat in Work' }).click();
   await expect(page.getByRole('treeitem', { level: 2, selected: true })).toBeVisible();
 
-  // Drag the API-made session out of Unsorted into the initiative; Unsorted disappears once empty.
+  await work.hover();
+  await page.getByRole('button', { name: 'More actions for Work' }).click();
+  await page.getByRole('menuitem', { name: 'New terminal' }).click();
+  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
+
+  // Drag the API-made chat out of Unsorted into the node; Unsorted disappears once empty.
   const loose = page.getByRole('treeitem').filter({ has: page.getByText('loose', { exact: true }) });
-  await loose.dragTo(initiative);
+  await loose.dragTo(work);
   await expect(page.getByRole('treeitem', { name: 'Unsorted' })).toHaveCount(0);
   await expect(loose).toHaveAttribute('aria-level', '2');
 
-  // Register a repo, add a feature, and put a branch on it: it shows with no PR yet.
+  await loose.hover();
+  await page.getByRole('button', { name: 'More actions for loose' }).click();
+  await page.getByRole('menuitem', { name: 'New node' }).click();
+  await page.getByLabel('Name for New node').fill('Under the chat');
+  await page.getByLabel('Name for New node').press('Enter');
+  await expect(page.getByRole('treeitem').filter({ hasText: 'Under the chat' })).toHaveAttribute('aria-level', '3');
+});
+
+test('a node holds a git branch with its own worktree', async ({ page, server }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').fill('E2E node');
+  await page.getByLabel('Name for New node').press('Enter');
+  const node = page.getByRole('treeitem').filter({ hasText: 'E2E node' });
+
+  // Register a repo and put a branch on the node: it shows with no PR yet.
   await page.getByRole('button', { name: 'Add repo' }).click();
   await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(server.repoDir);
   await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
-  await initiative.hover();
-  await page.getByRole('button', { name: 'New feature in E2E initiative' }).click();
-  await page.getByLabel('New feature name').fill('E2E feature');
-  await page.getByLabel('New feature name').press('Enter');
-  const feature = page.getByRole('treeitem').filter({ hasText: 'E2E feature' });
-  await feature.hover();
-  await page.getByRole('button', { name: 'Add branch to E2E feature' }).click();
+  await node.hover();
+  await page.getByRole('button', { name: 'More actions for E2E node' }).click();
+  await page.getByRole('menuitem', { name: 'Add branch' }).click();
   await page.getByLabel('Branch name').fill('e2e/branch');
   await page.getByLabel('Branch name').press('Enter');
   const branch = page.getByRole('treeitem').filter({ hasText: 'e2e/branch' });
   await expect(branch.getByText('no PR')).toBeVisible();
-  await expect(branch).toHaveAttribute('aria-level', '3');
+  await expect(branch).toHaveAttribute('aria-level', '2');
 
   // Its own worktree, made by the app; closing it previews what happens, then deletes the folder.
   await branch.hover();
@@ -68,23 +114,6 @@ test('an initiative holds sessions, features, branches with worktrees, and direc
   await expect(page.getByRole('button', { name: 'Create worktree for e2e/branch' })).toBeVisible();
   const worktrees = execFileSync('git', ['worktree', 'list'], { cwd: server.repoDir, encoding: 'utf8' });
   expect(worktrees.trim().split('\n')).toHaveLength(1);
-
-  // A second way to go: a direction holds its own features; choosing it marks it.
-  await initiative.hover();
-  await page.getByRole('button', { name: 'New direction in E2E initiative' }).click();
-  await page.getByLabel('New direction name').fill('E2E direction');
-  await page.getByLabel('New direction name').press('Enter');
-  const direction = page.getByRole('treeitem').filter({ hasText: 'E2E direction' });
-  await expect(direction.getByText('exploring')).toBeVisible();
-  await expect(direction).toHaveAttribute('aria-level', '2');
-  await direction.hover();
-  await page.getByRole('button', { name: 'Choose E2E direction' }).click();
-  await expect(direction.getByText('chosen')).toBeVisible();
-  await direction.hover();
-  await page.getByRole('button', { name: 'New feature in E2E direction' }).click();
-  await page.getByLabel('New feature name').fill('Direction feature');
-  await page.getByLabel('New feature name').press('Enter');
-  await expect(page.getByRole('treeitem').filter({ hasText: 'Direction feature' })).toHaveAttribute('aria-level', '3');
   await page.mouse.move(0, 0);
-  await page.getByTestId('panel-tree').screenshot({ path: join(shots, 'directions.png') });
+  await page.getByTestId('panel-tree').screenshot({ path: join(shots, 'tree.png') });
 });

@@ -1,6 +1,6 @@
 # Initiative Workbench: notes for agents
 
-A personal app for running many Claude Code agents, organized around initiatives. Read `docs/PLAN.md` for the design and `docs/DECISIONS.md` for why things are the way they are.
+A personal app for running many Claude Code agents, organized around initiatives. Read `docs/PLAN.md` for the design, `docs/DECISIONS.md` for why things are the way they are, and `docs/GLOSSARY.md` for the words to use (in code, UI and docs).
 
 ## Definition of done
 

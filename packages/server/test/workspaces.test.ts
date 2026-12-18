@@ -9,8 +9,7 @@ import { repos } from '../src/db/schema.ts';
 import { appWorktreePath, closeProblems, runGit } from '../src/git/worktrees.ts';
 import { workspaceRoutes } from '../src/http/workspaces.ts';
 import { archiveSession } from '../src/store/branch.ts';
-import { createFeature } from '../src/store/features.ts';
-import { createInitiative } from '../src/store/initiatives.ts';
+import { createNode } from '../src/store/nodes.ts';
 import { createRepo, createWorktree, getWorktree } from '../src/store/repos.ts';
 import { linkWorktree } from '../src/store/session-worktrees.ts';
 import { createSession, getSession } from '../src/store/sessions.ts';
@@ -37,9 +36,9 @@ function setup(onArchive?: (sessionId: string) => void) {
 
   const db = openDb(':memory:');
   createRepo(db, { id: 'repo-12345678-x', path: repoPath, remoteUrl: origin, defaultBranch: 'main', label: 'app' });
-  createInitiative(db, { id: 'i', slug: 'i', name: 'I', description: '', cwd: dir, order: 0 });
-  createFeature(db, { id: 'f', initiativeId: 'i', name: 'F', description: '', order: 0 });
-  createWorkItem(db, { id: 'w', featureId: 'f', repoId: 'repo-12345678-x', branch: 'feat/dark-theme', order: 0 });
+  createNode(db, { id: 'i', parentId: null, name: 'I', cwd: dir, order: 0 });
+  createNode(db, { id: 'f', parentId: 'i', name: 'F', cwd: null, order: 0 });
+  createWorkItem(db, { id: 'w', nodeId: 'f', repoId: 'repo-12345678-x', branch: 'feat/dark-theme', order: 0 });
   const root = join(dir, 'worktrees');
   let treeChanges = 0;
   const archived: string[] = [];
@@ -115,7 +114,7 @@ describe('workspaces', () => {
     const [, worktree] = await s.call<Worktree>('POST', '/work-items/w/worktree');
     expect(git(worktree.path, 'log', '-1', '--format=%s').trim()).toBe('first');
 
-    createWorkItem(s.db, { id: 'bad', featureId: 'f', repoId: 'repo-12345678-x', branch: 'bad..name', order: 1 });
+    createWorkItem(s.db, { id: 'bad', nodeId: 'f', repoId: 'repo-12345678-x', branch: 'bad..name', order: 1 });
     expect(await s.call('POST', '/work-items/bad/worktree')).toEqual([
       400,
       { error: `Couldn't create the worktree: "bad..name" is not a valid branch name` },
@@ -167,7 +166,7 @@ describe('workspaces', () => {
     expect(reopened).toMatchObject({ id: worktree.id, removedAt: null, createdByApp: true });
     expect(getWorkItem(s.db, 'w')?.worktreeId).toBe(worktree.id);
     // Another work item on the same branch can't open the same folder twice.
-    createWorkItem(s.db, { id: 'w2', featureId: 'f', repoId: 'repo-12345678-x', branch: 'feat/dark-theme', order: 1 });
+    createWorkItem(s.db, { id: 'w2', nodeId: 'f', repoId: 'repo-12345678-x', branch: 'feat/dark-theme', order: 1 });
     expect(await s.call('POST', '/work-items/w2/worktree')).toEqual([
       409,
       { error: 'That folder is already an open worktree' },

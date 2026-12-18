@@ -13,19 +13,16 @@ export const Session = z.object({
   status: SessionStatus,
   createdAt: z.string(),
   closedAt: z.string().nullable(),
-  /** Where the session sits in the tree. All null = Unsorted. */
-  initiativeId: z.string().nullable(),
-  groupId: z.string().nullable(),
-  featureId: z.string().nullable(),
+  /** The node or session it sits under in the tree; null = Unsorted. */
+  parentId: z.string().nullable(),
+  /** The git branch it works on, if it was started on one. */
   workItemId: z.string().nullable(),
-  directionId: z.string().nullable(),
   order: z.number().int(),
   /**
-   * `main`: a Claude session started on its own. `branch`: forked from `parentSessionId` and kept.
-   * `temp`: a throwaway fork. `terminal`: a shell, not Claude.
+   * `main`: a Claude chat started on its own. `branch`: forked from the session it sits under, and kept.
+   * `temp`: a throwaway fork (an aside). `terminal`: a shell, not Claude. `research`: started from an inbox item.
    */
   kind: SessionKind,
-  parentSessionId: z.string().nullable(),
   /** Archived sessions (and their branches) leave the tree; nothing is deleted. */
   archivedAt: z.string().nullable(),
 });

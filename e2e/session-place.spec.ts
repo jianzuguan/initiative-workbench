@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { createSession, expect, shots, test } from './fixtures.ts';
 
-async function post<T>(url: string, path: string, body: unknown): Promise<T> {
+async function call<T>(url: string, method: string, path: string, body: unknown): Promise<T> {
   const response = await fetch(`${url}/api${path}`, {
-    method: 'POST',
+    method,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
@@ -14,10 +14,11 @@ async function post<T>(url: string, path: string, body: unknown): Promise<T> {
   return (await response.json()) as T;
 }
 
-/** A session in an initiative whose folder is the test's git repo (on `main`). */
+/** A session under a node whose folder is the test's git repo (on `main`). */
 async function sessionInRepo(url: string, repoDir: string): Promise<string> {
-  const initiative = await post<{ id: string }>(url, '/initiatives', { name: 'Payments', cwd: repoDir });
-  return (await post<{ id: string }>(url, '/sessions', { title: 'chat', initiativeId: initiative.id })).id;
+  const node = await call<{ id: string }>(url, 'POST', '/nodes', { name: 'Payments' });
+  await call(url, 'PATCH', `/nodes/${node.id}`, { cwd: repoDir });
+  return (await call<{ id: string }>(url, 'POST', '/sessions', { title: 'chat', parentId: node.id })).id;
 }
 
 async function openChat(page: Page) {
