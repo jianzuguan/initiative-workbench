@@ -23,6 +23,7 @@ import type {
   SendMessageRequest,
   Session,
   SessionGit,
+  SessionView,
   Settings,
   TranscribeRequest,
   Transcript,
@@ -62,6 +63,8 @@ export const api = {
   cancelSignIn: () => request<ClaudeLogin>('/account/login/cancel', { method: 'POST', body: '{}' }),
   sessions: () => request<Session[]>('/sessions'),
   sessionGit: (sessionId: string) => request<SessionGit>(`/sessions/${sessionId}/git`),
+  setView: (sessionId: string, view: SessionView) =>
+    request<Session>(`/sessions/${sessionId}/view`, { method: 'POST', body: JSON.stringify({ view }) }),
   createSession: (body: CreateSessionRequest) =>
     request<Session>('/sessions', { method: 'POST', body: JSON.stringify(body) }),
   send: (sessionId: string, body: SendMessageRequest) =>

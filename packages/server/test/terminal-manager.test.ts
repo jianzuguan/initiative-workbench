@@ -157,3 +157,133 @@ describe('TerminalManager', () => {
     expect(ptys.map((p) => p.calls.at(-1))).toEqual(['kill', 'kill', 'kill']);
   });
 });
+
+describe('TerminalManager for a chat’s terminal view', () => {
+  const command = { name: 'Claude Code', file: '/bin/claude', args: ['--resume', 'c1'], env: { A: '1' } };
+
+  function setupCli(cliFor: (session: Session) => Promise<typeof command> = async () => command) {
+    const sessions: Partial<Session>[] = [
+      { id: 'chat', kind: 'main', view: 'terminal', cwd: '/proj', archivedAt: null },
+      { id: 'plain', kind: 'main', view: 'chat', cwd: '/proj', archivedAt: null },
+    ];
+    const ptys: ReturnType<typeof fakePty>[] = [];
+    const spawned: unknown[] = [];
+    const output: string[] = [];
+    const asked: string[] = [];
+    const manager = new TerminalManager(
+      (options) => {
+        spawned.push(options);
+        const fake = fakePty();
+        ptys.push(fake);
+        return fake.pty;
+      },
+      (id) => sessions.find((s) => s.id === id) as Session | undefined,
+      { onOutput: (id, data) => output.push(`${id}:${data}`) },
+      (session) => {
+        asked.push(`${session.id} ${session.view}`);
+        return cliFor(session);
+      },
+    );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    return { manager, ptys, spawned, output, asked, sessions, settle };
+  }
+
+  it('runs the engine’s command line in the chat’s folder, sending what was typed while it was looked up', async () => {
+    const { manager, ptys, spawned, settle } = setupCli();
+    manager.resize('chat', 100, 30);
+    expect(manager.attach('chat')).toBe('');
+    // Attaching or typing again while it is being looked up starts nothing more.
+    expect(manager.attach('chat')).toBe('');
+    manager.write('chat', 'hi');
+    manager.write('chat', '\r');
+    expect(spawned).toEqual([]);
+    await settle();
+    expect(spawned).toEqual([{ cwd: '/proj', cols: 100, rows: 30, command }]);
+    expect(ptys[0]?.calls).toEqual(['write hi\r']);
+    manager.write('chat', 'x');
+    expect(ptys[0]?.calls.at(-1)).toBe('write x');
+  });
+
+  it('starts nothing for a chat in its chat view, or with no way to find the command', () => {
+    const { manager, spawned, asked } = setupCli();
+    expect(manager.attach('plain')).toBeUndefined();
+    const without = new TerminalManager(
+      () => fakePty().pty,
+      () => ({ id: 'chat', kind: 'main', view: 'terminal', cwd: '/', archivedAt: null }) as Session,
+      { onOutput: () => {} },
+    );
+    expect(without.attach('chat')).toBeUndefined();
+    expect(spawned).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('reads the session afresh when it starts the command line, also after an exit', async () => {
+    const { manager, ptys, output, asked, sessions, settle } = setupCli();
+    manager.attach('chat');
+    await settle();
+    // Nothing was typed while it was looked up, so nothing is sent.
+    expect(ptys[0]?.calls).toEqual([]);
+    ptys[0]?.exit(3);
+    expect(output.at(-1)).toBe('chat:\r\n[Claude Code exited with code 3. Type to start it again.]\r\n');
+    const chat = sessions[0] as Session;
+    chat.engineSessionId = 'c1';
+    manager.write('chat', 'again');
+    await settle();
+    expect(asked).toEqual(['chat terminal', 'chat terminal']);
+    expect(ptys[1]?.calls).toEqual(['write again']);
+  });
+
+  it('starts nothing if the chat view comes back while the command is being looked up', async () => {
+    const { manager, spawned, settle } = setupCli();
+    manager.attach('chat');
+    manager.write('chat', 'lost');
+    manager.kill('chat');
+    await settle();
+    expect(spawned).toEqual([]);
+  });
+
+  it('says why the command line could not be found or started, and tries again on the next keystroke', async () => {
+    let fail = true;
+    const { manager, output, spawned, settle } = setupCli(async () => {
+      if (fail) throw new Error('no transcripts');
+      return command;
+    });
+    manager.attach('chat');
+    await settle();
+    expect(output).toEqual(['chat:\r\n[Could not start Claude Code: no transcripts]\r\n']);
+    fail = false;
+    manager.write('chat', 'x');
+    await settle();
+    expect(spawned).toHaveLength(1);
+  });
+
+  it('drops a late failure of a command line it no longer wants', async () => {
+    let reject: (error: Error) => void = () => {};
+    const { manager, output, settle } = setupCli(
+      () =>
+        new Promise((_, no) => {
+          reject = no;
+        }),
+    );
+    manager.attach('chat');
+    manager.kill('chat');
+    reject(new Error('late'));
+    await settle();
+    expect(output).toEqual([]);
+  });
+
+  it('names the command line when it cannot be spawned', async () => {
+    const output: string[] = [];
+    const manager = new TerminalManager(
+      () => {
+        throw new Error('ENOENT /bin/claude');
+      },
+      () => ({ id: 'chat', kind: 'main', view: 'terminal', cwd: '/', archivedAt: null }) as Session,
+      { onOutput: (_, data) => output.push(data) },
+      async () => command,
+    );
+    manager.attach('chat');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(output).toEqual(['\r\n[Could not start Claude Code: ENOENT /bin/claude]\r\n']);
+  });
+});

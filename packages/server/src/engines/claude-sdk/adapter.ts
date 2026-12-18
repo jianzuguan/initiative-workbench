@@ -5,6 +5,7 @@ import {
   type PermissionResult,
   type PermissionUpdate,
   forkSession as sdkForkSession,
+  getSessionMessages as sdkGetSessionMessages,
   query as sdkQuery,
 } from '@anthropic-ai/claude-agent-sdk';
 import type { EngineEventBody } from '@iw/shared';
@@ -17,13 +18,14 @@ import type {
   SessionSpec,
 } from '../types.ts';
 import { createClaudeAccount } from './account.ts';
-import { type RunClaude, spawnClaude } from './cli.ts';
+import { claudeBinary, type RunClaude, spawnClaude } from './cli.ts';
 import { nextDraft } from './draft.ts';
 import { createInputQueue } from './input-queue.ts';
-import { normalize } from './normalize.ts';
+import { fromTranscript, normalize } from './normalize.ts';
 
 export type QueryFn = typeof sdkQuery;
 export type ForkFn = typeof sdkForkSession;
+export type MessagesFn = typeof sdkGetSessionMessages;
 
 type Pending = {
   kind: 'permission' | 'question';
@@ -48,10 +50,22 @@ export function createClaudeSdkEngine(opts: {
   completeTimeoutMs?: number;
   /** Runs Claude Code's own commands (`auth status`, `auth login`); defaults to the SDK's binary. */
   runClaude?: RunClaude;
+  getSessionMessages?: MessagesFn;
+  /** The Claude Code binary a terminal view runs; defaults to the SDK's own. */
+  binary?: () => string;
 }): EngineAdapter {
   const query = opts.query ?? sdkQuery;
   const forkSession = opts.forkSession ?? sdkForkSession;
-  let forks: Promise<unknown> = Promise.resolve();
+  const getSessionMessages = opts.getSessionMessages ?? sdkGetSessionMessages;
+  // Work that sets CLAUDE_CONFIG_DIR on this process (see fork) runs one at a time.
+  let configDirWork: Promise<unknown> = Promise.resolve();
+  const withSessionsConfigDir = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = configDirWork.then(() => withConfigDir(opts.env.CLAUDE_CONFIG_DIR, work));
+    configDirWork = run.catch(() => undefined);
+    return run;
+  };
+  const history = async ({ id, cwd }: { id: string; cwd: string }) =>
+    fromTranscript(await withSessionsConfigDir(() => getSessionMessages(id, { dir: cwd })));
   const sessionEnv = () => {
     const env = { ...opts.env };
     // In oauth mode a stray API key would silently win over the subscription token.
@@ -66,11 +80,20 @@ export function createClaudeSdkEngine(opts: {
     // through CLAUDE_CONFIG_DIR, which sessions get from `opts.env` (the app's env file), so that
     // value is applied to this process for the duration of the copy. Forks run one at a time.
     fork(engineSessionId) {
-      const run = forks.then(() =>
-        withConfigDir(opts.env.CLAUDE_CONFIG_DIR, async () => (await forkSession(engineSessionId)).sessionId),
-      );
-      forks = run.catch(() => undefined);
-      return run;
+      return withSessionsConfigDir(async () => (await forkSession(engineSessionId)).sessionId);
+    },
+    // Read the same way as a fork: in this process, from the transcript Claude Code saved.
+    history,
+    // The terminal view runs the same Claude Code binary as the sessions, with the same environment,
+    // so it reads the same login and writes the same transcript.
+    async cli(conversation) {
+      const exists = (await history(conversation)).length > 0;
+      return {
+        name: 'Claude Code',
+        file: (opts.binary ?? claudeBinary)(),
+        args: exists ? ['--resume', conversation.id] : ['--session-id', conversation.id],
+        env: sessionEnv(),
+      };
     },
     // Option names checked against the SDK reference (code.claude.com/docs/en/agent-sdk/typescript)
     // and its types: `tools: []` turns off every built-in tool, `settingSources: []` reads no

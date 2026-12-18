@@ -35,7 +35,8 @@ Session        id, engine, engine_session_id,
                kind (main|branch|temp|terminal), title, cwd,    -- terminal: a shell node (see §9, M4)
                permission_mode, model?,
                status (idle|working|needs_input|ready_for_review|done|failed|stopped),
-               order, created_at, closed_at, archived_at
+               order, created_at, closed_at, archived_at,
+               view (chat|terminal), terminal_mark?               -- a chat shown as Claude Code in a terminal (DECISIONS 2026-12-18)
 SessionWorktree session_id, worktree_id                              -- many-to-many
 Event          id, session_id, seq, raw_event_id?, type, body_json, created_at   -- unique (session_id, seq)
 RawEvent       id, session_id, engine, raw_json, created_at          -- 1 raw : 0..n normalized

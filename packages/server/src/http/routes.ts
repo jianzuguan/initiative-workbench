@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
+import {
+  BranchSessionRequest,
+  CreateSessionRequest,
+  type Health,
+  SendMessageRequest,
+  type Session,
+  SetSessionViewRequest,
+} from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
 import { currentBranch } from '../git/branch.ts';
@@ -11,7 +18,7 @@ import { listEvents } from '../store/events.ts';
 import { findParent, folderFor, isArchived } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
 import { getTerminalStartFolder } from '../store/settings.ts';
-import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
+import { SessionBusy, type SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type RouteDeps = {
   db: Db;
@@ -96,6 +103,9 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (getSession(deps.db, c.req.param('id'))?.kind === 'terminal') {
       return c.json({ error: 'This is a terminal: type into it instead' }, 400);
     }
+    if (getSession(deps.db, c.req.param('id'))?.view === 'terminal') {
+      return c.json({ error: 'This chat is in its terminal view: type into it, or switch back to the chat' }, 409);
+    }
     const parsed = SendMessageRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     // The turn streams over the WebSocket; the request only confirms it was accepted.
@@ -119,6 +129,30 @@ export function apiRoutes(deps: RouteDeps): Hono {
     return c.json({ stopped: true });
   });
 
+  // Switches a chat between the workbench's chat and Claude Code itself in a terminal, on the same
+  // conversation. Back in the chat, whatever was typed in the terminal joins the chat's history.
+  api.post('/sessions/:id/view', async (c) => {
+    const id = c.req.param('id');
+    const session = getSession(deps.db, id);
+    const supervisor = deps.registry.get(id);
+    if (!session || !supervisor) return c.json({ error: 'Not found' }, 404);
+    const parsed = SetSessionViewRequest.safeParse(await c.req.json().catch(() => undefined));
+    if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+    if (session.archivedAt) return c.json({ error: 'This session is archived' }, 409);
+    if (session.kind === 'terminal') return c.json({ error: 'A terminal has no chat view' }, 400);
+    if (forking.has(id)) return c.json({ error: 'Branching this session; switch again in a moment' }, 409);
+    // The supervisor knows whether a turn is running, so it decides whether the terminal may take over.
+    try {
+      if (parsed.data.view === 'terminal') return c.json(await supervisor.openTerminal());
+      // End Claude Code first, so the transcript is read once nothing is writing it.
+      deps.killTerminal(id);
+      return c.json(await supervisor.closeTerminal());
+    } catch (error) {
+      if (error instanceof SessionBusy) return c.json({ error: error.message }, 409);
+      throw error;
+    }
+  });
+
   // Forks the conversation at its current point into a child node, in the same working folder.
   api.post('/sessions/:id/branch', async (c) => {
     const parent = getSession(deps.db, c.req.param('id'));
@@ -127,6 +161,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     if (parent.archivedAt) return c.json({ error: 'This session is archived' }, 409);
     if (parent.kind === 'terminal') return c.json({ error: 'A terminal cannot be branched' }, 409);
+    if (parent.view === 'terminal') return c.json({ error: 'Switch back to the chat view before branching' }, 409);
     if (TURN_IN_FLIGHT.has(parent.status)) {
       return c.json({ error: 'Wait for the turn to end, or stop it, before branching' }, 409);
     }
