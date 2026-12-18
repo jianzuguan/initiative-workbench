@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchLabel } from '../src/conversation/session-place.ts';
+import { branchLabel } from '../src/composer/session-place.ts';
 
 describe('branchLabel', () => {
   it('is undefined until git has answered', () => {

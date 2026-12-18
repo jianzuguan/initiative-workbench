@@ -1,4 +1,4 @@
-// The conversation title bar shows where a session works: its Claude session id, folder and git branch.
+// Under the prompt box: the row that shows where a session works: its Claude session id, folder and git branch.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -41,14 +41,15 @@ test('shows the folder and branch at once, and the Claude session id once the fi
 }) => {
   const id = await sessionInRepo(server.url, server.repoDir);
   await openChat(page);
-  const place = page.getByTestId('session-place');
+  // It sits under the prompt box, inside the composer.
+  const place = page.getByTestId('panel-composer').getByTestId('session-place');
   await expect(place.getByTestId('session-place-id')).toHaveText('not started');
   await expect(place.getByTestId('session-place-folder')).toHaveText(server.repoDir);
   await expect(place.getByTestId('session-place-branch')).toHaveText('main');
   await send(page, 'hello');
   // The fake engine names its sessions `fake-<workbench id>`.
   await expect(place.getByTestId('session-place-id')).toHaveText(`fake-${id}`);
-  await page.getByTestId('panel-conversation').screenshot({ path: join(shots, 'session-place.png') });
+  await page.getByTestId('panel-composer').screenshot({ path: join(shots, 'session-place.png') });
 });
 
 test('follows the branch when the folder switches it, and shows a detached HEAD', async ({ page, server }) => {

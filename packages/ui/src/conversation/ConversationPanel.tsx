@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { api } from '../api/http.ts';
 import { useDraft, useSessionEvents } from '../api/live.tsx';
 import {
   EmptyState,
@@ -8,13 +6,11 @@ import {
   LiveDraft,
   Message,
   Panel,
-  SessionPlace,
   ToolCall,
   Transcript,
   WorkingOut,
 } from '../design-system/index.ts';
 import { compact, endNotice, summarize, type Turn, toTurns, type WorkItem } from '../render/turns.ts';
-import { branchLabel } from './session-place.ts';
 
 export function ConversationPanel({ sessionId }: { sessionId: string | undefined }) {
   const turns = toTurns(useSessionEvents(sessionId));
@@ -29,7 +25,7 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
   }, [lastKey]);
 
   return (
-    <Panel title="Conversation" testId="panel-conversation" actions={sessionId && <Place sessionId={sessionId} />}>
+    <Panel title="Conversation" testId="panel-conversation">
       {sessionId ? (
         <Transcript>
           {turns.map((turn) => (
@@ -43,24 +39,6 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
       )}
     </Panel>
   );
-}
-
-/**
- * The session's Claude session id, folder and branch. The branch is read again each time the
- * session's status changes (a turn may have switched it) and every 15 seconds (a terminal may have).
- */
-function Place({ sessionId }: { sessionId: string }) {
-  const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
-  const session = sessions.data?.find((s) => s.id === sessionId);
-  const git = useQuery({
-    queryKey: ['session-git', sessionId, session?.status],
-    queryFn: () => api.sessionGit(sessionId),
-    enabled: session !== undefined,
-    refetchInterval: 15_000,
-    placeholderData: (previous) => previous,
-  });
-  if (!session) return null;
-  return <SessionPlace sessionId={session.engineSessionId} folder={session.cwd} branch={branchLabel(git.data)} />;
 }
 
 function TurnView({ turn }: { turn: Turn }) {

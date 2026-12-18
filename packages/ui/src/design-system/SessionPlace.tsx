@@ -12,13 +12,13 @@ type Props = {
 };
 
 /**
- * Where a session is working: its Claude session id, folder and git branch, in a row that fits a
- * panel's title bar. Long values are cut with an ellipsis (the folder from its start); hover for the whole value, and one click
+ * Where a session is working: its Claude session id, folder and git branch, in a quiet row under
+ * the prompt box. Long values are cut with an ellipsis (the folder from its start); hover for the whole value, and one click
  * selects it for copying.
  */
 export function SessionPlace({ sessionId, folder, branch }: Props) {
   return (
-    <dl className="m-0 ml-4 flex min-w-0 items-center gap-3 text-xs" data-testid="session-place">
+    <dl className="m-0 flex min-w-0 items-center gap-3 text-xs" data-testid="session-place">
       <Item icon={SessionId} label="Claude session" value={sessionId} empty="not started" testId="session-place-id" />
       <Item icon={WorkingFolder} label="Folder" value={folder} empty="" testId="session-place-folder" size="wide" />
       <Item

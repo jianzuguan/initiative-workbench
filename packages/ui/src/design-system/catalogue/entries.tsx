@@ -287,7 +287,7 @@ export const entries: Entry[] = [
   {
     name: 'SessionPlace',
     description:
-      'Where a session works, for the conversation title bar: Claude session id, folder (cut from the start) and git branch.',
+      'Where a session works, shown under the prompt box: Claude session id, folder (cut from the start) and git branch.',
     render: () => (
       <span className="flex flex-col gap-2">
         <SessionPlace
@@ -534,8 +534,13 @@ export const entries: Entry[] = [
             <PromptBox.Input aria-label="Prompt example" placeholder="Message (Ctrl+Enter to send)" />
           </PromptBox>
         </div>
-        <div style={{ height: 150 }}>
-          <PromptBox end={<PromptBox.Action action="stop" />}>
+        <div style={{ height: 180 }}>
+          <PromptBox
+            end={<PromptBox.Action action="stop" />}
+            below={
+              <SessionPlace sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90" folder="/home/zo/code/app" branch="main" />
+            }
+          >
             <PromptBox.Input aria-label="Running example" defaultValue="Something to send next" />
           </PromptBox>
         </div>
