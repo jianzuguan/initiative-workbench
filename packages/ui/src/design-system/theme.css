@@ -73,3 +73,9 @@
     @apply m-0 bg-background text-foreground antialiased;
   }
 }
+
+/* A hover hint never takes the pointer: Radix wraps it in a positioning div, so that has to let it through too,
+   or a hint would cover the row below and swallow its hover. */
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+  pointer-events: none;
+}
