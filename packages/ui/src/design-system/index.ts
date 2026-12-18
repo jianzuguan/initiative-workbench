@@ -35,5 +35,6 @@ export { ThemeRoot } from './ThemeRoot.tsx';
 export { ToolCall } from './ToolCall.tsx';
 export { type DropPosition, type RowDrag, Tree, TreeField, TreeRow } from './Tree.tsx';
 export { statusTone, tokens } from './tokens.ts';
+export { ViewSwitch } from './ViewSwitch.tsx';
 export { TranscriptChoice, VoiceButton, type VoiceState } from './Voice.tsx';
 export { WorkingOut } from './WorkingOut.tsx';

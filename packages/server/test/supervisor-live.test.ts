@@ -18,6 +18,8 @@ function handEngine() {
     account: createFakeEngine().account,
     fork: async (id) => `${id}-fork`,
     complete: async () => '',
+    history: async () => [],
+    cli: async () => ({ name: 'cli', file: 'cli', args: [], env: {} }),
     async start(spec, onBatch, onDraft) {
       batches.push(onBatch);
       calls.starts += 1;

@@ -25,6 +25,8 @@ export function connectSocket(handlers: Handlers) {
   const lastSeq = new Map<string, number>();
   /** The last screen size of each open terminal, resent on reconnect so a new shell starts at it. */
   const sizes = new Map<string, { cols: number; rows: number }>();
+  /** Sessions whose events a view asked for (`subscribe`): closing a chat's terminal view keeps them coming. */
+  const watched = new Set<string>();
   let socket: WebSocket | undefined;
   let retryMs = 500;
   let closed = false;
@@ -75,6 +77,7 @@ export function connectSocket(handlers: Handlers) {
 
   return {
     subscribe(sessionId: string) {
+      watched.add(sessionId);
       if (lastSeq.has(sessionId)) return;
       lastSeq.set(sessionId, 0);
       send({ type: 'subscribe', sessionId, afterSeq: 0 });
@@ -91,10 +94,14 @@ export function connectSocket(handlers: Handlers) {
       sizes.set(sessionId, { cols, rows });
       send({ type: 'terminal_resize', sessionId, cols, rows });
     },
-    /** The terminal's screen closed: stop its output, and don't resubscribe it after a reconnect. */
+    /**
+     * The terminal's screen closed: stop its output, and don't resubscribe it after a reconnect.
+     * A chat whose events are watched stays subscribed (its terminal view closed, its chat goes on).
+     */
     detachTerminal(sessionId: string) {
-      lastSeq.delete(sessionId);
       sizes.delete(sessionId);
+      if (watched.has(sessionId)) return;
+      lastSeq.delete(sessionId);
       send({ type: 'unsubscribe', sessionId });
     },
     close() {

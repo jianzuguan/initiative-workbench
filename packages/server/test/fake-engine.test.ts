@@ -1,6 +1,12 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { EngineEventBody } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { createFakeEngine, DRAFT_STEPS } from '../src/engines/fake.ts';
+import { transcriptFile } from '../src/engines/fake-cli.ts';
+import type { SessionSpec } from '../src/engines/types.ts';
 
 async function run(interruptAfterBodies?: number) {
   const bodies: EngineEventBody[] = [];
@@ -136,5 +142,68 @@ describe('fake engine permission requests', () => {
       data: { requestId: 'ask-1', reason: 'Interrupted by user' },
     });
     expect(bodies.at(-2)).toMatchObject({ type: 'final', result: 'interrupted' });
+  });
+});
+
+describe('fake engine command line (a chat’s terminal view)', () => {
+  const folder = () => mkdtempSync(join(tmpdir(), 'iw-fake-cli-'));
+
+  /** Runs the fake command line as the terminal view would, typing `lines`; resolves to what it printed. */
+  async function type(engine: ReturnType<typeof createFakeEngine>, id: string, lines: string[]) {
+    const command = await engine.cli({ id, cwd: '/' });
+    const child = spawn(command.file, command.args, { env: command.env });
+    let out = '';
+    child.stdout.on('data', (chunk) => {
+      out += chunk;
+    });
+    child.stdin.end(lines.map((line) => `${line}\n`).join(''));
+    await new Promise((resolve) => child.on('close', resolve));
+    return out;
+  }
+
+  it('saves each line typed and its answer, and history reads them back', async () => {
+    const engine = createFakeEngine({ transcripts: folder() });
+    expect(await engine.history({ id: 'c/1', cwd: '/' })).toEqual([]);
+    const out = await type(engine, 'c/1', ['hello', '  ', 'again']);
+    expect(out).toContain('Fake Claude Code, conversation c/1 (0 earlier messages)');
+    expect(out).toContain('You said: hello');
+    const entries = await engine.history({ id: 'c/1', cwd: '/' });
+    expect(entries.map((e) => e.bodies)).toEqual([
+      [{ type: 'user_message', text: 'hello' }],
+      [{ type: 'text', messageId: `${entries[1]?.id}:0`, text: 'You said: hello', fromSubagent: false }],
+      [{ type: 'user_message', text: 'again' }],
+      [{ type: 'text', messageId: `${entries[3]?.id}:0`, text: 'You said: again', fromSubagent: false }],
+    ]);
+    expect(new Set(entries.map((e) => e.id)).size).toBe(4);
+    // Starting it again resumes the same conversation.
+    expect(await type(engine, 'c/1', [])).toContain('(4 earlier messages)');
+  });
+
+  it('keeps a conversation id from naming a file outside its folder', () => {
+    expect(transcriptFile('/t', '../../etc/x')).toBe('/t/______etc_x.jsonl');
+  });
+
+  it('has no command line without a transcripts folder', async () => {
+    const engine = createFakeEngine();
+    expect(await engine.history({ id: 'c', cwd: '/' })).toEqual([]);
+    await expect(engine.cli({ id: 'c', cwd: '/' })).rejects.toThrow('no transcripts folder');
+  });
+
+  it('keeps the id of a conversation it resumes', async () => {
+    const spec: SessionSpec = { sessionId: 's', cwd: '/', additionalDirectories: [], permissionMode: 'default' };
+    const engine = createFakeEngine();
+    expect((await engine.start({ ...spec, resume: { engineSessionId: 's' } }, () => {})).engineSessionId).toBe('s');
+    const fork = { ...spec, resume: { engineSessionId: 's', fork: {} } };
+    expect((await engine.start(fork, () => {})).engineSessionId).toBe('fake-s');
+  });
+
+  it('prints its usage without a folder and id', async () => {
+    const child = spawn(process.execPath, [join(import.meta.dirname, '../src/engines/fake-cli.ts')]);
+    let err = '';
+    child.stderr.on('data', (chunk) => {
+      err += chunk;
+    });
+    expect(await new Promise((resolve) => child.on('close', resolve))).toBe(2);
+    expect(err).toContain('usage: fake-cli.ts');
   });
 });

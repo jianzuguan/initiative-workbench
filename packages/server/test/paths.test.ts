@@ -14,6 +14,7 @@ describe('resolvePaths', () => {
       worktrees: '/home/zo/.local/share/initiative-workbench/worktrees',
       whisper: '/home/zo/.local/share/initiative-workbench/whisper',
       voiceTmp: '/home/zo/.cache/initiative-workbench/voice',
+      fakeTranscripts: '/home/zo/.local/state/initiative-workbench/fake-transcripts',
     });
   });
 
