@@ -32,7 +32,7 @@ beforeEach(() => {
     apiRoutes({
       db,
       registry,
-      health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth' },
+      health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth', pid: 1 },
       defaultCwd: join(root, 'unsorted'),
       nodesRoot: root,
       home: '/tmp/iw-home',

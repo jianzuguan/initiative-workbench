@@ -4,5 +4,6 @@ A personal workspace for running many Claude Code agents, organized around initi
 
 ```sh
 pnpm install && pnpm build && pnpm start   # http://127.0.0.1:4317
+pnpm workbench start                          # the same, in the background: sessions keep running after you close it
 pnpm verify                                # everything an agent must pass
 ```

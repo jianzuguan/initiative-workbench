@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-export const Health = z.object({ ok: z.literal(true), version: z.string(), engine: z.string(), authMode: z.string() });
+export const Health = z.object({
+  ok: z.literal(true),
+  version: z.string(),
+  engine: z.string(),
+  authMode: z.string(),
+  /** The server's process id, so `pnpm workbench stop` stops the process that actually answers. */
+  pid: z.number().int(),
+});
 export type Health = z.infer<typeof Health>;
 
 /** `parentId`: the node or session to put it under; omit for Unsorted. */
