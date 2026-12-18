@@ -163,8 +163,7 @@ export function windowsDesktopEntry(input: {
 }): { server: string; start: string[] } {
   const keep = Object.entries(input.env)
     .filter(([name, value]) => (name === 'PATH' || name.startsWith('XDG_')) && value)
-    .map(([name, value]) => `${name}=${value}`)
-    .sort();
+    .map(([name, value]) => `${name}=${value}`);
   const script = '"$0" "$1" start && exec flock -n "$2" sleep infinity';
   const lock = '/tmp/initiative-workbench-wsl-keepalive.lock';
   return {

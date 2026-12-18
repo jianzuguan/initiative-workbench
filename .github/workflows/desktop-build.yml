@@ -45,7 +45,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      # Only Tauri's CLI is needed here; the server's native modules (better-sqlite3) would need a C++
+      # toolchain on Windows, and the window doesn't use them.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - if: matrix.rust-targets != ''
         run: rustup target add $(echo "${{ matrix.rust-targets }}" | tr ',' ' ')
       - uses: actions/cache@v4
