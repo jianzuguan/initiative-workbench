@@ -11,39 +11,21 @@ const toSession = (row: Row): Session => ({
   kind: row.kind as SessionKind,
 });
 
-export type Placement = Pick<Session, 'initiativeId' | 'directionId' | 'groupId' | 'featureId'>;
-
-/**
- * The sessions sharing a tree position with `placement`, in the tree's rule: a session sits under
- * its feature, else its group, else its direction, else its initiative (or Unsorted). Branches sit under their parent
- * session instead, and archived sessions are out of the tree, so neither counts.
- */
-export function siblingSessions(db: Db, placement: Placement): { id: string; order: number }[] {
-  const where = placement.featureId
-    ? eq(sessions.featureId, placement.featureId)
-    : placement.groupId
-      ? and(eq(sessions.groupId, placement.groupId), isNull(sessions.featureId))
-      : placement.directionId
-        ? and(eq(sessions.directionId, placement.directionId), isNull(sessions.groupId), isNull(sessions.featureId))
-        : and(
-            placement.initiativeId ? eq(sessions.initiativeId, placement.initiativeId) : isNull(sessions.initiativeId),
-            isNull(sessions.directionId),
-            isNull(sessions.groupId),
-            isNull(sessions.featureId),
-          );
+/** The live sessions directly under `parentId` (null: Unsorted), which share one order. */
+export function siblingSessions(db: Db, parentId: string | null): { id: string; order: number }[] {
   return db
     .select({ id: sessions.id, order: sessions.order })
     .from(sessions)
-    .where(and(where, isNull(sessions.parentSessionId), isNull(sessions.archivedAt)))
+    .where(and(parentId ? eq(sessions.parentId, parentId) : isNull(sessions.parentId), isNull(sessions.archivedAt)))
     .all();
 }
 
-/** The branches forked from a session (archived ones too). */
+/** The sessions directly under a session: its forks and any chats or terminals put there (archived ones too). */
 export function childSessions(db: Db, parentId: string): Session[] {
-  return db.select().from(sessions).where(eq(sessions.parentSessionId, parentId)).all().map(toSession);
+  return db.select().from(sessions).where(eq(sessions.parentId, parentId)).all().map(toSession);
 }
 
-/** A session and every branch below it, parents first. */
+/** A session and every session directly below it, parents first. */
 export function sessionSubtree(db: Db, id: string): Session[] {
   const root = getSession(db, id);
   if (!root) return [];
@@ -59,7 +41,7 @@ export const nextOrder = (rows: { order: number }[]) => Math.max(-1, ...rows.map
 export function createSession(
   db: Db,
   values: { id: string; engine: string; title: string; cwd: string } & Partial<
-    Placement & Pick<Session, 'order' | 'workItemId' | 'kind' | 'parentSessionId' | 'engineSessionId'>
+    Pick<Session, 'parentId' | 'order' | 'workItemId' | 'kind' | 'engineSessionId'>
   >,
 ): Session {
   const row = db
@@ -83,7 +65,10 @@ export function updateSession(
   db: Db,
   id: string,
   values: Partial<
-    Pick<Session, 'status' | 'engine' | 'engineSessionId' | 'closedAt' | 'order' | 'kind' | 'archivedAt'> & Placement
+    Pick<
+      Session,
+      'status' | 'engine' | 'engineSessionId' | 'closedAt' | 'order' | 'kind' | 'archivedAt' | 'parentId' | 'workItemId'
+    >
   >,
 ): Session {
   return toSession(db.update(sessions).set(values).where(eq(sessions.id, id)).returning().get());

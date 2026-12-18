@@ -25,6 +25,7 @@ function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)
     registry,
     health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
     defaultCwd: '/tmp/iw-routes-test',
+    nodesRoot: '/tmp/iw-routes-test-nodes',
     home: '/tmp/iw-home',
     onSessionCreated: (session) => created.push(session),
     fork,
@@ -145,6 +146,7 @@ describe('API routes', () => {
       registry,
       health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
       defaultCwd: '/tmp/iw-routes-test',
+      nodesRoot: '/tmp/iw-routes-test-nodes',
       home: '/tmp/iw-home',
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
@@ -180,7 +182,7 @@ describe('branching routes', () => {
     expect(branch).toMatchObject({
       title: 'one (branch)',
       kind: 'branch',
-      parentSessionId: parent.id,
+      parentId: parent.id,
       engineSessionId: 'e1-fork',
       engine: 'fake',
     });
@@ -223,7 +225,7 @@ describe('branching routes', () => {
     expect(await error(other.id)).toEqual([409, 'This session ran on another engine (claude-sdk)']);
     const archived = await ready(s, { archivedAt: 'then' });
     expect(await error(archived.id)).toEqual([409, 'This session is archived']);
-    expect(s.created.filter((c) => c.parentSessionId)).toEqual([]);
+    expect(s.created.filter((c) => c.kind === 'branch' || c.kind === 'temp')).toEqual([]);
   });
 
   it('holds messages to a session and a second branch while it is being forked', async () => {
@@ -300,7 +302,7 @@ describe('branching routes', () => {
     await s.post(`/sessions/${parent.id}/archive`, '');
     const blocked = await s.post(`/sessions/${branch.id}/unarchive`, '');
     expect(blocked.status).toBe(409);
-    expect(await blocked.json()).toEqual({ error: 'Restore the session it was branched from first' });
+    expect(await blocked.json()).toEqual({ error: 'Restore the session it sits under first' });
     const restored = await json<Session[]>(s.post(`/sessions/${parent.id}/unarchive`, ''));
     expect(restored.map((r) => [r.id, r.archivedAt])).toEqual([
       [parent.id, null],

@@ -2,62 +2,22 @@ import { z } from 'zod';
 import { Session } from './domain.ts';
 import { SessionStatus } from './events.ts';
 
-export const Initiative = z.object({
+/**
+ * A generic node of the tree: a name and children. Chats and terminals (sessions) and git branches (work items)
+ * sit under nodes; nodes sit under nodes or sessions. See docs/GLOSSARY.md.
+ */
+export const Node = z.object({
   id: z.string(),
-  slug: z.string(),
+  /** The node or session this one sits under; null at the top. */
+  parentId: z.string().nullable(),
   name: z.string(),
-  description: z.string(),
   order: z.number().int(),
-  cwd: z.string(),
+  /** Working folder for the chats and terminals under it; null = the nearest ancestor's (or the default). */
+  cwd: z.string().nullable(),
   createdAt: z.string(),
   archivedAt: z.string().nullable(),
 });
-export type Initiative = z.infer<typeof Initiative>;
-
-/** exploring: being tried; chosen: the way forward; dropped: kept for the record, dimmed. */
-export const DirectionState = z.enum(['exploring', 'chosen', 'dropped']);
-export type DirectionState = z.infer<typeof DirectionState>;
-
-/** One of several ways an initiative might go. An initiative with one way needs none. */
-export const Direction = z.object({
-  id: z.string(),
-  initiativeId: z.string(),
-  name: z.string(),
-  description: z.string(),
-  state: DirectionState,
-  order: z.number().int(),
-  createdAt: z.string(),
-  archivedAt: z.string().nullable(),
-});
-export type Direction = z.infer<typeof Direction>;
-
-export const Group = z.object({
-  id: z.string(),
-  initiativeId: z.string(),
-  parentGroupId: z.string().nullable(),
-  name: z.string(),
-  order: z.number().int(),
-  archivedAt: z.string().nullable(),
-});
-export type Group = z.infer<typeof Group>;
-
-/** Feature status, most urgent first. See docs/PLAN.md §1.1. */
-export const FeatureStatus = z.enum(['needs_input', 'working', 'pr_ready', 'in_review', 'merged', 'planned']);
-export type FeatureStatus = z.infer<typeof FeatureStatus>;
-
-export const Feature = z.object({
-  id: z.string(),
-  initiativeId: z.string(),
-  /** Null: directly under the initiative. */
-  directionId: z.string().nullable(),
-  name: z.string(),
-  description: z.string(),
-  order: z.number().int(),
-  statusOverride: FeatureStatus.nullable(),
-  createdAt: z.string(),
-  closedAt: z.string().nullable(),
-});
-export type Feature = z.infer<typeof Feature>;
+export type Node = z.infer<typeof Node>;
 
 export const Repo = z.object({
   id: z.string(),
@@ -93,7 +53,8 @@ export type PrState = z.infer<typeof PrState>;
 
 export const WorkItem = z.object({
   id: z.string(),
-  featureId: z.string(),
+  /** The node the branch is tracked under. */
+  nodeId: z.string(),
   repoId: z.string(),
   worktreeId: z.string().nullable(),
   branch: z.string(),
@@ -110,128 +71,53 @@ export type WorkItem = z.infer<typeof WorkItem>;
 export const StatusCounts = z.record(SessionStatus, z.number().int().nonnegative());
 export type StatusCounts = z.infer<typeof StatusCounts>;
 
-export const TreeFeature = z.object({
-  feature: Feature,
-  status: FeatureStatus,
+/**
+ * One entry of `GET /api/tree`: a node or a session, its roll-up counts, the git branches tracked on it (nodes only),
+ * and its children. Children: nodes first, then sessions, each in their own order.
+ */
+export const TreeNode = z.object({
+  kind: z.enum(['node', 'session']),
+  /** Set when `kind` is `node`. */
+  node: Node.optional(),
+  /** Set when `kind` is `session`. */
+  session: Session.optional(),
   counts: StatusCounts,
   workItems: z.array(WorkItem),
-  sessions: z.array(Session),
-});
-export type TreeFeature = z.infer<typeof TreeFeature>;
-
-export const TreeGroup = z.object({
-  group: Group,
-  counts: StatusCounts,
-  get groups() {
-    return z.array(TreeGroup);
+  get children() {
+    return z.array(TreeNode);
   },
-  sessions: z.array(Session),
 });
-export type TreeGroup = z.infer<typeof TreeGroup>;
+export type TreeNode = z.infer<typeof TreeNode>;
 
-export const TreeDirection = z.object({
-  direction: Direction,
-  counts: StatusCounts,
-  features: z.array(TreeFeature),
-  sessions: z.array(Session),
-});
-export type TreeDirection = z.infer<typeof TreeDirection>;
-
-/**
- * Sessions with a feature sit under it; otherwise under their group; otherwise under their direction;
- * otherwise directly under the initiative. Features sit under their direction, if any.
- */
-export const TreeInitiative = z.object({
-  initiative: Initiative,
-  counts: StatusCounts,
-  directions: z.array(TreeDirection),
-  groups: z.array(TreeGroup),
-  features: z.array(TreeFeature),
-  sessions: z.array(Session),
-});
-export type TreeInitiative = z.infer<typeof TreeInitiative>;
-
-/** `GET /api/tree`. `unsorted` holds sessions that belong to no initiative. */
+/** `GET /api/tree`. `unsorted` holds sessions under no node, and those whose node was archived. */
 export const Tree = z.object({
-  initiatives: z.array(TreeInitiative),
-  unsorted: z.object({ counts: StatusCounts, sessions: z.array(Session) }),
+  nodes: z.array(TreeNode),
+  unsorted: z.object({ counts: StatusCounts, sessions: z.array(TreeNode) }),
 });
 export type Tree = z.infer<typeof Tree>;
 
 const Name = z.string().trim().min(1).max(200);
-const Description = z.string().max(5000);
 
-export const CreateInitiativeRequest = z.object({
+export const CreateNodeRequest = z.object({
   name: Name,
-  /** Derived from the name when omitted. */
-  slug: z
-    .string()
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-    .max(80)
-    .optional(),
-  description: Description.optional(),
-  /** Absolute path. Defaults to `<data>/initiatives/<slug>`. */
-  cwd: z.string().startsWith('/').optional(),
+  /** A node or session to put it under; omit for the top level. */
+  parentId: z.string().optional(),
 });
-export type CreateInitiativeRequest = z.infer<typeof CreateInitiativeRequest>;
+export type CreateNodeRequest = z.infer<typeof CreateNodeRequest>;
 
-export const UpdateInitiativeRequest = z.object({
+export const UpdateNodeRequest = z.object({
   name: Name.optional(),
-  description: Description.optional(),
-  cwd: z.string().startsWith('/').optional(),
+  /** Absolute path, or null to use the nearest ancestor's folder. */
+  cwd: z.string().startsWith('/').nullable().optional(),
 });
-export type UpdateInitiativeRequest = z.infer<typeof UpdateInitiativeRequest>;
-
-export const CreateGroupRequest = z.object({
-  initiativeId: z.string(),
-  parentGroupId: z.string().optional(),
-  name: Name,
-});
-export type CreateGroupRequest = z.infer<typeof CreateGroupRequest>;
-
-export const UpdateGroupRequest = z.object({ name: Name.optional() });
-export type UpdateGroupRequest = z.infer<typeof UpdateGroupRequest>;
-
-export const CreateDirectionRequest = z.object({
-  initiativeId: z.string(),
-  name: Name,
-  description: Description.optional(),
-});
-export type CreateDirectionRequest = z.infer<typeof CreateDirectionRequest>;
-
-export const UpdateDirectionRequest = z.object({
-  name: Name.optional(),
-  description: Description.optional(),
-  state: DirectionState.optional(),
-});
-export type UpdateDirectionRequest = z.infer<typeof UpdateDirectionRequest>;
-
-export const CreateFeatureRequest = z.object({
-  initiativeId: z.string(),
-  /** A direction of that initiative; omit to put the feature directly under it. */
-  directionId: z.string().optional(),
-  name: Name,
-  description: Description.optional(),
-});
-export type CreateFeatureRequest = z.infer<typeof CreateFeatureRequest>;
-
-export const UpdateFeatureRequest = z.object({
-  name: Name.optional(),
-  description: Description.optional(),
-  /** null clears the override so the status is derived again. */
-  statusOverride: FeatureStatus.nullable().optional(),
-  closed: z.boolean().optional(),
-});
-export type UpdateFeatureRequest = z.infer<typeof UpdateFeatureRequest>;
+export type UpdateNodeRequest = z.infer<typeof UpdateNodeRequest>;
 
 /**
- * `POST /api/move`: put a node at `index` among its new siblings.
- * `parentId`: for a group, a group or its own initiative; for a feature, its initiative or one of its directions;
- * for a session, an initiative, direction, group or feature, or null for Unsorted. Initiatives have no parent;
- * directions, groups and features stay in their initiative.
+ * `POST /api/move`: put a node or session under `parentId` (a node, a session, or null for the top level / Unsorted)
+ * at `index` among its siblings of the same kind. Omit `parentId` to only reorder. Nothing moves inside itself.
  */
 export const MoveRequest = z.object({
-  kind: z.enum(['initiative', 'direction', 'group', 'feature', 'session']),
+  kind: z.enum(['node', 'session']),
   id: z.string(),
   parentId: z.string().nullable().optional(),
   index: z.number().int().nonnegative(),
@@ -256,9 +142,9 @@ export const CreateWorktreeRequest = z.object({
 });
 export type CreateWorktreeRequest = z.infer<typeof CreateWorktreeRequest>;
 
-/** Ties a branch (and so its PR) in a repo to a feature. The PR state is polled from GitHub. */
+/** Ties a branch (and so its PR) in a repo to a node. The PR state is polled from GitHub. */
 export const CreateWorkItemRequest = z.object({
-  featureId: z.string(),
+  nodeId: z.string(),
   repoId: z.string(),
   branch: z.string().min(1),
   worktreeId: z.string().optional(),

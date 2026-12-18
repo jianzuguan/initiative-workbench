@@ -2,22 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../src/store/branch.ts';
 import { appendEvents, listEvents } from '../src/store/events.ts';
-import { createFeature } from '../src/store/features.ts';
-import { createInitiative } from '../src/store/initiatives.ts';
 import { moveNode } from '../src/store/move.ts';
+import { createNode } from '../src/store/nodes.ts';
 import { createSession, getSession, sessionSubtree, siblingSessions } from '../src/store/sessions.ts';
 
 function setup() {
   const db = openDb(':memory:');
-  createInitiative(db, { id: 'i', slug: 'i', name: 'i', description: '', cwd: '/i', order: 0 });
-  createFeature(db, { id: 'f', initiativeId: 'i', name: 'f', description: '', order: 0 });
+  createNode(db, { id: 'i', parentId: null, name: 'i', cwd: '/i', order: 0 });
+  createNode(db, { id: 'f', parentId: 'i', name: 'f', cwd: null, order: 0 });
   const parent = createSession(db, {
     id: 'p',
     engine: 'claude-sdk',
     title: 'parent',
     cwd: '/work',
-    initiativeId: 'i',
-    featureId: 'f',
+    parentId: 'f',
     engineSessionId: 'e-p',
   });
   appendEvents(db, 'p', { bodies: [{ type: 'user_message', text: 'hi' }] });
@@ -28,18 +26,15 @@ function setup() {
 }
 
 describe('createBranch', () => {
-  it('makes a child in the parent’s place and folder, with the forked engine id', () => {
+  it('makes a child under the parent, in its folder, with the forked engine id', () => {
     const { branch } = setup();
     expect(branch('b')).toMatchObject({
       id: 'b',
       engine: 'claude-sdk',
       engineSessionId: 'e-b',
       cwd: '/work',
-      initiativeId: 'i',
-      groupId: null,
-      featureId: 'f',
       kind: 'branch',
-      parentSessionId: 'p',
+      parentId: 'p',
       status: 'idle',
       archivedAt: null,
       order: 0,
@@ -67,11 +62,9 @@ describe('createBranch', () => {
   it('keeps branches and archived sessions out of their place’s ordering', () => {
     const { db, branch } = setup();
     branch('b');
-    createSession(db, { id: 'gone', engine: 'x', title: 'x', cwd: '/', initiativeId: 'i', featureId: 'f' });
+    createSession(db, { id: 'gone', engine: 'x', title: 'x', cwd: '/', parentId: 'f' });
     archiveSession(db, 'gone', 't');
-    expect(
-      siblingSessions(db, { initiativeId: 'i', directionId: null, groupId: null, featureId: 'f' }).map((s) => s.id),
-    ).toEqual(['p']);
+    expect(siblingSessions(db, 'f').map((s) => s.id)).toEqual(['p']);
   });
 });
 
@@ -119,7 +112,7 @@ describe('subtrees', () => {
 
   it('puts a restored session last in its place, since its slot may be taken', () => {
     const { db } = setup();
-    const place = { initiativeId: 'i', featureId: 'f' };
+    const place = { parentId: 'f' };
     createSession(db, { id: 'q', engine: 'x', title: 'q', cwd: '/', order: 1, ...place });
     archiveSession(db, 'p', 't');
     createSession(db, { id: 'r', engine: 'x', title: 'r', cwd: '/', order: 2, ...place });
@@ -132,18 +125,20 @@ describe('subtrees', () => {
     expect(keepBranch(db, 't').kind).toBe('branch');
   });
 
-  it('moves branches with their parent and refuses to move a branch on its own', () => {
+  it('moves forks with their parent and refuses to move a fork on its own', () => {
     const { db, branch } = setup();
     const b = branch('b');
     branch('c', b);
     expect(moveNode(db, { kind: 'session', id: 'b', parentId: 'i', index: 0 })).toEqual({
       ok: false,
       status: 400,
-      error: 'A branch stays under the session it came from',
+      error: 'A fork stays under the session it came from',
     });
     expect(moveNode(db, { kind: 'session', id: 'p', parentId: 'i', index: 0 })).toEqual({ ok: true });
     for (const id of ['p', 'b', 'c']) {
-      expect(getSession(db, id)).toMatchObject({ initiativeId: 'i', featureId: null, workItemId: null });
+      expect(getSession(db, id)?.workItemId).toBeNull();
     }
+    expect(getSession(db, 'p')?.parentId).toBe('i');
+    expect(getSession(db, 'c')?.parentId).toBe('b');
   });
 });
