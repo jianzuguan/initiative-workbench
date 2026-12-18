@@ -1,4 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { api } from '../api/http.ts';
 import { useDraft, useSessionEvents } from '../api/live.tsx';
 import {
   EmptyState,
@@ -11,10 +13,13 @@ import {
   WorkingOut,
 } from '../design-system/index.ts';
 import { compact, endNotice, summarize, type Turn, toTurns, type WorkItem } from '../render/turns.ts';
+import { ChatViewSwitch } from './ChatViewSwitch.tsx';
 
 export function ConversationPanel({ sessionId }: { sessionId: string | undefined }) {
   const turns = toTurns(useSessionEvents(sessionId));
   const draft = useDraft(sessionId);
+  const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
+  const session = sessions.data?.find((s) => s.id === sessionId);
   const end = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
   const lastKey = last && `${last.key}:${last.working.length}:${last.state}:${draft.length}`;
@@ -25,7 +30,11 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
   }, [lastKey]);
 
   return (
-    <Panel title="Conversation" testId="panel-conversation">
+    <Panel
+      title="Conversation"
+      testId="panel-conversation"
+      actions={session && session.kind !== 'terminal' && <ChatViewSwitch session={session} />}
+    >
       {sessionId ? (
         <Transcript>
           {turns.map((turn) => (

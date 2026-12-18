@@ -56,6 +56,21 @@ export interface EngineAccount {
   readonly login: LoginControl | null;
 }
 
+/** A program to run in a terminal: the engine's own command line on one conversation. */
+export type CliCommand = {
+  /** Shown when it exits ("Claude Code exited…"). */
+  name: string;
+  file: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+};
+
+/** One conversation of the engine: its id and the folder it runs in. */
+export type Conversation = { id: string; cwd: string };
+
+/** One message of a conversation as the engine saved it, normalized. `id` is stable across reads. */
+export type TranscriptEntry = { id: string; bodies: EngineEventBody[] };
+
 export interface EngineAdapter {
   readonly id: string;
   /** Is the engine signed in to Claude, and a way to sign it in. Starting the server never needs it. */
@@ -74,6 +89,13 @@ export interface EngineAdapter {
    * files, nothing saved as a session. Resolves to the reply's text.
    */
   complete(request: CompleteRequest): Promise<string>;
+  /**
+   * The conversation as the engine has saved it, oldest first, including turns typed into its own
+   * command line. Empty when there is none yet.
+   */
+  history(conversation: Conversation): Promise<TranscriptEntry[]>;
+  /** The engine's own command line on this conversation: resumes it, or starts it with this id. */
+  cli(conversation: Conversation): Promise<CliCommand>;
   start(
     spec: SessionSpec,
     onBatch: (batch: EngineBatch) => void,

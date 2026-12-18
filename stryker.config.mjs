@@ -32,6 +32,7 @@ export default {
     '!packages/ui/src/voice/recorder.ts',
     // The fake engine is test scaffolding, not app logic.
     '!packages/server/src/engines/fake.ts',
+    '!packages/server/src/engines/fake-cli.ts',
     '!packages/server/src/db/schema.ts',
     '!packages/server/src/db/migrations/**',
     '!packages/server/src/engines/types.ts',

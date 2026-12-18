@@ -1,14 +1,15 @@
-import type { Session, SessionKind, SessionStatus } from '@iw/shared';
+import type { Session, SessionKind, SessionStatus, SessionView } from '@iw/shared';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { sessions } from '../db/schema.ts';
 
 type Row = typeof sessions.$inferSelect;
 
-const toSession = (row: Row): Session => ({
+const toSession = ({ terminalMark: _, ...row }: Row): Session => ({
   ...row,
   status: row.status as SessionStatus,
   kind: row.kind as SessionKind,
+  view: row.view as SessionView,
 });
 
 /** The live sessions directly under `parentId` (null: Unsorted), which share one order. */
@@ -67,9 +68,18 @@ export function updateSession(
   values: Partial<
     Pick<
       Session,
-      'status' | 'engine' | 'engineSessionId' | 'closedAt' | 'order' | 'kind' | 'archivedAt' | 'parentId' | 'workItemId'
+      | 'status'
+      | 'engine'
+      | 'engineSessionId'
+      | 'closedAt'
+      | 'order'
+      | 'kind'
+      | 'archivedAt'
+      | 'parentId'
+      | 'workItemId'
+      | 'view'
     >
-  >,
+  > & { terminalMark?: string | null },
 ): Session {
   return toSession(db.update(sessions).set(values).where(eq(sessions.id, id)).returning().get());
 }
@@ -80,4 +90,9 @@ export function markInterruptedSessions(db: Db): void {
     .set({ status: 'stopped' })
     .where(inArray(sessions.status, ['working', 'needs_input']))
     .run();
+}
+
+/** Where the chat's transcript stood when its terminal view opened (see `sessions.terminalMark`). */
+export function getTerminalMark(db: Db, id: string): string | null {
+  return db.select({ mark: sessions.terminalMark }).from(sessions).where(eq(sessions.id, id)).get()?.mark ?? null;
 }
