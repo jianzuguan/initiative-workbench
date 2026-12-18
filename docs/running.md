@@ -15,6 +15,27 @@ pnpm start          # http://127.0.0.1:4317
 
 Open http://127.0.0.1:4317, press **New**, type a message and press Ctrl+Enter. Close the tab, reopen it: the session and its history are still there. Restart the server: same.
 
+`pnpm start` runs the server in that terminal, so closing the terminal stops it and every running session. To keep it running on its own, start it in the background instead (next section).
+
+## Keep it running when you close the app
+
+The app is two parts: the **server** (it runs the Claude sessions and terminals, and keeps everything in its database) and the **window** (a browser tab or the desktop window), which only shows it. Closing the window never stops a session. The server stops only when its own process does.
+
+```sh
+pnpm workbench start     # starts it in the background and returns; it outlives this terminal
+pnpm workbench status
+pnpm workbench stop      # stops it: running turns and terminal shells end; a chat carries on from your next message
+pnpm workbench restart   # after pulling new code
+```
+
+It runs as you, natively, so sessions can reach every folder you can. Its output goes to `~/.local/state/initiative-workbench/server.log`. `stop` asks the server for its process id and stops exactly that process, whichever way it was started.
+
+The first `pnpm workbench start` also writes the command to `desktop.json` (unless that file already names a start command or another machine's server), so from then on the [desktop window](#desktop-window) starts the server itself when it finds none, the way Orca's app starts its background daemon. Quitting the window leaves it running.
+
+What ends sessions: `pnpm workbench stop`, killing the server's process, or the machine shutting down or restarting. To have it back after a restart without opening anything, install it as a login service ([Background service](#background-service)); the service and `pnpm workbench` work together, since both find the server by asking its address.
+
+Why not Docker: a container sees only the folders mounted into it, and agents need to reach any repo or folder on the machine when asked. The server runs directly on the machine instead.
+
 ## Connect your Claude subscription
 
 The default engine (`claude-sdk`) runs real Claude Code sessions through the Claude Agent SDK, billed to your Claude subscription. The server starts without signing in: the tree, workspaces and terminals all work, and only Claude sessions need it.
@@ -50,7 +71,7 @@ For UI development with hot reload: `pnpm dev` (server with `--watch`, Vite on h
 | ---------------------------- | -------------------------------------- |
 | Config: `config.json`, `env` | `~/.config/initiative-workbench/`      |
 | Database, initiative folders | `~/.local/share/initiative-workbench/` |
-| Logs (later)                 | `~/.local/state/initiative-workbench/` |
+| Logs (`server.log`)          | `~/.local/state/initiative-workbench/` |
 | Cache                        | `~/.cache/initiative-workbench/`       |
 
 `config.json` (all optional):
@@ -98,9 +119,15 @@ If you run the workbench on more than one machine, add the others under **Server
 
 ## Desktop window
 
-`desktop/` wraps the workbench in its own window (Tauri). It does not start the server: run the server as a login service (below), and the window shows "Connecting…" until the server answers, then loads the server's own page. It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`. Links to other sites (a PR, a link in an answer) open in your browser, since the window has no back button.
+`desktop/` wraps the workbench in its own window (Tauri). The window shows "Connecting…" until the server answers, then loads the server's own page. If no server answers and `desktop.json` has a `start` command (the first `pnpm workbench start` writes it), the window runs it, which starts the server in the background and detached from the window: closing the window leaves the server and its sessions running, and the next window finds them. Without a `start` command it waits for a server you start yourself or a login service (below). It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`. Links to other sites (a PR, a link in an answer) open in your browser, since the window has no back button.
 
-On Windows the server runs in WSL2, and its `config.json` is inside the distro, where the window can't read it. WSL forwards localhost, so the default `127.0.0.1:4317` works; if you changed the port, name the server in `desktop.json` under `%USERPROFILE%\.config\initiative-workbench\`.
+On Windows the server runs in WSL2, and its `config.json` is inside the distro, where the window can't read it. WSL forwards localhost, so the default `127.0.0.1:4317` works; if you changed the port, name the server in `desktop.json` under `%USERPROFILE%\.config\initiative-workbench\`. To have the window start the server in WSL, add a `start` command there yourself (use your distro's name and checkout path):
+
+```json
+{ "start": ["wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc", "cd ~/initiative-workbench && pnpm workbench start"] }
+```
+
+WSL stops a distro soon after its last Windows-side process ends, so for a server that outlives the window on Windows, also install the login task under [WSL2 specifics](#wsl2-specifics).
 
 ```sh
 # Linux needs WebKitGTK: sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev

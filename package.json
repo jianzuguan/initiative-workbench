@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter ./packages/server --filter ./packages/ui dev",
     "start": "node packages/server/src/main.ts",
+    "workbench": "node packages/server/src/background-cli.ts",
     "typecheck": "pnpm -r typecheck && tsc -p .",
     "lint": "biome check . && node scripts/check-design-system.ts",
     "format": "biome check --write .",

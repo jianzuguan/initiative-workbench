@@ -109,7 +109,13 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     apiRoutes({
       db: deps.db,
       registry,
-      health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
+      health: {
+        ok: true,
+        version: pkg.version,
+        engine: deps.engine.id,
+        authMode: deps.config.authMode,
+        pid: process.pid,
+      },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),
