@@ -3,10 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
+import { currentBranch } from '../git/branch.ts';
+import type { RunGit } from '../git/worktrees.ts';
 import { terminalStartFolder } from '../settings/start-folder.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
-import { resolvePlacement } from '../store/placement.ts';
+import { findParent, folderFor, isArchived } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
 import { getTerminalStartFolder } from '../store/settings.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
@@ -15,8 +17,10 @@ export type RouteDeps = {
   db: Db;
   registry: SupervisorRegistry;
   health: Health;
-  /** Working directory for sessions outside any initiative. */
+  /** Working directory for sessions under no node with a folder. */
   defaultCwd: string;
+  /** Where top-level nodes get their working folders (`paths.initiatives`). */
+  nodesRoot: string;
   /** The home folder: where terminals start unless Settings says otherwise. */
   home: string;
   /** A session was created or changed (branched, archived, kept). */
@@ -25,6 +29,8 @@ export type RouteDeps = {
   fork(engineSessionId: string): Promise<string>;
   /** Ends a terminal session's shell (`TerminalManager.kill`). */
   killTerminal(sessionId: string): void;
+  /** Runs git, to read the branch a session's folder is on. */
+  git: RunGit;
 };
 
 const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
@@ -41,15 +47,16 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions', async (c) => {
     const parsed = CreateSessionRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const { title, kind = 'main', ...ids } = parsed.data;
-    const resolved = resolvePlacement(deps.db, ids);
-    if (!resolved.ok) return c.json({ error: resolved.error }, 400);
+    const { title, kind = 'main', parentId = null } = parsed.data;
+    if (parentId && !findParent(deps.db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
+    if (isArchived(deps.db, parentId)) return c.json({ error: 'That place is archived' }, 400);
     // A terminal starts in the folder from Settings (home by default), wherever it sits in the tree.
     // That folder is the user's own, so it is never created here: a missing one shows on the terminal.
+    // Only a chat gives its top-level node a folder, so that folder takes the node's real name.
     const terminal = kind === 'terminal';
     const cwd = terminal
       ? terminalStartFolder(getTerminalStartFolder(deps.db), deps.home)
-      : (resolved.initiative?.cwd ?? deps.defaultCwd);
+      : (folderFor(deps.db, parentId, deps.nodesRoot) ?? deps.defaultCwd);
     if (!terminal) mkdirSync(cwd, { recursive: true });
     const session = createSession(deps.db, {
       id: randomUUID(),
@@ -58,8 +65,8 @@ export function apiRoutes(deps: RouteDeps): Hono {
       kind,
       title,
       cwd,
-      ...resolved.placement,
-      order: nextOrder(siblingSessions(deps.db, resolved.placement)),
+      parentId,
+      order: nextOrder(siblingSessions(deps.db, parentId)),
     });
     deps.onSessionCreated(session);
     return c.json(session, 201);
@@ -68,6 +75,12 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.get('/sessions/:id', (c) => {
     const session = getSession(deps.db, c.req.param('id'));
     return session ? c.json(session) : c.json({ error: 'Not found' }, 404);
+  });
+
+  api.get('/sessions/:id/git', async (c) => {
+    const session = getSession(deps.db, c.req.param('id'));
+    if (!session) return c.json({ error: 'Not found' }, 404);
+    return c.json(await currentBranch(deps.git, session.cwd));
   });
 
   api.get('/sessions/:id/events', (c) => {
@@ -166,8 +179,8 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions/:id/unarchive', (c) => {
     const session = getSession(deps.db, c.req.param('id'));
     if (!session) return c.json({ error: 'Not found' }, 404);
-    const parent = session.parentSessionId ? getSession(deps.db, session.parentSessionId) : undefined;
-    if (parent?.archivedAt) return c.json({ error: 'Restore the session it was branched from first' }, 409);
+    const parent = session.parentId ? getSession(deps.db, session.parentId) : undefined;
+    if (parent?.archivedAt) return c.json({ error: 'Restore the session it sits under first' }, 409);
     const changed = restoreSession(deps.db, session.id);
     for (const s of changed) deps.onSessionCreated(s);
     return c.json(changed);

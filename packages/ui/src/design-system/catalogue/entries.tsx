@@ -5,9 +5,7 @@ import {
   ClaudeSignInBanner,
   ConnectionStatus,
   Dialog,
-  DirectionStateBadge,
   EmptyState,
-  FeatureStatusBadge,
   FinalAnswer,
   Icons,
   IdeaRow,
@@ -17,6 +15,7 @@ import {
   List,
   ListItem,
   LiveDraft,
+  Menu,
   Message,
   Panel,
   PrBadge,
@@ -27,6 +26,7 @@ import {
   ResizeHandle,
   Select,
   ServerRow,
+  SessionPlace,
   SettingField,
   SignInCard,
   StatusBadge,
@@ -96,12 +96,12 @@ function DialogDemo() {
 export const entries: Entry[] = [
   {
     name: 'Tree',
-    description: 'The initiative tree. Rows are flat; depth sets the indent. Hover a row for its actions.',
+    description: 'The tree panel. Rows are flat; depth sets the indent. Hover a row for its actions.',
     render: () => (
       <Tree label="Example tree">
         <TreeRow
           depth={0}
-          icon={<Icons.Initiative size={14} />}
+          icon={<Icons.Node size={14} />}
           label="Voice pipeline"
           expanded
           onToggle={noop}
@@ -112,14 +112,14 @@ export const entries: Entry[] = [
             </Button>
           }
         />
-        <TreeRow depth={1} icon={<Icons.Group size={14} />} label="Research" expanded={false} onToggle={noop} />
+        <TreeRow depth={1} icon={<Icons.Node size={14} />} label="Research" expanded={false} onToggle={noop} />
         <TreeRow
           depth={1}
-          icon={<Icons.Feature size={14} />}
+          icon={<Icons.Node size={14} />}
           label="Whisper on CUDA"
           expanded
           onToggle={noop}
-          trailing={<FeatureStatusBadge status="needs_input" />}
+          trailing={<StatusCounts counts={{ needs_input: 1 }} />}
         />
         <TreeRow
           depth={2}
@@ -141,6 +141,20 @@ export const entries: Entry[] = [
     ),
   },
   {
+    name: 'Menu',
+    description: 'A "more actions" button that opens a short list of actions, for rows with too many to show.',
+    render: () => (
+      <Menu
+        label="More actions for Website"
+        items={[
+          { label: 'New terminal', icon: <Icons.Terminal size={14} />, onSelect: noop },
+          { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: noop },
+          { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: noop, disabled: true },
+        ]}
+      />
+    ),
+  },
+  {
     name: 'TreeRow',
     description: 'One tree row: chevron (or none for a leaf), icon, label, trailing info, hover actions.',
     render: () => (
@@ -151,16 +165,11 @@ export const entries: Entry[] = [
   },
   {
     name: 'TreeField',
-    description: 'A tree row that is a text field, for naming a new initiative, group or feature in place.',
+    description: 'A tree row that is a text field, for renaming a node in place or typing a branch or repo.',
     render: () => (
       <Tree label="Field example">
-        <TreeField depth={1} aria-label="New group name" placeholder="New group name" />
-        <TreeField
-          depth={1}
-          aria-label="With an error"
-          defaultValue="Research"
-          error="Unknown or archived initiative"
-        />
+        <TreeField depth={1} aria-label="Name for New node" defaultValue="New node" />
+        <TreeField depth={1} aria-label="With an error" defaultValue="Research" error="Unknown or archived node" />
       </Tree>
     ),
   },
@@ -168,28 +177,6 @@ export const entries: Entry[] = [
     name: 'StatusCounts',
     description: 'Counts of sessions that need a look under a node: needs input, failed, working, ready for review.',
     render: () => <StatusCounts counts={{ needs_input: 2, failed: 1, working: 3, ready_for_review: 1, idle: 4 }} />,
-  },
-  {
-    name: 'FeatureStatusBadge',
-    description: "A feature's derived status, sized for tree rows.",
-    render: () => (
-      <span className="flex gap-2">
-        {(['needs_input', 'working', 'pr_ready', 'in_review', 'merged', 'planned'] as const).map((status) => (
-          <FeatureStatusBadge key={status} status={status} />
-        ))}
-      </span>
-    ),
-  },
-  {
-    name: 'DirectionStateBadge',
-    description: 'Whether a direction of an initiative is being explored, was chosen, or was dropped.',
-    render: () => (
-      <span className="flex gap-2">
-        {(['exploring', 'chosen', 'dropped'] as const).map((state) => (
-          <DirectionStateBadge key={state} state={state} />
-        ))}
-      </span>
-    ),
   },
   {
     name: 'TerminalScreen',
@@ -296,6 +283,22 @@ export const entries: Entry[] = [
     name: 'Tag',
     description: 'A small, quiet label beside a tree row, such as "aside" on a temporary branch.',
     render: () => <Tag>aside</Tag>,
+  },
+  {
+    name: 'SessionPlace',
+    description:
+      'Where a session works, shown under the prompt box: Claude session id, folder (cut from the start) and git branch.',
+    render: () => (
+      <span className="flex flex-col gap-2">
+        <SessionPlace
+          sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90"
+          folder="/home/zo/.local/share/initiative-workbench/worktrees/initiative-workbench-1a2b3c4d/feature/chat-header"
+          branch="feature/chat-header"
+        />
+        <SessionPlace sessionId={null} folder="/home/zo/projects/app" branch="detached at 1a2b3c4" />
+        <SessionPlace sessionId={null} folder="/home/zo/notes" branch={null} />
+      </span>
+    ),
   },
   {
     name: 'PrBadge',
@@ -531,8 +534,13 @@ export const entries: Entry[] = [
             <PromptBox.Input aria-label="Prompt example" placeholder="Message (Ctrl+Enter to send)" />
           </PromptBox>
         </div>
-        <div style={{ height: 150 }}>
-          <PromptBox end={<PromptBox.Action action="stop" />}>
+        <div style={{ height: 180 }}>
+          <PromptBox
+            end={<PromptBox.Action action="stop" />}
+            below={
+              <SessionPlace sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90" folder="/home/zo/code/app" branch="main" />
+            }
+          >
             <PromptBox.Input aria-label="Running example" defaultValue="Something to send next" />
           </PromptBox>
         </div>

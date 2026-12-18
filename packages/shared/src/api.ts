@@ -3,13 +3,10 @@ import { z } from 'zod';
 export const Health = z.object({ ok: z.literal(true), version: z.string(), engine: z.string(), authMode: z.string() });
 export type Health = z.infer<typeof Health>;
 
-/** Placement is optional; the initiative is inferred from the group or feature. No placement = Unsorted. */
+/** `parentId`: the node or session to put it under; omit for Unsorted. */
 export const CreateSessionRequest = z.object({
   title: z.string().min(1).max(200),
-  initiativeId: z.string().optional(),
-  groupId: z.string().optional(),
-  featureId: z.string().optional(),
-  directionId: z.string().optional(),
+  parentId: z.string().optional(),
   /** `terminal` opens a shell in the session's folder instead of a Claude session. */
   kind: z.enum(['main', 'terminal']).optional(),
 });
@@ -24,3 +21,10 @@ export type BranchSessionRequest = z.input<typeof BranchSessionRequest>;
 
 export const SendMessageRequest = z.object({ text: z.string().min(1) });
 export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
+
+/**
+ * Where a session's folder is in git right now. `branch` is the checked-out branch; `detachedAt`
+ * is the short commit when HEAD is detached. Both null: the folder is not in a git repo.
+ */
+export const SessionGit = z.object({ branch: z.string().nullable(), detachedAt: z.string().nullable() });
+export type SessionGit = z.infer<typeof SessionGit>;

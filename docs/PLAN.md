@@ -19,24 +19,19 @@ Open questions from the thread are answered here with my defaults (marked **[def
 Changes from the brief: **Feature** and **WorkItem** added (Zo's later requirement), **PromptTemplate** added (quick actions), worktree provenance tracked so cleanup only removes what the app created, raw events kept beside normalized ones, inbox items carry a dedupe key.
 
 ```
-Initiative     id, slug, name, description, order, cwd (default $XDG_DATA_HOME/initiative-workbench/initiatives/<slug>/),
-               created_at, archived_at
-Direction      id, initiative_id, name, description, state (exploring|chosen|dropped), order,
-               created_at, archived_at                          -- one of several ways an initiative might go
-Group          id, initiative_id, parent_group_id?, name, order, archived_at
-Feature        id, initiative_id, direction_id?, name, description, order,
-               status_override?   -- null = derived (see §1.1)
-               created_at, closed_at
+Node           id, parent_id?, name, order, cwd?, created_at, archived_at
+               -- the generic node (DECISIONS 2026-12-17): replaced Initiative, Direction, Group and Feature.
+               -- parent_id names a node or a session; null = top level. cwd: top-level nodes get
+               -- $XDG_DATA_HOME/initiative-workbench/initiatives/<slug>/, the rest use their ancestor's.
 Repo           id, path (main checkout), remote_url?, default_branch, label
 Worktree       id, repo_id, path, branch, label,
                created_by_app (bool), created_at, removed_at       -- independent of any owner
-WorkItem       id, feature_id, worktree_id?, repo_id, branch,
+WorkItem       id, node_id, worktree_id?, repo_id, branch,
                stacked_on_work_item_id?, pr_number?, pr_url?,
                pr_state?  (draft|open|review_requested|changes_requested|approved|merged|closed),
                pr_checked_at?, order
-Session        id, engine, engine_session_id, initiative_id,
-               direction_id?, group_id?, feature_id?, work_item_id?, -- where it lives in the tree
-               parent_session_id?, fork_point_message_id?,
+Session        id, engine, engine_session_id,
+               parent_id?, work_item_id?,                         -- the node or session it sits under; null = Unsorted
                kind (main|branch|temp|terminal), title, cwd,    -- terminal: a shell node (see §9, M4)
                permission_mode, model?,
                status (idle|working|needs_input|ready_for_review|done|failed|stopped),
@@ -59,8 +54,7 @@ Setting        key, value_json                                     -- auth mode,
 ### 1.1 Derived status
 
 - **Session status** comes from engine events (§3): `working` while a turn runs, `needs_input` while any inbox question/permission for it is open, `ready_for_review` after a clean turn end, `failed` on error result, `done` when closed.
-- **Feature status** = `status_override` if set, otherwise the most advanced of:
-  needs_input (any session) → working (any session) → PR ready for you (any work item `review_requested` / `approved`) → in review (any PR `open`) → merged (all work items merged) → planned.
+- **Feature status** and direction states were removed with the generic node (DECISIONS 2026-12-17); a branch still shows its PR state.
 - PR state is polled with the `gh` CLI per work item (M3; `gh pr list --head`, see DECISIONS), never a webhook in v1.
 - **Tree roll-ups**: every node shows counts per status of its descendants, computed server-side and pushed over the WebSocket.
 

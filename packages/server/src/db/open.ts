@@ -12,8 +12,14 @@ export function openDb(file: string): Db {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
-  sqlite.pragma('foreign_keys = ON');
   const db = drizzle(sqlite, { schema });
+  // Migrations that rebuild a table drop the old one, which foreign keys would refuse. The pragma has no effect
+  // inside the migrator's transaction, so it is turned off around it and the keys are checked afterwards
+  // (SQLite's own procedure for changing a table: https://sqlite.org/lang_altertable.html#otheralter).
+  sqlite.pragma('foreign_keys = OFF');
   migrate(db, { migrationsFolder: join(import.meta.dirname, 'migrations') });
+  const broken = sqlite.pragma('foreign_key_check') as unknown[];
+  if (broken.length) throw new Error(`Migration left ${broken.length} broken foreign keys`);
+  sqlite.pragma('foreign_keys = ON');
   return db;
 }
