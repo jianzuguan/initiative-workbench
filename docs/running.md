@@ -131,7 +131,7 @@ One command builds the macOS app (`.dmg`, one app for Apple silicon and Intel) a
 
 `pnpm build:desktop --here` builds for this machine only, with no GitHub (`.deb`/`.AppImage` on Linux too; needs Rust, and on Linux `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`). Extra options go to `tauri build`, e.g. `pnpm build:desktop --here --bundles deb`. For a window with hot reload: `cd desktop && pnpm exec tauri dev`.
 
-The installers are not signed. On macOS, the first time, right-click the app and choose **Open** (or `xattr -dr com.apple.quarantine "/Applications/Initiative Workbench.app"`). On Windows, SmartScreen asks once: **More info**, then **Run anyway**.
+Both Windows installers ask where to install: the setup `.exe` (NSIS) and the `.msi` each have a **Choose install location** page, with a per-user folder (no admin rights) as the default. The setup `.exe` is the one to use; the `.msi` is there for tools that want one. The installers are not signed. On macOS, the first time, right-click the app and choose **Open** (or `xattr -dr com.apple.quarantine "/Applications/Initiative Workbench.app"`). On Windows, SmartScreen asks once: **More info**, then **Run anyway**.
 
 ### Windows: the server runs in WSL2
 
