@@ -11,6 +11,7 @@ import { IdeasButton } from './ideas/IdeasDialog.tsx';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
 import { ServersButton } from './servers/ServersButton.tsx';
+import { SettingsButton } from './settings/SettingsButton.tsx';
 import { SignIn } from './signin/SignIn.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
 import { TreePanel } from './tree/TreePanel.tsx';
@@ -48,6 +49,7 @@ function Shell() {
           <VocabularyButton />
           <IdeasButton />
           <ServersButton />
+          <SettingsButton />
           {savedToken() && <SignOutButton />}
         </>
       }

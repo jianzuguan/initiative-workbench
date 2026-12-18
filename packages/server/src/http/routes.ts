@@ -3,10 +3,12 @@ import { mkdirSync } from 'node:fs';
 import { BranchSessionRequest, CreateSessionRequest, type Health, SendMessageRequest, type Session } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
+import { terminalStartFolder } from '../settings/start-folder.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { findParent, folderFor, isArchived } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
+import { getTerminalStartFolder } from '../store/settings.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type RouteDeps = {
@@ -17,6 +19,8 @@ export type RouteDeps = {
   defaultCwd: string;
   /** Where top-level nodes get their working folders (`paths.initiatives`). */
   nodesRoot: string;
+  /** The home folder: where terminals start unless Settings says otherwise. */
+  home: string;
   /** A session was created or changed (branched, archived, kept). */
   onSessionCreated(session: Session): void;
   /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
@@ -42,12 +46,18 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const { title, kind = 'main', parentId = null } = parsed.data;
     if (parentId && !findParent(deps.db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
     if (isArchived(deps.db, parentId)) return c.json({ error: 'That place is archived' }, 400);
-    const cwd = folderFor(deps.db, parentId, deps.nodesRoot) ?? deps.defaultCwd;
-    mkdirSync(cwd, { recursive: true });
+    // A terminal starts in the folder from Settings (home by default), wherever it sits in the tree.
+    // That folder is the user's own, so it is never created here: a missing one shows on the terminal.
+    // Only a chat gives its top-level node a folder, so that folder takes the node's real name.
+    const terminal = kind === 'terminal';
+    const cwd = terminal
+      ? terminalStartFolder(getTerminalStartFolder(deps.db), deps.home)
+      : (folderFor(deps.db, parentId, deps.nodesRoot) ?? deps.defaultCwd);
+    if (!terminal) mkdirSync(cwd, { recursive: true });
     const session = createSession(deps.db, {
       id: randomUUID(),
       // A terminal runs a shell, not an engine; its shell starts when the UI opens it.
-      engine: kind === 'terminal' ? 'shell' : deps.health.engine,
+      engine: terminal ? 'shell' : deps.health.engine,
       kind,
       title,
       cwd,

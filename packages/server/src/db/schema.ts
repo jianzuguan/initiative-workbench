@@ -190,3 +190,9 @@ export const promptTemplates = sqliteTable('prompt_templates', {
   text: text('text').notNull(),
   position: integer('position').notNull(),
 });
+
+/** App-wide settings as key → JSON value (e.g. `terminalStartFolder`). A missing key means the default. */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  valueJson: text('value_json').notNull(),
+});

@@ -21,6 +21,7 @@ export { ResearchNote } from './ResearchNote.tsx';
 export { ResizableGroup, ResizablePanel, ResizeHandle } from './Resizable.tsx';
 export { Select } from './Select.tsx';
 export { ServerRow } from './ServerRow.tsx';
+export { SettingField } from './SettingField.tsx';
 export { SignInCard } from './SignInCard.tsx';
 export { StatusCounts } from './StatusCounts.tsx';
 export { StatusBadge, StatusDot } from './StatusDot.tsx';

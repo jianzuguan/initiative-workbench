@@ -35,6 +35,7 @@ beforeEach(() => {
       health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth' },
       defaultCwd: join(root, 'unsorted'),
       nodesRoot: root,
+      home: '/tmp/iw-home',
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
@@ -109,7 +110,7 @@ describe('nodes', () => {
     const underChat = await newNode('under chat', s.id);
     expect(underChat.parentId).toBe(s.id);
     const t = await newSession(underChat.id, { kind: 'terminal' });
-    expect(t).toMatchObject({ engine: 'shell', kind: 'terminal', cwd: join(root, 'a') });
+    expect(t).toMatchObject({ engine: 'shell', kind: 'terminal', cwd: '/tmp/iw-home' });
     expect(shape((await tree()).nodes)).toEqual([['a', [['b', [['s', [['under chat', ['s']]]]]], 'c']]]);
   });
 
@@ -160,6 +161,14 @@ describe('nodes', () => {
     const second = await newSession();
     expect([first.order, second.order]).toEqual([0, 1]);
     expect((await tree()).unsorted.sessions.map((e) => e.session?.id)).toEqual([first.id, second.id]);
+  });
+
+  it('starts a terminal at home even under a node, still places it there, and gives the node no folder', async () => {
+    const a = await newNode('a');
+    const t = await newSession(a.id, { kind: 'terminal' });
+    expect(t).toMatchObject({ parentId: a.id, cwd: '/tmp/iw-home' });
+    expect((await call<Node>('PATCH', `/nodes/${a.id}`, {})).json.cwd).toBeNull();
+    expect((await newSession(a.id)).cwd).toBe(join(root, 'a'));
   });
 });
 
