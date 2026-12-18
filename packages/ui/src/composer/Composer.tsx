@@ -5,6 +5,7 @@ import { PromptBox } from '../design-system/index.ts';
 import { TemplateButtons } from '../templates/TemplateButtons.tsx';
 import { VoiceInput } from '../voice/VoiceInput.tsx';
 import { appendText } from '../voice/versions.ts';
+import { SessionPlaceRow } from './SessionPlaceRow.tsx';
 
 export function Composer({ sessionId }: { sessionId: string | undefined }) {
   const [text, setText] = useState('');
@@ -29,6 +30,7 @@ export function Composer({ sessionId }: { sessionId: string | undefined }) {
         <PromptBox
           testId="panel-composer"
           above={sessionId && transcript}
+          below={sessionId && <SessionPlaceRow sessionId={sessionId} />}
           start={
             sessionId && (
               <TemplateButtons
