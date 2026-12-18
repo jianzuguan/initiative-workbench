@@ -7,30 +7,31 @@ test('add a node, a nested node and a terminal, then chat', async ({ page }) => 
   await page.goto('/');
   await expect(page.getByText('Connected')).toBeVisible();
 
-  // A node: an initiative, named in place.
-  await page.getByRole('button', { name: 'New initiative' }).click();
-  await page.getByLabel('New initiative name').pressSequentially('Website redesign', { delay: 30 });
-  await page.getByLabel('New initiative name').press('Enter');
-  const initiative = page.getByRole('treeitem').filter({ hasText: 'Website redesign' });
-  await expect(initiative).toHaveAttribute('aria-level', '1');
+  // A node: it appears at once as "New node", named in place.
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').pressSequentially('Website redesign', { delay: 30 });
+  await page.getByLabel('Name for New node').press('Enter');
+  const website = page.getByRole('treeitem').filter({ hasText: 'Website redesign' });
+  await expect(website).toHaveAttribute('aria-level', '1');
 
-  // Nested nodes: a group in the initiative, and a group in that group.
-  await initiative.hover();
-  await page.getByRole('button', { name: 'New group in Website redesign' }).click();
-  await page.getByLabel('New group name').pressSequentially('Landing page', { delay: 30 });
-  await page.getByLabel('New group name').press('Enter');
-  const group = page.getByRole('treeitem').filter({ hasText: 'Landing page' });
-  await expect(group).toHaveAttribute('aria-level', '2');
-  await group.hover();
-  await page.getByRole('button', { name: 'New group in Landing page' }).click();
-  await page.getByLabel('New group name').pressSequentially('Hero section', { delay: 30 });
-  await page.getByLabel('New group name').press('Enter');
+  // Nested nodes: a node in that node, and a node in that one.
+  await website.hover();
+  await page.getByRole('button', { name: 'New node in Website redesign' }).click();
+  await page.getByLabel('Name for New node').pressSequentially('Landing page', { delay: 30 });
+  await page.getByLabel('Name for New node').press('Enter');
+  const landing = page.getByRole('treeitem').filter({ hasText: 'Landing page' });
+  await expect(landing).toHaveAttribute('aria-level', '2');
+  await landing.hover();
+  await page.getByRole('button', { name: 'New node in Landing page' }).click();
+  await page.getByLabel('Name for New node').pressSequentially('Hero section', { delay: 30 });
+  await page.getByLabel('Name for New node').press('Enter');
   const hero = page.getByRole('treeitem').filter({ hasText: 'Hero section' });
   await expect(hero).toHaveAttribute('aria-level', '3');
 
-  // A terminal in the initiative: a real shell.
-  await initiative.hover();
-  await page.getByRole('button', { name: 'New terminal in Website redesign' }).click();
+  // A terminal in the top node, from its "…" menu: a real shell.
+  await website.hover();
+  await page.getByRole('button', { name: 'More actions for Website redesign' }).click();
+  await page.getByRole('menuitem', { name: 'New terminal' }).click();
   const screen = page.getByTestId('terminal-screen');
   await expect(page.getByRole('treeitem', { selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
   await screen.click();
@@ -38,9 +39,9 @@ test('add a node, a nested node and a terminal, then chat', async ({ page }) => 
   await page.keyboard.press('Enter');
   await expect(screen.getByText('hello from the terminal', { exact: false }).last()).toBeVisible();
 
-  // A chat in the nested group, sent from the prompt box.
+  // A chat in the nested node, sent from the prompt box.
   await hero.hover();
-  await page.getByRole('button', { name: 'New session in Hero section' }).click();
+  await page.getByRole('button', { name: 'New chat in Hero section' }).click();
   await expect(page.getByRole('treeitem', { selected: true })).toHaveAttribute('aria-level', '4');
   const message = page.getByLabel('Message');
   await message.pressSequentially('Sketch three layouts for the hero section', { delay: 20 });

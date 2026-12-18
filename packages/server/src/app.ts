@@ -109,6 +109,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       registry,
       health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
+      nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),
       fork: (engineSessionId) => deps.engine.fork(engineSessionId),
       killTerminal: (sessionId) => terminals.kill(sessionId),
@@ -122,7 +123,6 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     '/api',
     organizationRoutes({
       db: deps.db,
-      initiativesRoot: deps.paths.initiatives,
       onTreeChanged: () => hub.broadcastTree(),
       refreshWorkItem: (id) => prPoller.refresh(id),
     }),

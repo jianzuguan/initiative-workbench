@@ -1,7 +1,7 @@
 import type { EngineEventBody, InboxItem, Session } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
-import { inboxItems, initiatives, sessions } from '../src/db/schema.ts';
+import { inboxItems, nodes, sessions } from '../src/db/schema.ts';
 import type { AnswerPayload } from '../src/engines/types.ts';
 import { inboxRoutes } from '../src/http/inbox.ts';
 import { inboxChanges } from '../src/inbox/rules.ts';
@@ -206,7 +206,7 @@ describe('inbox routes', () => {
 describe('research this', () => {
   it('starts a side session next to the item’s session, asks it, and shows it on the card', async () => {
     const s = setup();
-    s.db.update(sessions).set({ title: 'Fix login', cwd: '/w/app', initiativeId: null }).run();
+    s.db.update(sessions).set({ title: 'Fix login', cwd: '/w/app', parentId: null }).run();
     appendEvents(s.db, 's', {
       bodies: [
         { type: 'user_message', text: 'go' },
@@ -242,16 +242,13 @@ describe('research this', () => {
 
   it('places the research session where the item’s session is', async () => {
     const s = setup();
-    s.db.insert(initiatives).values({ id: 'i', slug: 'i', name: 'i', cwd: '/i' }).run();
-    s.db.update(sessions).set({ initiativeId: 'i' }).run();
-    createSession(s.db, { id: 'other', engine: 'fake', title: 'o', cwd: '/i', initiativeId: 'i', order: 4 });
+    s.db.insert(nodes).values({ id: 'i', name: 'i', cwd: '/i' }).run();
+    s.db.update(sessions).set({ parentId: 'i' }).run();
+    createSession(s.db, { id: 'other', engine: 'fake', title: 'o', cwd: '/i', parentId: 'i', order: 4 });
     const item = s.raise('s', permission);
     await s.post(`/inbox/${item.id}/research`, {});
     expect(s.created[0]).toMatchObject({
-      initiativeId: 'i',
-      directionId: null,
-      groupId: null,
-      featureId: null,
+      parentId: 'i',
       order: 5,
     });
   });

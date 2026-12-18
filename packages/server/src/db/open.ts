@@ -15,8 +15,14 @@ export function openDb(file: string): Db {
   // Safe with WAL (a crash can lose the last commits, never corrupt the file) and skips an fsync per
   // commit, which matters because every streamed engine message is its own transaction.
   sqlite.pragma('synchronous = NORMAL');
-  sqlite.pragma('foreign_keys = ON');
   const db = drizzle(sqlite, { schema });
+  // Migrations that rebuild a table drop the old one, which foreign keys would refuse. The pragma has no effect
+  // inside the migrator's transaction, so it is turned off around it and the keys are checked afterwards
+  // (SQLite's own procedure for changing a table: https://sqlite.org/lang_altertable.html#otheralter).
+  sqlite.pragma('foreign_keys = OFF');
   migrate(db, { migrationsFolder: join(import.meta.dirname, 'migrations') });
+  const broken = sqlite.pragma('foreign_key_check') as unknown[];
+  if (broken.length) throw new Error(`Migration left ${broken.length} broken foreign keys`);
+  sqlite.pragma('foreign_keys = ON');
   return db;
 }
