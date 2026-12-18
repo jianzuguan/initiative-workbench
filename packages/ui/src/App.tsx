@@ -5,6 +5,7 @@ import { api } from './api/http.ts';
 import { LiveProvider, useLive } from './api/live.tsx';
 import { forgetToken, SignInNeeded, savedToken } from './api/token.ts';
 import { Composer } from './composer/Composer.tsx';
+import { ChatViewSwitch } from './conversation/ChatViewSwitch.tsx';
 import { ConversationPanel } from './conversation/ConversationPanel.tsx';
 import { AppFrame, Button, ConnectionStatus, Icons } from './design-system/index.ts';
 import { IdeasButton } from './ideas/IdeasDialog.tsx';
@@ -62,6 +63,16 @@ function Shell() {
         terminal={
           selected?.kind === 'terminal' ? (
             <TerminalPane key={selected.id} sessionId={selected.id} title={selected.title} />
+          ) : selected?.view === 'terminal' ? (
+            // A chat in its terminal view: Claude Code itself, on the same conversation.
+            <TerminalPane
+              key={`${selected.id}:cli`}
+              sessionId={selected.id}
+              title="Conversation"
+              label={`Claude Code ${selected.title}`}
+              testId="panel-chat-terminal"
+              actions={<ChatViewSwitch session={selected} />}
+            />
           ) : undefined
         }
       />

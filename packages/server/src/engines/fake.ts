@@ -1,4 +1,7 @@
-import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession } from './types.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type FakeLine, transcriptFile } from './fake-cli.ts';
+import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession, TranscriptEntry } from './types.ts';
 
 /**
  * A scripted engine for tests and for trying the UI without spending tokens.
@@ -9,8 +12,14 @@ import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession } from '.
 /** The most steps the live draft of one answer takes. */
 export const DRAFT_STEPS = 6;
 
-export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdapter {
+/**
+ * `transcripts`: the folder the fake command line (`fake-cli.ts`) saves its conversations in, so a
+ * terminal view has something to resume and to bring back into the chat. Turns sent from the chat
+ * are not saved there: the workbench already has them.
+ */
+export function createFakeEngine(options: { delayMs?: number; transcripts?: string } = {}): EngineAdapter {
   let forks = 0;
+  const transcripts = options.transcripts;
   const delay = () => new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0));
   return {
     id: 'fake',
@@ -27,6 +36,34 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
     async complete(request) {
       return `Polished: ${request.prompt.replace(/<\/?[a-z]+>/g, '').trim()}`;
     },
+    async history({ id }) {
+      if (!transcripts) return [];
+      const file = transcriptFile(transcripts, id);
+      if (!existsSync(file)) return [];
+      return readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line): TranscriptEntry => {
+          const { uuid, role, text } = JSON.parse(line) as FakeLine;
+          return {
+            id: uuid,
+            bodies: [
+              role === 'user'
+                ? { type: 'user_message', text }
+                : { type: 'text', messageId: `${uuid}:0`, text, fromSubagent: false },
+            ],
+          };
+        });
+    },
+    async cli({ id }) {
+      if (!transcripts) throw new Error('The fake engine has no transcripts folder');
+      return {
+        name: 'Fake Claude Code',
+        file: process.execPath,
+        args: [join(import.meta.dirname, 'fake-cli.ts'), transcripts, id],
+        env: process.env,
+      };
+    },
     async start(spec, onBatch, onDraft) {
       let turn = 0;
       let interrupted = false;
@@ -42,7 +79,8 @@ export function createFakeEngine(options: { delayMs?: number } = {}): EngineAdap
       };
       emit({ kind: 'init' }, [{ type: 'status', status: 'idle' }]);
       const session: EngineSession = {
-        engineSessionId: `fake-${spec.sessionId}`,
+        // A resumed conversation keeps its id, as Claude Code's does.
+        engineSessionId: spec.resume && !spec.resume.fork ? spec.resume.engineSessionId : `fake-${spec.sessionId}`,
         async send(text) {
           turn += 1;
           interrupted = false;

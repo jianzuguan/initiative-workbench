@@ -19,7 +19,7 @@ if (problems.length) {
 
 const { IW_SERVER_TOKEN: token, ...childEnv } = env;
 const db = openDb(paths.database);
-const engine = pickEngine(config, childEnv);
+const engine = pickEngine(config, childEnv, paths);
 const { server, close } = createApp({
   config,
   paths,
