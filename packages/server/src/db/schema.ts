@@ -21,13 +21,14 @@ export const sessions = sqliteTable(
     cwd: text('cwd').notNull(),
     status: text('status').notNull(),
     createdAt: text('created_at').notNull().default(now),
-    closedAt: text('closed_at'),
     workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
     order: integer('order').notNull().default(0),
     /** main = started on its own; branch / temp = forked from the session it sits under (temp: a throwaway side question). */
     kind: text('kind').notNull().default('main'),
     /** The node or session this one sits under; null = Unsorted. No foreign key: it can name either table. */
     parentId: text('parent_id'),
+    /** A fork's history up to this seq is read from its parent rather than copied (store/events.ts). */
+    forkedFromSeq: integer('forked_from_seq'),
     archivedAt: text('archived_at'),
   },
   (t) => [index('sessions_parent').on(t.parentId)],
@@ -131,7 +132,8 @@ export const sessionWorktrees = sqliteTable(
       .notNull()
       .references(() => worktrees.id),
   },
-  (t) => [primaryKey({ columns: [t.sessionId, t.worktreeId] })],
+  // The key serves lookups by session; closing a workspace looks sessions up by worktree.
+  (t) => [primaryKey({ columns: [t.sessionId, t.worktreeId] }), index('session_worktrees_worktree').on(t.worktreeId)],
 );
 
 /** Things waiting for the user (docs/PLAN.md §1). One open item per dedupe key. */
@@ -157,7 +159,8 @@ export const inboxItems = sqliteTable(
     /** answered, done, cancelled (the request went away), expired (its process ended). */
     resolution: text('resolution'),
   },
-  (t) => [uniqueIndex('inbox_items_dedupe').on(t.dedupeKey)],
+  // By session: every engine stop expires that session's requests.
+  (t) => [uniqueIndex('inbox_items_dedupe').on(t.dedupeKey), index('inbox_items_session').on(t.sessionId)],
 );
 
 /** A passing idea, captured quickly and reviewed later (docs/PLAN.md §1, M6). */

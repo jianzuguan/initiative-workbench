@@ -85,6 +85,13 @@
       "when": 1797533389731,
       "tag": "0011_drop-old-organization",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797592362098,
+      "tag": "0012_forks-read-through",
+      "breakpoints": true
     }
   ]
 }
