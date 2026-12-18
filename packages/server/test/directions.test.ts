@@ -32,6 +32,7 @@ beforeEach(() => {
       registry,
       health: { ok: true, version: '0', engine: 'fake', authMode: 'oauth' },
       defaultCwd: join(root, 'unsorted'),
+      home: '/tmp/iw-home',
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},

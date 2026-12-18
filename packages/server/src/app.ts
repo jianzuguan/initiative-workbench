@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { createServer as createHttpServer, type Server } from 'node:http';
+import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import { getRequestListener } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -18,6 +19,7 @@ import { ideasRoutes } from './http/ideas.ts';
 import { inboxRoutes } from './http/inbox.ts';
 import { organizationRoutes } from './http/organization.ts';
 import { apiRoutes } from './http/routes.ts';
+import { settingsRoutes } from './http/settings.ts';
 import { templateRoutes } from './http/templates.ts';
 import { voiceRoutes } from './http/voice.ts';
 import { workspaceRoutes } from './http/workspaces.ts';
@@ -47,6 +49,8 @@ export type AppDeps = {
   transcribe?: Transcriber;
   /** Starts terminal shells; defaults to real pseudo-terminals with this process's environment. */
   spawnPty?: SpawnPty;
+  /** The home folder, where terminals start by default; defaults to this user's. */
+  home?: string;
   /** IW_SERVER_TOKEN: when set, every API request and WebSocket must carry it, and other machines may connect. */
   token?: string;
 };
@@ -107,6 +111,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       registry,
       health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
+      home: deps.home ?? homedir(),
       fork: (engineSessionId) => deps.engine.fork(engineSessionId),
       killTerminal: (sessionId) => terminals.kill(sessionId),
       git: deps.git ?? runGit,
@@ -168,6 +173,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   deps.engine.account.login?.onChange(() => hub.broadcastAccount());
   app.route('/api', accountRoutes({ account: deps.engine.account }));
   app.route('/api', templateRoutes({ db: deps.db }));
+  app.route('/api', settingsRoutes({ db: deps.db, home: deps.home ?? homedir() }));
   app.route('/api', ideasRoutes({ db: deps.db, onIdeasChanged: () => hub.broadcastIdeas() }));
   if (deps.uiDist && existsSync(deps.uiDist)) {
     const root = relative(process.cwd(), deps.uiDist) || '.';

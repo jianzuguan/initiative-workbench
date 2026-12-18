@@ -28,6 +28,7 @@ import {
   Select,
   ServerRow,
   SessionPlace,
+  SettingField,
   SignInCard,
   StatusBadge,
   StatusCounts,
@@ -559,6 +560,24 @@ export const entries: Entry[] = [
           <PromptBox.Action action="stop" />
         </div>
       </div>
+    ),
+  },
+  {
+    name: 'SettingField',
+    description: 'One setting in the Settings dialog: label, hint, the control with its buttons, and a problem if any.',
+    render: () => (
+      <SettingField
+        label="Terminal start folder"
+        hint="New terminals open here. Leave it empty for your home folder (/home/you)."
+        error="There is no folder at /home/you/nope"
+        actions={
+          <Button size="xs" variant="primary">
+            Save
+          </Button>
+        }
+      >
+        {(id) => <TextInput id={id} placeholder="/home/you" defaultValue="/home/you/nope" />}
+      </SettingField>
     ),
   },
   {

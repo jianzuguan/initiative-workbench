@@ -29,12 +29,14 @@ import type {
   SendMessageRequest,
   Session,
   SessionGit,
+  Settings,
   TranscribeRequest,
   Transcript,
   Tree,
   UpdateDirectionRequest,
   UpdateIdeaRequest,
   UpdatePromptTemplateRequest,
+  UpdateSettingsRequest,
   VocabularyTerm,
   WorkItem,
   Worktree,
@@ -109,6 +111,9 @@ export const api = {
   addVocabulary: (body: CreateVocabularyTermRequest) =>
     request<VocabularyTerm>('/vocabulary', { method: 'POST', body: JSON.stringify(body) }),
   removeVocabulary: (id: string) => request<{ removed: true }>(`/vocabulary/${id}`, { method: 'DELETE' }),
+  settings: () => request<Settings>('/settings'),
+  updateSettings: (body: UpdateSettingsRequest) =>
+    request<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(body) }),
   templates: () => request<PromptTemplate[]>('/templates'),
   createTemplate: (body: CreatePromptTemplateRequest) =>
     request<PromptTemplate>('/templates', { method: 'POST', body: JSON.stringify(body) }),

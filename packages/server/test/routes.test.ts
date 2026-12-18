@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Session, StoredEvent } from '@iw/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open.ts';
@@ -6,6 +10,7 @@ import type { RunGit } from '../src/git/worktrees.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { appendEvents } from '../src/store/events.ts';
 import { updateSession } from '../src/store/sessions.ts';
+import { setTerminalStartFolder } from '../src/store/settings.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
 function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`), git: RunGit = async () => 'main\n') {
@@ -21,6 +26,7 @@ function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)
     registry,
     health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
     defaultCwd: '/tmp/iw-routes-test',
+    home: '/tmp/iw-home',
     onSessionCreated: (session) => created.push(session),
     fork,
     killTerminal: (id) => killed.push(id),
@@ -141,6 +147,7 @@ describe('API routes', () => {
       registry,
       health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
       defaultCwd: '/tmp/iw-routes-test',
+      home: '/tmp/iw-home',
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
@@ -320,6 +327,20 @@ describe('terminal sessions', () => {
       engine: 'fake',
     });
     expect((await s.post('/sessions', '{"title":"x","kind":"branch"}')).status).toBe(400);
+  });
+
+  it('starts a terminal at home, or the folder from Settings, never in the initiative folder', async () => {
+    const s = setup();
+    const first = (await (await s.post('/sessions', '{"title":"a","kind":"terminal"}')).json()) as Session;
+    expect(first.cwd).toBe('/tmp/iw-home');
+    // A folder that isn't there (Settings checks on save; it may be deleted since) is not created.
+    const gone = join(tmpdir(), `iw-gone-${randomUUID()}`);
+    setTerminalStartFolder(s.db, gone);
+    const second = (await (await s.post('/sessions', '{"title":"b","kind":"terminal"}')).json()) as Session;
+    expect(second.cwd).toBe(gone);
+    expect(existsSync(gone)).toBe(false);
+    const claude = (await (await s.post('/sessions', '{"title":"c"}')).json()) as Session;
+    expect(claude.cwd).toBe('/tmp/iw-routes-test');
   });
 
   it('refuses messages and branching for a terminal', async () => {
