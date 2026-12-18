@@ -39,6 +39,7 @@ import {
   TextInput,
   ThemeRoot,
   ToolCall,
+  Tooltip,
   Transcript,
   TranscriptChoice,
   Tree,
@@ -390,7 +391,7 @@ export const entries: Entry[] = [
   {
     name: 'Button',
     description:
-      'shadcn/ui Button. `primary` for the main action, `danger` for stop/delete, `ghost` for quiet actions; sizes sm, xs, icon.',
+      'shadcn/ui Button. `primary` for the main action, `danger` for stop/delete, `ghost` for quiet actions; sizes sm, xs, icon. A button with an `aria-label` (or `title`) shows it as a hover hint.',
     render: () => (
       <>
         <Button>Default</Button>{' '}
@@ -408,6 +409,16 @@ export const entries: Entry[] = [
         </Button>{' '}
         <Button disabled>Disabled</Button>
       </>
+    ),
+  },
+  {
+    name: 'Tooltip',
+    description:
+      'Radix Tooltip: a short hint when the pointer rests on something or focus reaches it. Icon buttons, the tree’s icons and the status dot use it.',
+    render: () => (
+      <Tooltip hint="Node">
+        <Icons.Node size={14} />
+      </Tooltip>
     ),
   },
   {
