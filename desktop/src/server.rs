@@ -141,7 +141,11 @@ mod tests {
         let start = |d: &str| start_command(Some(d));
         assert_eq!(
             start(r#"{"start": ["/usr/bin/node", "/w/background-cli.ts", "start"]}"#),
-            Some(vec!["/usr/bin/node".into(), "/w/background-cli.ts".into(), "start".into()])
+            Some(vec![
+                "/usr/bin/node".into(),
+                "/w/background-cli.ts".into(),
+                "start".into()
+            ])
         );
         assert_eq!(start(r#"{"start": ["wsl.exe"]}"#), Some(vec!["wsl.exe".into()]));
         assert_eq!(start(r#"{"server": "http://box", "start": ["node"]}"#), None);
