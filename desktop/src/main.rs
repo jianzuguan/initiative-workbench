@@ -44,8 +44,16 @@ fn start_server(command: &[String]) {
         .stderr(Stdio::null());
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    // No console window for it (wsl.exe would open one), and its own process group, so closing the
+    // window doesn't end it: on Windows it stays as the keep-alive that stops WSL shutting the distro.
+    #[cfg(windows)]
+    {
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(&mut cmd, CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
     match cmd.spawn() {
-        // Reap it when it exits, once the server answers.
+        // Reap it when it exits (once the server answers; on Windows, the keep-alive never does).
         Ok(mut child) => {
             thread::spawn(move || child.wait());
         }
