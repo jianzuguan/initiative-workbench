@@ -117,3 +117,36 @@ test('a node holds a git branch with its own worktree', async ({ page, server })
   await page.mouse.move(0, 0);
   await page.getByTestId('panel-tree').screenshot({ path: join(shots, 'tree.png') });
 });
+
+test('clicking a node shows large buttons to start a chat or a terminal in it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').fill('Launch');
+  await page.getByLabel('Name for New node').press('Enter');
+  const launch = page.getByRole('treeitem').filter({ hasText: 'Launch' });
+
+  // Picking the node selects it and fills the main panel with the two start buttons.
+  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
+  await expect(launch).toHaveAttribute('aria-selected', 'true');
+  const main = page.getByTestId('panel-node');
+  await expect(main.getByRole('heading', { name: 'Launch' })).toBeVisible();
+  await expect(page.getByTestId('panel-conversation')).toHaveCount(0);
+  const choices = main.getByRole('group', { name: 'Start in Launch' });
+  await expect(choices.getByRole('button', { name: /Start a chat/ })).toBeVisible();
+  await expect(choices.getByRole('button', { name: /Start a terminal/ })).toBeVisible();
+  await page.mouse.move(0, 0);
+  await page.screenshot({ path: join(shots, 'node-start.png') });
+
+  // Start a terminal: it goes under the node and opens.
+  await choices.getByRole('button', { name: /Start a terminal/ }).click();
+  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
+  await expect(page.getByTestId('panel-terminal')).toBeVisible();
+  await expect(launch).toHaveAttribute('aria-selected', 'false');
+
+  // Back to the node, then start a chat: it goes under the node and opens with the prompt box.
+  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
+  await page.getByRole('button', { name: /Start a chat/ }).click();
+  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Chat' })).toBeVisible();
+  await expect(page.getByTestId('panel-conversation')).toBeVisible();
+  await expect(page.getByLabel('Message')).toBeVisible();
+});

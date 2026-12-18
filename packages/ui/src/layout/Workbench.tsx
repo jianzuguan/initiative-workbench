@@ -6,15 +6,15 @@ type Props = {
   inbox: ReactNode;
   conversation: ReactNode;
   composer: ReactNode;
-  /** For a terminal, or a chat in its terminal view: shown instead of the conversation and composer. */
-  terminal?: ReactNode;
+  /** Shown instead of the conversation and composer: a terminal, a chat in its terminal view, or a picked node's start buttons. */
+  main?: ReactNode;
 };
 
 /**
  * Herdr-style layout (docs/PLAN.md §8a): a left column with the tree over the inbox,
  * and the selected session (history over the input box) filling the rest. Sizes are saved per browser.
  */
-export function Workbench({ tree, inbox, conversation, composer, terminal }: Props) {
+export function Workbench({ tree, inbox, conversation, composer, main }: Props) {
   return (
     <ResizableGroup id="iw-layout" orientation="horizontal">
       <ResizablePanel id="left" defaultSize="26" minSize="15">
@@ -30,7 +30,7 @@ export function Workbench({ tree, inbox, conversation, composer, terminal }: Pro
       </ResizablePanel>
       <ResizeHandle />
       <ResizablePanel id="main" minSize="40">
-        {terminal ?? (
+        {main ?? (
           <ResizableGroup id="iw-main" orientation="vertical">
             <ResizablePanel id="conversation" minSize="20">
               {conversation}

@@ -24,6 +24,7 @@ export { ServerRow } from './ServerRow.tsx';
 export { SessionPlace } from './SessionPlace.tsx';
 export { SettingField } from './SettingField.tsx';
 export { SignInCard } from './SignInCard.tsx';
+export { StartChoice, StartChoices } from './StartChoice.tsx';
 export { StatusCounts } from './StatusCounts.tsx';
 export { StatusBadge, StatusDot } from './StatusDot.tsx';
 export { Tag } from './Tag.tsx';
