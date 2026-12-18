@@ -64,13 +64,9 @@ describe('shared contract', () => {
       status: 'idle',
       createdAt: 'now',
       closedAt: null,
-      initiativeId: null,
-      groupId: null,
-      featureId: null,
+      parentId: null,
       workItemId: null,
-      directionId: null,
       kind: 'main',
-      parentSessionId: null,
       archivedAt: null,
       order: 0,
     };
@@ -91,48 +87,23 @@ describe('shared contract', () => {
   it('accepts the tree message and a nested tree', () => {
     expect(ServerMessage.parse({ type: 'tree' })).toEqual({ type: 'tree' });
     const counts = Object.fromEntries(SessionStatus.options.map((s) => [s, 0]));
-    const group = { id: 'g', initiativeId: 'i', parentGroupId: null, name: 'g', order: 0, archivedAt: null };
+    const node = (id: string, parentId: string | null) => ({
+      id,
+      parentId,
+      name: id,
+      order: 0,
+      cwd: null,
+      createdAt: 't',
+      archivedAt: null,
+    });
     const tree = {
-      initiatives: [
+      nodes: [
         {
-          initiative: {
-            id: 'i',
-            slug: 'i',
-            name: 'i',
-            description: '',
-            order: 0,
-            cwd: '/',
-            createdAt: 't',
-            archivedAt: null,
-          },
+          kind: 'node',
+          node: node('a', null),
           counts,
-          directions: [
-            {
-              direction: {
-                id: 'd',
-                initiativeId: 'i',
-                name: 'd',
-                description: '',
-                state: 'exploring',
-                order: 0,
-                createdAt: 't',
-                archivedAt: null,
-              },
-              counts,
-              features: [],
-              sessions: [],
-            },
-          ],
-          groups: [
-            {
-              group,
-              counts,
-              groups: [{ group: { ...group, id: 'g2', parentGroupId: 'g' }, counts, groups: [], sessions: [] }],
-              sessions: [],
-            },
-          ],
-          features: [],
-          sessions: [],
+          workItems: [],
+          children: [{ kind: 'node', node: node('b', 'a'), counts, workItems: [], children: [] }],
         },
       ],
       unsorted: { counts, sessions: [] },
@@ -144,7 +115,7 @@ describe('shared contract', () => {
   it('validates move requests and create-session placement', () => {
     expect(MoveRequest.safeParse({ kind: 'session', id: 's', parentId: null, index: 0 }).success).toBe(true);
     expect(MoveRequest.safeParse({ kind: 'repo', id: 's', index: 0 }).success).toBe(false);
-    expect(CreateSessionRequest.parse({ title: 't', featureId: 'f' })).toEqual({ title: 't', featureId: 'f' });
+    expect(CreateSessionRequest.parse({ title: 't', parentId: 'n' })).toEqual({ title: 't', parentId: 'n' });
   });
 });
 

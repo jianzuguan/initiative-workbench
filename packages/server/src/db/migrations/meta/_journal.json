@@ -71,6 +71,20 @@
       "when": 1797533259152,
       "tag": "0009_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797533286924,
+      "tag": "0010_nodes",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797533389731,
+      "tag": "0011_drop-old-organization",
+      "breakpoints": true
     }
   ]
 }

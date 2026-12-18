@@ -79,20 +79,14 @@ export function inboxRoutes(deps: InboxDeps): Hono {
     const parent = getSession(deps.db, item.sessionId);
     if (!parent) return c.json({ error: 'Not found or already closed' }, 404);
     const lastAnswer = latestAnswer(listEvents(deps.db, parent.id).map((e) => e.body));
-    const placement = {
-      initiativeId: parent.initiativeId,
-      directionId: parent.directionId,
-      groupId: parent.groupId,
-      featureId: parent.featureId,
-    };
     const session = createSession(deps.db, {
       id: randomUUID(),
       engine: deps.engine,
       kind: 'research',
       title: `Research: ${item.summary}`.slice(0, 200),
       cwd: parent.cwd,
-      ...placement,
-      order: nextOrder(siblingSessions(deps.db, placement)),
+      parentId: parent.parentId,
+      order: nextOrder(siblingSessions(deps.db, parent.parentId)),
     });
     setResearchSession(deps.db, item.id, session.id);
     deps.onSessionCreated(session);

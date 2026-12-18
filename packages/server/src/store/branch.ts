@@ -6,7 +6,7 @@ import { copyEvents } from './events.ts';
 import { childSessions, createSession, getSession, nextOrder, sessionSubtree, siblingSessions } from './sessions.ts';
 
 /**
- * Creates a branch of `parent`: same place in the tree, same working folder, the parent's history
+ * Creates a branch of `parent`: nested under it, same working folder, the parent's history
  * copied in, and the engine conversation already forked (`engineSessionId`). One transaction.
  */
 export function createBranch(
@@ -21,13 +21,9 @@ export function createBranch(
       engineSessionId: branch.engineSessionId,
       title: branch.title,
       cwd: parent.cwd,
-      initiativeId: parent.initiativeId,
-      directionId: parent.directionId,
-      groupId: parent.groupId,
-      featureId: parent.featureId,
       workItemId: parent.workItemId,
       kind: branch.temporary ? 'temp' : 'branch',
-      parentSessionId: parent.id,
+      parentId: parent.id,
       order: nextOrder(childSessions(db, parent.id)),
     });
     copyEvents(db, parent.id, session.id);
@@ -50,7 +46,7 @@ export function archiveSession(db: Db, id: string, archivedAt: string): Session[
 
 /**
  * Restores what one archive took away: the session and the branches archived with it, not ones
- * archived on their own before. A top-level session goes last in its place, since its old
+ * archived on their own before. A session that isn't a fork goes last in its place, since its old
  * position may have been taken meanwhile. Returns the sessions changed.
  */
 export function restoreSession(db: Db, id: string): Session[] {
@@ -58,8 +54,8 @@ export function restoreSession(db: Db, id: string): Session[] {
   if (!root?.archivedAt) return [];
   const ids = [root, ...below].filter((s) => s.archivedAt === root.archivedAt).map((s) => s.id);
   db.transaction(() => {
-    if (!root.parentSessionId) {
-      const order = nextOrder(siblingSessions(db, root));
+    if (root.kind !== 'branch' && root.kind !== 'temp') {
+      const order = nextOrder(siblingSessions(db, root.parentId));
       db.update(sessions).set({ order }).where(eq(sessions.id, root.id)).run();
     }
     db.update(sessions).set({ archivedAt: null }).where(inArray(sessions.id, ids)).run();

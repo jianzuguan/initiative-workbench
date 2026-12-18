@@ -21,7 +21,7 @@ export function pickPr(prs: GhPr[]): GhPr | undefined {
 }
 
 /**
- * A PR's state for the feature roll-up (docs/PLAN.md §1.1). Pure.
+ * A PR's state for its branch's badge in the tree. Pure.
  * GitHub's review decision wins when the branch requires reviews; otherwise each reviewer's latest
  * review counts, and an outstanding "changes requested" beats approvals.
  */

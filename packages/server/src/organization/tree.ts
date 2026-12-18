@@ -1,126 +1,49 @@
-import type {
-  Direction,
-  Feature,
-  Group,
-  Initiative,
-  Session,
-  Tree,
-  TreeFeature,
-  TreeGroup,
-  WorkItem,
-} from '@iw/shared';
-import { featureStatus } from './feature-status.ts';
+import type { Node, Session, StatusCounts, Tree, TreeNode, WorkItem } from '@iw/shared';
 import { rollup } from './rollup.ts';
 
-export type TreeInput = {
-  initiatives: Initiative[];
-  directions: Direction[];
-  groups: Group[];
-  features: Feature[];
-  workItems: WorkItem[];
-  sessions: Session[];
-};
+export type TreeInput = { nodes: Node[]; workItems: WorkItem[]; sessions: Session[] };
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
 /**
  * Builds the nested tree with roll-up counts. Pure: callers pass every row.
- * Archived initiatives, directions and groups are left out, with everything under them except sessions.
- * A feature sits under its direction if it has one, else its initiative.
- * A session sits under its feature if it has one, else its group, else its direction, else its initiative;
- * no initiative = Unsorted.
- * A session whose place was archived also goes to Unsorted, so no session is ever unreachable.
- * Archived sessions are left out. Branches share their parent's place; the UI nests them under it.
+ * Anything can sit under a node or a session (`parentId`). Under each: its live nodes, then its live sessions, each
+ * in their own order. Archived nodes and sessions are left out with everything under them, except that a session
+ * whose place was archived (or is missing) goes to Unsorted, so no session is ever unreachable. Sessions under no
+ * parent are Unsorted too. A node's counts are its descendants' sessions; a session's include itself.
  */
 export function buildTree(input: TreeInput): Tree {
+  const nodes = input.nodes.filter((n) => !n.archivedAt).sort(byOrder);
   const sessions = input.sessions.filter((s) => !s.archivedAt).sort(byOrder);
-  const live = <T extends { archivedAt: string | null; order: number }>(rows: T[]) =>
-    rows.filter((r) => !r.archivedAt).sort(byOrder);
-  const groups = live(input.groups);
-
-  const groupNode = (group: Group): TreeGroup => {
-    const children = groups.filter((g) => g.parentGroupId === group.id).map(groupNode);
-    const own = sessions.filter((s) => s.groupId === group.id && !s.featureId);
-    return {
-      group,
-      counts: rollup(
-        statuses(own),
-        children.map((c) => c.counts),
-      ),
-      groups: children,
-      sessions: own,
-    };
-  };
-
-  const directions = live(input.directions);
-
-  const featureNode = (feature: Feature): TreeFeature => {
-    const own = sessions.filter((s) => s.featureId === feature.id);
-    const workItems = input.workItems.filter((w) => w.featureId === feature.id).sort(byOrder);
-    const status = featureStatus({
-      override: feature.statusOverride,
-      sessionStatuses: statuses(own),
-      prStates: workItems.map((w) => w.prState),
-    });
-    return { feature, status, counts: rollup(statuses(own)), workItems, sessions: own };
-  };
-  const featuresIn = (initiativeId: string, directionId: string | null) =>
-    input.features
-      .filter((f) => f.initiativeId === initiativeId && f.directionId === directionId)
-      .sort(byOrder)
-      .map(featureNode);
-
-  const initiatives = live(input.initiatives).map((initiative) => {
-    const ownDirections = directions
-      .filter((d) => d.initiativeId === initiative.id)
-      .map((direction) => {
-        const features = featuresIn(initiative.id, direction.id);
-        const own = sessions.filter((s) => s.directionId === direction.id && !s.groupId && !s.featureId);
-        return {
-          direction,
-          counts: rollup(
-            statuses(own),
-            features.map((f) => f.counts),
-          ),
-          features,
-          sessions: own,
-        };
-      });
-    const topGroups = groups.filter((g) => g.initiativeId === initiative.id && !g.parentGroupId).map(groupNode);
-    const features = featuresIn(initiative.id, null);
-    const own = sessions.filter(
-      (s) => s.initiativeId === initiative.id && !s.directionId && !s.groupId && !s.featureId,
-    );
-    const childCounts = [...ownDirections, ...topGroups, ...features].map((c) => c.counts);
-    return {
-      initiative,
-      counts: rollup(statuses(own), childCounts),
-      directions: ownDirections,
-      groups: topGroups,
-      features,
-      sessions: own,
-    };
-  });
-
   const shown = new Set<string>();
-  const mark = (list: Session[]) => {
-    for (const s of list) shown.add(s.id);
-  };
-  const markGroup = (node: TreeGroup): void => {
-    mark(node.sessions);
-    node.groups.forEach(markGroup);
-  };
-  for (const node of initiatives) {
-    mark(node.sessions);
-    node.groups.forEach(markGroup);
-    for (const f of node.features) mark(f.sessions);
-    for (const d of node.directions) {
-      mark(d.sessions);
-      for (const f of d.features) mark(f.sessions);
-    }
+
+  const childrenOf = (id: string): TreeNode[] => [
+    ...nodes.filter((n) => n.parentId === id).map(nodeEntry),
+    ...sessions.filter((s) => s.parentId === id).map(sessionEntry),
+  ];
+  function nodeEntry(node: Node): TreeNode {
+    shown.add(node.id);
+    const children = childrenOf(node.id);
+    return {
+      kind: 'node',
+      node,
+      counts: rollup([], counts(children)),
+      workItems: input.workItems.filter((w) => w.nodeId === node.id).sort(byOrder),
+      children,
+    };
   }
-  const unsorted = sessions.filter((s) => !shown.has(s.id));
-  return { initiatives, unsorted: { counts: rollup(statuses(unsorted)), sessions: unsorted } };
+  function sessionEntry(session: Session): TreeNode {
+    shown.add(session.id);
+    const children = childrenOf(session.id);
+    return { kind: 'session', session, counts: rollup([session.status], counts(children)), workItems: [], children };
+  }
+
+  const top = nodes.filter((n) => n.parentId === null).map(nodeEntry);
+  // The rest: sessions not reached from the top, each heading its own subtree in Unsorted.
+  const unreached = sessions.filter((s) => !shown.has(s.id));
+  const unreachedIds = new Set(unreached.map((s) => s.id));
+  const unsorted = unreached.filter((s) => !s.parentId || !unreachedIds.has(s.parentId)).map(sessionEntry);
+  return { nodes: top, unsorted: { counts: rollup([], counts(unsorted)), sessions: unsorted } };
 }
 
-const statuses = (sessions: Session[]) => sessions.map((s) => s.status);
+const counts = (entries: TreeNode[]): StatusCounts[] => entries.map((e) => e.counts);
