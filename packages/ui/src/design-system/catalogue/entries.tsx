@@ -29,6 +29,8 @@ import {
   SessionPlace,
   SettingField,
   SignInCard,
+  StartChoice,
+  StartChoices,
   StatusBadge,
   StatusCounts,
   StatusDot,
@@ -172,6 +174,32 @@ export const entries: Entry[] = [
         <TreeField depth={1} aria-label="With an error" defaultValue="Research" error="Unknown or archived node" />
       </Tree>
     ),
+  },
+  {
+    name: 'StartChoices',
+    description: 'The large start buttons that fill the main panel when a node is picked: one per way to start.',
+    render: () => (
+      <StartChoices label="Start in Voice pipeline">
+        <StartChoice
+          icon={<Icons.Message size={32} />}
+          label="Start a chat"
+          description="A Claude agent in this node"
+          onClick={noop}
+        />
+        <StartChoice
+          icon={<Icons.Terminal size={32} />}
+          label="Start a terminal"
+          description="A shell in this node"
+          onClick={noop}
+          disabled
+        />
+      </StartChoices>
+    ),
+  },
+  {
+    name: 'StartChoice',
+    description: 'One large start button: a big icon over a label and a line on what it starts.',
+    render: () => <StartChoice icon={<Icons.Terminal size={32} />} label="Start a terminal" onClick={noop} />,
   },
   {
     name: 'StatusCounts',

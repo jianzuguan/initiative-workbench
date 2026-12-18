@@ -165,3 +165,16 @@ export function dropMove(
   const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);
   return { kind, id: dragged.id, parentId: idOf(target.parentKey), index };
 }
+
+/** The generic node with this id, wherever it sits (under a node, a session or in Unsorted), or undefined. Pure. */
+export function findNode(tree: Tree, id: string): TreeNode['node'] {
+  const search = (entries: TreeNode[]): TreeNode['node'] => {
+    for (const entry of entries) {
+      if (entry.node?.id === id) return entry.node;
+      const found = search(entry.children);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return search([...tree.nodes, ...tree.unsorted.sessions]);
+}

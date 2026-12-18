@@ -22,10 +22,18 @@ import {
   TreeRow,
 } from '../design-system/index.ts';
 import { CloseWorkspaceDialog } from '../workspace/CloseWorkspaceDialog.tsx';
+import { type NewSession, useNewSession } from './NodeStart.tsx';
 import { placeholderName } from './placeholder.ts';
 import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
-type Props = { selectedId: string | undefined; onSelect(id: string): void };
+type Props = {
+  /** The picked chat or terminal. */
+  selectedId: string | undefined;
+  onSelect(id: string): void;
+  /** The picked generic node, whose start buttons fill the main panel. */
+  selectedNodeId: string | undefined;
+  onSelectNode(id: string): void;
+};
 
 /**
  * What still needs typing before it can be added: a repo (at the top) or a git branch under a node.
@@ -38,13 +46,10 @@ const placeholder: Record<Adding['kind'], string> = {
   branch: 'Branch name',
 };
 
-/** Where a new chat or terminal goes: under a node or session, or (no parent) in Unsorted. */
-type NewSession = { parentId?: string; kind?: 'terminal' };
-
 const STORAGE_KEY = 'iw-tree-collapsed';
 
 /** The tree panel, the left column's top half: nodes, chats and terminals nested in each other, plus Unsorted. */
-export function TreePanel({ selectedId, onSelect }: Props) {
+export function TreePanel({ selectedId, onSelect, selectedNodeId, onSelectNode }: Props) {
   const queryClient = useQueryClient();
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
   const repos = useQuery({ queryKey: ['repos'], queryFn: api.repos });
@@ -56,18 +61,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   const rows = useMemo(() => (tree.data ? toRows(tree.data, collapsed) : []), [tree.data, collapsed]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['tree'] });
-  const newSession = useMutation({
-    mutationFn: (placement: NewSession) =>
-      api.createSession({
-        title: `${placement.kind === 'terminal' ? 'Terminal' : 'Chat'} ${new Date().toLocaleTimeString()}`,
-        ...placement,
-      }),
-    onSuccess: (session) => {
-      upsertSession(queryClient, session);
-      refresh();
-      onSelect(session.id);
-    },
-  });
+  const newSession = useNewSession(onSelect);
   const create = useMutation({
     mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
       if (what.kind === 'repo') return api.createRepo({ path: name });
@@ -183,6 +177,11 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       }}
     />
   );
+  const select = (row: Row) => {
+    if (row.kind === 'session') return () => onSelect(row.id);
+    if (row.kind === 'node') return () => onSelectNode(row.id);
+    return undefined;
+  };
   const addSession = (placement: NewSession, under?: Row) => {
     if (newSession.isPending) return;
     if (under) expand(under.key);
@@ -258,8 +257,10 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               icon={icon(row)}
               expanded={row.expanded}
               onToggle={() => toggle(row.key)}
-              selected={row.kind === 'session' && row.id === selectedId}
-              onSelect={row.kind === 'session' ? () => onSelect(row.id) : undefined}
+              selected={
+                (row.kind === 'session' && row.id === selectedId) || (row.kind === 'node' && row.id === selectedNodeId)
+              }
+              onSelect={select(row)}
               muted={row.kind === 'unsorted'}
               drag={dragFor(row)}
               trailing={trailing(row)}

@@ -14,6 +14,7 @@ import { ServersButton } from './servers/ServersButton.tsx';
 import { SettingsButton } from './settings/SettingsButton.tsx';
 import { SignIn } from './signin/SignIn.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
+import { NodeStartPanel } from './tree/NodeStart.tsx';
 import { TreePanel } from './tree/TreePanel.tsx';
 import { VocabularyButton } from './voice/VocabularyButton.tsx';
 
@@ -36,7 +37,10 @@ export function App() {
 }
 
 function Shell() {
-  const [selectedId, setSelectedId] = useState<string>();
+  // What the main panel shows: a chat or terminal, or a generic node's start buttons.
+  const [selection, setSelection] = useState<{ kind: 'session' | 'node'; id: string }>();
+  const selectedId = selection?.kind === 'session' ? selection.id : undefined;
+  const setSelectedId = (id: string) => setSelection({ kind: 'session', id });
   const { connected } = useLive();
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const selected = sessions.data?.find((s) => s.id === selectedId);
@@ -55,12 +59,21 @@ function Shell() {
       }
     >
       <Workbench
-        tree={<TreePanel selectedId={selectedId} onSelect={setSelectedId} />}
+        tree={
+          <TreePanel
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            selectedNodeId={selection?.kind === 'node' ? selection.id : undefined}
+            onSelectNode={(id) => setSelection({ kind: 'node', id })}
+          />
+        }
         inbox={<InboxPanel onOpen={setSelectedId} />}
         conversation={<ConversationPanel sessionId={selectedId} />}
         composer={<Composer sessionId={selectedId} />}
-        terminal={
-          selected?.kind === 'terminal' ? (
+        main={
+          selection?.kind === 'node' ? (
+            <NodeStartPanel key={selection.id} nodeId={selection.id} onStarted={setSelectedId} />
+          ) : selected?.kind === 'terminal' ? (
             <TerminalPane key={selected.id} sessionId={selected.id} title={selected.title} />
           ) : undefined
         }
