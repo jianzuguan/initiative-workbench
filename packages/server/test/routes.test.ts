@@ -6,13 +6,14 @@ import type { Session, StoredEvent } from '@iw/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
+import type { RunGit } from '../src/git/worktrees.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { appendEvents } from '../src/store/events.ts';
 import { updateSession } from '../src/store/sessions.ts';
 import { setTerminalStartFolder } from '../src/store/settings.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
-function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)) {
+function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`), git: RunGit = async () => 'main\n') {
   const db = openDb(':memory:');
   const created: Session[] = [];
   const killed: string[] = [];
@@ -30,6 +31,7 @@ function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)
     onSessionCreated: (session) => created.push(session),
     fork,
     killTerminal: (id) => killed.push(id),
+    git,
   });
   const post = (path: string, body: string) =>
     app.request(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
@@ -152,6 +154,7 @@ describe('API routes', () => {
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
+      git: async () => '',
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     const post = (path: string, body: string) =>
@@ -362,5 +365,24 @@ describe('terminal sessions', () => {
     await s.post(`/sessions/${terminal.id}/stop`, '');
     await s.post(`/sessions/${terminal.id}/archive`, '');
     expect(s.killed).toEqual([terminal.id, terminal.id]);
+  });
+});
+
+describe('session git', () => {
+  it("reads the branch in the session's folder", async () => {
+    const calls: [string[], string][] = [];
+    const s = setup(0, undefined, async (args, cwd) => {
+      calls.push([args, cwd]);
+      return 'feature/x\n';
+    });
+    const session = await createSession(s.post);
+    const response = await s.app.request(`/sessions/${session.id}/git`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ branch: 'feature/x', detachedAt: null });
+    expect(calls).toEqual([[['symbolic-ref', '--short', '-q', 'HEAD'], '/tmp/iw-routes-test']]);
+  });
+
+  it('is 404 for an unknown session', async () => {
+    expect((await setup().app.request('/sessions/nope/git')).status).toBe(404);
   });
 });
