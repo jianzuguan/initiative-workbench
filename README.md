@@ -50,12 +50,12 @@ If you already use Claude Code on this machine, that's it: the workbench uses th
 
 ## Status
 
-A personal project under active development. The core loop (sessions, the inbox, organization, branching, voice, templates, remote access) works and is covered by tests and an end-to-end browser smoke test. The desktop window is tested on Linux only so far.
+A personal project under active development. The core loop (sessions, the inbox, organization, branching, voice, templates, remote access) works and is covered by unit tests and end-to-end browser tests. The desktop window is tested on Linux only so far.
 
 ## For contributors
 
 ```sh
-pnpm verify   # typecheck, lint, unit tests, build, and a browser smoke test
+pnpm verify   # typecheck, lint, unit tests, build, and end-to-end browser tests
 ```
 
 [docs/PLAN.md](docs/PLAN.md) has the design, [docs/DECISIONS.md](docs/DECISIONS.md) the reasons behind it, and [CLAUDE.md](CLAUDE.md) the rules for agents working on the code.
