@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { events, rawEvents } from '../src/db/schema.ts';
-import { answerEvents, appendEvents, listEvents } from '../src/store/events.ts';
+import { answerEvents, appendEvents, lastSeq, listEvents } from '../src/store/events.ts';
 import { createSession } from '../src/store/sessions.ts';
 
 function setup() {
@@ -85,5 +85,12 @@ describe('answerEvents', () => {
     ]);
     expect(answerEvents(db, 's1', 2).map((e) => e.seq)).toEqual([4, 5]);
     expect(answerEvents(db, 's1')[0]).toMatchObject({ sessionId: 's1', body: { type: 'user_message', text: 'q' } });
+  });
+
+  it('reads nothing for a session that does not exist, and starts its numbering at 1', () => {
+    const db = setup();
+    expect(listEvents(db, 'missing')).toEqual([]);
+    expect(answerEvents(db, 'missing')).toEqual([]);
+    expect(lastSeq(db, 'missing')).toBe(0);
   });
 });

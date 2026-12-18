@@ -2,12 +2,12 @@ import type { Session } from '@iw/shared';
 import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { sessions } from '../db/schema.ts';
-import { copyEvents } from './events.ts';
+import { lastSeq } from './events.ts';
 import { childSessions, createSession, getSession, nextOrder, sessionSubtree, siblingSessions } from './sessions.ts';
 
 /**
- * Creates a branch of `parent`: nested under it, same working folder, the parent's history
- * copied in, and the engine conversation already forked (`engineSessionId`). One transaction.
+ * Creates a branch of `parent`: nested under it, same working folder, the engine conversation already
+ * forked (`engineSessionId`). Its history so far is the parent's, read through `forkedFromSeq`, not copied.
  */
 export function createBranch(
   db: Db,
@@ -24,9 +24,9 @@ export function createBranch(
       workItemId: parent.workItemId,
       kind: branch.temporary ? 'temp' : 'branch',
       parentId: parent.id,
+      forkedFromSeq: lastSeq(db, parent.id),
       order: nextOrder(childSessions(db, parent.id)),
     });
-    copyEvents(db, parent.id, session.id);
     return session;
   });
 }
