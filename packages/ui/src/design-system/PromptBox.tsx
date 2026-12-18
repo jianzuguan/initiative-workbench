@@ -11,6 +11,8 @@ type Props = {
   end?: ReactNode;
   /** Shown just above the card, such as a voice transcript to pick from. */
   above?: ReactNode;
+  /** Shown just under the card, such as where the session works (`SessionPlace`). */
+  below?: ReactNode;
   testId?: string;
 };
 
@@ -19,7 +21,7 @@ type Props = {
  * pane, with a borderless field that grows with its text and a bar of small controls under it,
  * ending in a round send button. The card's border never changes on focus, so it doesn't flash.
  */
-export function PromptBox({ children, start, end, above, testId }: Props) {
+export function PromptBox({ children, start, end, above, below, testId }: Props) {
   return (
     <section
       className="flex h-full flex-col justify-end gap-1.5 overflow-hidden bg-background px-4 pt-2 pb-4"
@@ -33,6 +35,7 @@ export function PromptBox({ children, start, end, above, testId }: Props) {
           <div className="ml-auto flex flex-none items-center gap-1.5">{end}</div>
         </div>
       </div>
+      {below && <div className="mx-auto flex w-full max-w-3xl flex-none px-2">{below}</div>}
     </section>
   );
 }
