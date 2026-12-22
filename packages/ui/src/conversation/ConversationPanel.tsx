@@ -1,10 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api } from '../api/http.ts';
-import { useDraft, useSessionEvents } from '../api/live.tsx';
+import { upsertSession, useDraft, useSessionEvents } from '../api/live.tsx';
 import {
+  Button,
   EmptyState,
   FinalAnswer,
+  Icons,
   LiveDraft,
   Message,
   Panel,
@@ -15,11 +17,35 @@ import {
 import { compact, endNotice, summarize, type Turn, toTurns, type WorkItem } from '../render/turns.ts';
 import { ChatViewSwitch } from './ChatViewSwitch.tsx';
 
-export function ConversationPanel({ sessionId }: { sessionId: string | undefined }) {
+type Props = {
+  sessionId: string | undefined;
+  /** Opens a session, such as a fork just made from one of this conversation's turns. */
+  onSelect(id: string): void;
+};
+
+const TURN_IN_FLIGHT = new Set(['working', 'needs_input']);
+
+export function ConversationPanel({ sessionId, onSelect }: Props) {
+  const queryClient = useQueryClient();
   const turns = toTurns(useSessionEvents(sessionId));
   const draft = useDraft(sessionId);
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const session = sessions.data?.find((s) => s.id === sessionId);
+  // Like Claude Code's "Fork session from here": a new chat holding the conversation up to that turn.
+  const fork = useMutation({
+    mutationFn: (atSeq: number) => api.branchSession(sessionId as string, { atSeq }),
+    onSuccess: (branch) => {
+      upsertSession(queryClient, branch);
+      queryClient.invalidateQueries({ queryKey: ['tree'] });
+      onSelect(branch.id);
+    },
+  });
+  const canFork =
+    session?.kind !== 'terminal' &&
+    session?.view !== 'terminal' &&
+    !session?.archivedAt &&
+    !TURN_IN_FLIGHT.has(session?.status ?? '') &&
+    !fork.isPending;
   const end = useRef<HTMLDivElement>(null);
   const last = turns.at(-1);
   const lastKey = last && `${last.key}:${last.working.length}:${last.state}:${draft.length}`;
@@ -38,9 +64,14 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
       {sessionId ? (
         <Transcript>
           {turns.map((turn) => (
-            <TurnView key={turn.key} turn={turn} />
+            <TurnView
+              key={turn.key}
+              turn={turn}
+              onFork={canFork && turn.endSeq !== undefined ? () => fork.mutate(turn.endSeq as number) : undefined}
+            />
           ))}
           {draft && <LiveDraft text={draft} />}
+          {fork.error && <Message kind="notice">Couldn't fork: {fork.error.message}</Message>}
           <div ref={end} />
         </Transcript>
       ) : (
@@ -50,7 +81,7 @@ export function ConversationPanel({ sessionId }: { sessionId: string | undefined
   );
 }
 
-function TurnView({ turn }: { turn: Turn }) {
+function TurnView({ turn, onFork }: { turn: Turn; onFork: (() => void) | undefined }) {
   const notice = endNotice(turn);
   return (
     <>
@@ -62,7 +93,18 @@ function TurnView({ turn }: { turn: Turn }) {
           ))}
         </WorkingOut>
       )}
-      {turn.final !== undefined && <FinalAnswer markdown={turn.final} />}
+      {turn.final !== undefined && (
+        <FinalAnswer
+          markdown={turn.final}
+          actions={
+            onFork && (
+              <Button variant="ghost" size="xs" onClick={onFork} title="A new chat with the conversation up to here">
+                <Icons.Fork size={12} /> Fork from here
+              </Button>
+            )
+          }
+        />
+      )}
       {notice && <Message kind="notice">{notice}</Message>}
     </>
   );

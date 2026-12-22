@@ -6,6 +6,7 @@ import type { Session, StoredEvent } from '@iw/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
+import type { ForkOptions } from '../src/engines/types.ts';
 import type { RunGit } from '../src/git/worktrees.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { appendEvents } from '../src/store/events.ts';
@@ -13,7 +14,11 @@ import { updateSession } from '../src/store/sessions.ts';
 import { setTerminalStartFolder } from '../src/store/settings.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
-function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`), git: RunGit = async () => 'main\n') {
+function setup(
+  delayMs = 0,
+  fork = (id: string, _options?: ForkOptions) => Promise.resolve(`${id}-fork`),
+  git: RunGit = async () => 'main\n',
+) {
   const db = openDb(':memory:');
   const created: Session[] = [];
   const killed: string[] = [];
@@ -193,6 +198,61 @@ describe('branching routes', () => {
     expect(s.created.at(-1)).toEqual(branch);
     const events = await json<StoredEvent[]>(s.app.request(`/sessions/${branch.id}/events`));
     expect(events.map((e) => e.body)).toEqual([{ type: 'user_message', text: 'hi' }]);
+  });
+
+  it('forks at the end of an earlier turn, keeping the conversation up to it', async () => {
+    const forks: unknown[][] = [];
+    const s = setup(0, async (id, options) => {
+      forks.push([id, options]);
+      return `${id}-fork`;
+    });
+    const parent = await ready(s);
+    appendEvents(s.db, parent.id, {
+      bodies: [
+        { type: 'text', messageId: 'a1:0', text: 'first answer', fromSubagent: false },
+        { type: 'final', result: 'success' },
+        { type: 'user_message', text: 'again' },
+        { type: 'text', messageId: 'a2:0', text: 'second answer', fromSubagent: false },
+        { type: 'final', result: 'success' },
+      ],
+    });
+    const response = await s.post(`/sessions/${parent.id}/branch`, '{"atSeq":3}');
+    expect(response.status).toBe(201);
+    const branch = (await response.json()) as Session;
+    expect(branch.forkedFromSeq).toBe(3);
+    expect(forks).toEqual([['e1', { upToMessageId: 'a1', title: 'one (branch)' }]]);
+    const events = await json<StoredEvent[]>(s.app.request(`/sessions/${branch.id}/events`));
+    expect(events.map((e) => e.seq)).toEqual([1, 2, 3]);
+    // Without atSeq the fork is at the latest point and only the title is passed on.
+    await s.post(`/sessions/${parent.id}/branch`, '{"title":"Latest"}');
+    expect(forks.at(-1)).toEqual(['e1', { title: 'Latest' }]);
+  });
+
+  it('refuses to fork anywhere but the end of a finished turn with an answer', async () => {
+    const forks: unknown[] = [];
+    const s = setup(0, async (id) => {
+      forks.push(id);
+      return `${id}-fork`;
+    });
+    const parent = await ready(s);
+    appendEvents(s.db, parent.id, {
+      bodies: [
+        { type: 'final', result: 'success' },
+        { type: 'user_message', text: 'again' },
+        { type: 'text', messageId: 'a2:0', text: 'cut short', fromSubagent: false },
+        { type: 'final', result: 'interrupted' },
+      ],
+    });
+    const error = async (atSeq: unknown) => {
+      const response = await s.post(`/sessions/${parent.id}/branch`, JSON.stringify({ atSeq }));
+      return [response.status, ((await response.json()) as { error: string }).error];
+    };
+    expect(await error(1)).toEqual([400, 'Fork from the end of a finished turn']);
+    expect(await error(5)).toEqual([400, 'Fork from the end of a finished turn']);
+    expect(await error(99)).toEqual([400, 'Fork from the end of a finished turn']);
+    expect(await error(2)).toEqual([400, 'That turn has no answer to fork from']);
+    expect((await error(0))[0]).toBe(400);
+    expect(forks).toEqual([]);
   });
 
   it('names a temporary branch an aside, or uses the title given', async () => {

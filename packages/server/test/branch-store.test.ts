@@ -84,6 +84,18 @@ describe('createBranch', () => {
     expect(answerEvents(db, 'c', 2).map((e) => e.seq)).toEqual([3, 4]);
   });
 
+  it('forks at an earlier turn, reading the source only up to it, even through another fork', () => {
+    const { db, branch } = setup();
+    const b = branch('b');
+    appendEvents(db, 'b', { bodies: [{ type: 'user_message', text: 'in b' }] });
+    // A fork of b at seq 1, before b's own fork point: only p's first event belongs to it.
+    const c = createBranch(db, b, { id: 'c', engineSessionId: 'e-c', title: 'c', temporary: false, atSeq: 1 });
+    expect(c.forkedFromSeq).toBe(1);
+    expect(listEvents(db, 'c').map((e) => e.body.type)).toEqual(['user_message']);
+    expect(appendEvents(db, 'c', { bodies: [{ type: 'user_message', text: 'in c' }] })[0]?.seq).toBe(2);
+    expect(listEvents(db, 'c').map((e) => (e.body.type === 'user_message' ? e.body.text : ''))).toEqual(['hi', 'in c']);
+  });
+
   it('carries on from the fork point when a branch is forked before it has events of its own', () => {
     const { db, branch } = setup();
     const c = branch('c', branch('b'));

@@ -31,7 +31,8 @@ function historyOf(db: Db, sessionId: string): SQL | undefined {
         upTo === undefined ? undefined : lte(events.seq, upTo),
       ) as SQL,
     );
-    upTo = after;
+    // A fork made at an earlier turn of a fork reads its source only up to that turn.
+    upTo = Math.min(upTo ?? after, after);
     id = session?.forkedFromSeq == null ? null : session.parentId;
   }
   return or(...parts);

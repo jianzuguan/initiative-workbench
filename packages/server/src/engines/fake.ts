@@ -28,9 +28,10 @@ export function createFakeEngine(options: { delayMs?: number; transcripts?: stri
       login: null,
       status: async () => ({ signedIn: true, method: 'fake', email: null, note: null }),
     },
-    async fork(engineSessionId) {
+    async fork(engineSessionId, options) {
       forks += 1;
-      return `${engineSessionId}-fork-${forks}`;
+      const at = options?.upToMessageId ? `-at-${options.upToMessageId}` : '';
+      return `${engineSessionId}-fork-${forks}${at}`;
     },
     // Marks the text (without any tags around it) instead of rewriting it, so tests can see it went through the engine.
     async complete(request) {

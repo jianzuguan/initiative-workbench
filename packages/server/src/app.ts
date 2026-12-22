@@ -119,7 +119,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),
-      fork: (engineSessionId) => deps.engine.fork(engineSessionId),
+      fork: (engineSessionId, options) => deps.engine.fork(engineSessionId, options),
       killTerminal: (sessionId) => terminals.kill(sessionId),
       git: deps.git ?? runGit,
       onSessionCreated: (session) => {
