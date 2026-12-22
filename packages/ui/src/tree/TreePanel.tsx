@@ -258,6 +258,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               depth={row.depth}
               label={row.label}
               icon={icon(row)}
+              iconHint={iconHint(row)}
               expanded={row.expanded}
               onToggle={() => toggle(row.key)}
               selected={row.kind === 'session' && row.id === selectedId}
@@ -346,6 +347,20 @@ function icon(row: Row): ReactNode {
       return <Icons.Unsorted size={14} />;
     default:
       return row.terminal ? <Icons.Terminal size={14} /> : row.status && <StatusDot status={row.status} />;
+  }
+}
+
+/** What the row's icon stands for, shown on hover. A session's status dot carries its own hint. */
+function iconHint(row: Row): string | undefined {
+  switch (row.kind) {
+    case 'workItem':
+      return 'Branch';
+    case 'node':
+      return 'Node';
+    case 'unsorted':
+      return 'Unsorted';
+    default:
+      return row.terminal ? 'Terminal' : undefined;
   }
 }
 
