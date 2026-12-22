@@ -74,6 +74,8 @@ test('a node with children turns into a terminal in place, and back', async ({ p
   await expect(website).toHaveAttribute('aria-level', '1');
   await expect(row(page, 'Landing page')).toHaveAttribute('aria-level', '2');
   await expect(page.getByRole('treeitem')).toHaveText([/Website/, /Landing page/, /Later/]);
+  await website.getByTestId('tree-row-icon').hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Terminal');
   const screen = page.getByTestId('terminal-screen');
   await screen.click();
   await page.keyboard.type('echo made from a node', { delay: 30 });

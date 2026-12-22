@@ -383,7 +383,7 @@ function iconHint(row: Row): string | undefined {
     case 'workItem':
       return 'Branch';
     case 'node':
-      return 'Node';
+      return row.terminal ? 'Terminal' : 'Node';
     case 'unsorted':
       return 'Unsorted';
     default:
