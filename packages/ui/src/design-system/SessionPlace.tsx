@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { cn } from './cn.ts';
 import { Branch, SessionId, WorkingFolder } from './icons.ts';
+import { Tooltip } from './Tooltip.tsx';
 
 type Props = {
   /** The engine's session id (what `claude --resume` takes); null until the first message starts it. */
@@ -54,10 +55,11 @@ function Item({ icon: Icon, label, value, empty, testId, size = 'normal' }: Item
         'flex min-w-0 items-center gap-1 text-muted-foreground',
         { wide: 'shrink-[4]', keep: 'max-w-64 shrink-0', normal: 'max-w-72 shrink' }[size],
       )}
-      title={value ? `${label}: ${value}` : label}
     >
       <dt className="flex-none">
-        <Icon size={12} aria-label={label} />
+        <Tooltip hint={label}>
+          <Icon size={12} aria-label={label} />
+        </Tooltip>
       </dt>
       <dd
         className={cn(
@@ -66,6 +68,7 @@ function Item({ icon: Icon, label, value, empty, testId, size = 'normal' }: Item
           wide && '[direction:rtl] text-left',
         )}
         data-testid={testId}
+        title={value ? `${label}: ${value}` : label}
       >
         {/* Right-to-left only moves the ellipsis to the start; the path itself still reads left to right. */}
         <span dir="ltr">{value ?? empty}</span>
