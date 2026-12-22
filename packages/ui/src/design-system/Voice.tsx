@@ -1,6 +1,7 @@
 import { LoaderCircle, Mic, Square } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from './cn.ts';
+import { Tooltip } from './Tooltip.tsx';
 import { Button } from './ui/button.tsx';
 
 export type VoiceState = 'idle' | 'recording' | 'transcribing';
@@ -14,25 +15,26 @@ const labels: Record<VoiceState, string> = {
 /** The microphone button: start, stop (pulsing while it records), then busy while it transcribes. */
 export function VoiceButton({ state, onClick }: { state: VoiceState; onClick(): void }) {
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon"
-      aria-label={labels[state]}
-      title={labels[state]}
-      aria-pressed={state === 'recording'}
-      disabled={state === 'transcribing'}
-      onClick={onClick}
-      className={cn(state === 'recording' && 'animate-pulse text-status-failed')}
-    >
-      {state === 'recording' ? (
-        <Square size={14} />
-      ) : state === 'transcribing' ? (
-        <LoaderCircle size={14} className="animate-spin" />
-      ) : (
-        <Mic size={14} />
-      )}
-    </Button>
+    <Tooltip hint={labels[state]}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        aria-label={labels[state]}
+        aria-pressed={state === 'recording'}
+        disabled={state === 'transcribing'}
+        onClick={onClick}
+        className={cn(state === 'recording' && 'animate-pulse text-status-failed')}
+      >
+        {state === 'recording' ? (
+          <Square size={14} />
+        ) : state === 'transcribing' ? (
+          <LoaderCircle size={14} className="animate-spin" />
+        ) : (
+          <Mic size={14} />
+        )}
+      </Button>
+    </Tooltip>
   );
 }
 

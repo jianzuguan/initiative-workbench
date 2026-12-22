@@ -1,5 +1,6 @@
 import { ArrowUp, LoaderCircle, Square } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
+import { Tooltip } from './Tooltip.tsx';
 import { Button } from './ui/button.tsx';
 
 type Props = {
@@ -61,23 +62,24 @@ function Action({
 }: Omit<ComponentProps<'button'>, 'className' | 'children' | 'type'> & { action: 'send' | 'stop'; busy?: boolean }) {
   const label = action === 'send' ? 'Send' : 'Stop';
   return (
-    <Button
-      type="button"
-      variant={action === 'send' ? 'default' : 'secondary'}
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      className="rounded-full disabled:bg-foreground/12 disabled:text-muted-foreground disabled:opacity-100"
-      {...props}
-    >
-      {busy ? (
-        <LoaderCircle className="size-4 animate-spin" />
-      ) : action === 'send' ? (
-        <ArrowUp className="size-4" />
-      ) : (
-        <Square className="size-3.5 fill-current" />
-      )}
-    </Button>
+    <Tooltip hint={label}>
+      <Button
+        type="button"
+        variant={action === 'send' ? 'default' : 'secondary'}
+        size="icon-sm"
+        aria-label={label}
+        className="rounded-full disabled:bg-foreground/12 disabled:text-muted-foreground disabled:opacity-100"
+        {...props}
+      >
+        {busy ? (
+          <LoaderCircle className="size-4 animate-spin" />
+        ) : action === 'send' ? (
+          <ArrowUp className="size-4" />
+        ) : (
+          <Square className="size-3.5 fill-current" />
+        )}
+      </Button>
+    </Tooltip>
   );
 }
 
