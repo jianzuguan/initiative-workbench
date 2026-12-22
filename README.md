@@ -36,7 +36,7 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 - **Uses your Claude subscription.** Real Claude Code sessions through the Claude Agent SDK, with your existing settings, CLAUDE.md files, MCP servers and permission rules. Nothing is auto-approved behind your back.
 - **Survives restarts.** Close the tab, restart the server: every chat and its history is still there.
 - **Reach it from anywhere you trust.** Add a token and open it from your laptop or phone over Tailscale or an SSH tunnel. Run it on several machines and jump between them from the Servers list.
-- **Stays running.** `pnpm workbench start` runs it in the background, so closing the window or terminal never ends a session; the desktop window (Tauri) starts it for you. One script installs it as a login service on Linux, WSL2 and macOS.
+- **Stays running.** `pnpm workbench start` runs it in the background, so closing the window or terminal never ends a session; the desktop window (Tauri) starts it for you. One script installs it as a login service on Linux, WSL2 and macOS, and on a Mac also installs the app (the window) in ~/Applications.
 
 ## Try it in two minutes
 

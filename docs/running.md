@@ -121,6 +121,12 @@ If you run the workbench on more than one machine, add the others under **Server
 
 `desktop/` wraps the workbench in its own window (Tauri). The window shows "Connecting…" until the server answers, then loads the server's own page. If no server answers and `desktop.json` has a `start` command (the first `pnpm workbench start` writes it), the window runs it, which starts the server in the background and detached from the window: closing the window leaves the server and its sessions running, and the next window finds them. Without a `start` command it waits for a server you start yourself or a login service (below). It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`. Links to other sites (a PR, a link in an answer) open in your browser, since the window has no back button.
 
+### Install the macOS app
+
+On a Mac, `scripts/install-service.sh` (the [background service](#background-service) install) also builds the app and puts **Initiative Workbench** in `~/Applications`, so it is in Spotlight and Launchpad. The app is only the front end, the window: the server stays exactly as it was, run by the login service the same script installs, and the app opens it. Quitting the app never stops the server.
+
+It is built on your Mac with `pnpm build:desktop --here --bundles app`, so it needs Rust (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`); without Rust the script installs the service, says how to get Rust, and skips the app. An app built on your own Mac isn't quarantined, so it opens without the unsigned-app warning. To rebuild just the app after pulling new code: `scripts/install-mac-app.sh`.
+
 ### Build the app for macOS and Windows
 
 ```sh
@@ -164,7 +170,7 @@ scripts/install-service.sh
 It installs the server so it starts at login and restarts if it crashes, using the Node binary on your PATH, and starts it now. Re-run it after changing Node versions or moving the checkout. `scripts/install-service.sh --print` shows the file it would install without installing anything.
 
 - **Linux and WSL2:** a systemd **user** unit, with lingering on so it keeps running without a login session. Status: `systemctl --user status initiative-workbench`; logs: `journalctl --user -u initiative-workbench -f`.
-- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH (and any `XDG_*` folders) you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`.
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH (and any `XDG_*` folders) you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`. It then builds the macOS app on your Mac and puts it in `~/Applications` (see [Install the macOS app](#install-the-macos-app)); `IW_NO_APP=1 scripts/install-service.sh` skips that.
 
 ### WSL2 specifics
 
