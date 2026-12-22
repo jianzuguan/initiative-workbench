@@ -104,12 +104,25 @@ test('a node holds a git branch with its own worktree', async ({ page, server })
   await page.getByLabel('Name for New node').press('Enter');
   const node = page.getByRole('treeitem').filter({ hasText: 'E2E node' });
 
-  // A branch with no repo yet asks for the repo folder first, then the branch name: it shows with no PR yet.
+  // The app can't add a repo for now, so with none registered a node offers no branch.
+  await node.hover();
+  await page.getByRole('button', { name: 'More actions for E2E node' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Add branch' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Add repo' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Registered over the API, a repo takes branches: one shows with no PR yet.
+  const registered = await fetch(`${server.url}/api/repos`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: server.repoDir }),
+  });
+  expect(registered.ok).toBe(true);
+  await page.reload();
   await node.hover();
   await page.getByRole('button', { name: 'More actions for E2E node' }).click();
   await page.getByRole('menuitem', { name: 'Add branch' }).click();
-  await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(server.repoDir);
-  await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
   await page.getByLabel('Branch name').fill('e2e/branch');
   await page.getByLabel('Branch name').press('Enter');
   const branch = page.getByRole('treeitem').filter({ hasText: 'e2e/branch' });
@@ -133,11 +146,4 @@ test('a node holds a git branch with its own worktree', async ({ page, server })
   expect(worktrees.trim().split('\n')).toHaveLength(1);
   await page.mouse.move(0, 0);
   await page.getByTestId('panel-tree').screenshot({ path: join(shots, 'tree.png') });
-  // Another repo is added from a node's menu (the title bar only starts nodes, chats and terminals).
-  await node.hover();
-  await page.getByRole('button', { name: 'More actions for E2E node' }).click();
-  await page.getByRole('menuitem', { name: 'Add repo' }).click();
-  await expect(page.getByLabel('Repo folder, e.g. /home/me/code/app')).toBeFocused();
-  await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Escape');
-  await expect(page.getByLabel('Repo folder, e.g. /home/me/code/app')).toHaveCount(0);
 });

@@ -28,16 +28,10 @@ import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
 /**
- * What still needs typing before it can be added under a node: a repo folder or a git branch name. Nodes don't: they
- * are created at once with a placeholder name. A repo asked for by "Add branch" (none registered yet) goes on to the
- * branch once it is added.
+ * A git branch being named under a node. Nodes don't need this: they are created at once with a placeholder name.
+ * The app has no way to add a repo for now, so "Add branch" only shows once one is registered (over the API).
  */
-type Adding = { kind: 'repo'; under: Row; thenBranch?: boolean } | { kind: 'branch'; under: Row };
-
-const placeholder: Record<Adding['kind'], string> = {
-  repo: 'Repo folder, e.g. /home/me/code/app',
-  branch: 'Branch name',
-};
+type Adding = { kind: 'branch'; under: Row };
 
 /** Where a new chat or terminal goes: under a node or session, or (no parent) in Unsorted. */
 type NewSession = { parentId?: string; kind?: 'terminal' };
@@ -74,13 +68,11 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   });
   const create = useMutation({
     mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
-      if (what.kind === 'repo') return api.createRepo({ path: name });
-      if (!repoId) throw new Error("Add a repo first (Add repo in the node's menu).");
+      if (!repoId) throw new Error('There is no repo to put the branch in.');
       return api.createWorkItem({ nodeId: what.under.id, repoId, branch: name });
     },
-    onSuccess: async (_, { what }) => {
-      if (what.kind === 'repo') await queryClient.invalidateQueries({ queryKey: ['repos'] });
-      setAdding(what.kind === 'repo' && what.thenBranch ? { kind: 'branch', under: what.under } : undefined);
+    onSuccess: () => {
+      setAdding(undefined);
       refresh();
     },
   });
@@ -159,9 +151,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   const startAdding = (what: Adding) => {
     create.reset();
     expand(what.under.key);
-    // A branch needs a repo: with none yet, ask for the repo folder first.
-    const noRepos = repos.data?.length === 0;
-    setAdding(what.kind === 'branch' && noRepos ? { kind: 'repo', under: what.under, thenBranch: true } : what);
+    setAdding(what);
   };
   const addNode = (under?: Row) => {
     if (createNode.isPending) return;
@@ -174,10 +164,10 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   };
   const nameField = (what: Adding, depth: number) => (
     <NameField
-      key={`adding-${what.kind}`}
+      key="adding"
       depth={depth}
-      placeholder={placeholder[what.kind]}
-      repos={what.kind === 'branch' ? (repos.data ?? []) : undefined}
+      placeholder="Branch name"
+      repos={repos.data ?? []}
       busy={create.isPending}
       error={create.error?.message}
       onCancel={() => {
@@ -293,8 +283,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
                       onChat={(kind) =>
                         addSession({ ...(row.kind === 'unsorted' ? {} : { parentId: row.id }), kind }, row)
                       }
-                      onAddBranch={() => startAdding({ kind: 'branch', under: row })}
-                      onAddRepo={() => startAdding({ kind: 'repo', under: row })}
+                      onAddBranch={repos.data?.length ? () => startAdding({ kind: 'branch', under: row }) : undefined}
                       onRename={() => startRenaming(row)}
                       onArchive={() => archiveNode.mutate(row.id)}
                       onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
@@ -375,7 +364,6 @@ function RowActions({
   onNode,
   onChat,
   onAddBranch,
-  onAddRepo,
   onRename,
   onArchive,
   onCollapseOthers,
@@ -384,8 +372,8 @@ function RowActions({
   busy: boolean;
   onNode(): void;
   onChat(kind?: 'terminal'): void;
-  onAddBranch(): void;
-  onAddRepo(): void;
+  /** Absent while no repo is registered, so there is nowhere to put a branch. */
+  onAddBranch?: () => void;
   onRename(): void;
   onArchive(): void;
   onCollapseOthers(): void;
@@ -423,8 +411,7 @@ function RowActions({
   const more: MenuItem[] = [
     newTerminal,
     { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: onRename },
-    { label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch },
-    { label: 'Add repo', icon: <Icons.AddRepo size={14} />, onSelect: onAddRepo },
+    ...(onAddBranch ? [{ label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch }] : []),
     ...(row.depth === 0
       ? [{ label: 'Collapse others', icon: <Icons.Collapse size={14} />, onSelect: onCollapseOthers }]
       : []),
