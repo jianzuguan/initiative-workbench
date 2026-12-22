@@ -222,7 +222,11 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();
       wss.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      // close() waits for every open connection, including ones a browser opened ahead of time and
+      // sent nothing on, which Node keeps until its request timeout. Everything is stopped by now.
+      server.closeAllConnections();
+      await closed;
     },
   };
 }
