@@ -30,7 +30,16 @@ describe('organization contract', () => {
   });
 
   it('requires every field of the stored rows', () => {
-    const node = { id: 'n', parentId: null, name: 'n', order: 0, cwd: null, createdAt: 't', archivedAt: null };
+    const node = {
+      id: 'n',
+      parentId: null,
+      name: 'n',
+      order: 0,
+      cwd: null,
+      terminalId: null,
+      createdAt: 't',
+      archivedAt: null,
+    };
     const repo = { id: 'r', path: '/r', remoteUrl: null, defaultBranch: 'main', label: 'r' };
     const worktree = {
       id: 'w',

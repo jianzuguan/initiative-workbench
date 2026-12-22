@@ -1,7 +1,7 @@
 import type { Session, SessionKind, SessionStatus, SessionView } from '@iw/shared';
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
-import { sessions } from '../db/schema.ts';
+import { nodes, sessions } from '../db/schema.ts';
 
 type Row = typeof sessions.$inferSelect;
 
@@ -12,12 +12,21 @@ const toSession = ({ terminalMark: _, ...row }: Row): Session => ({
   view: row.view as SessionView,
 });
 
-/** The live sessions directly under `parentId` (null: Unsorted), which share one order. */
+/**
+ * The live sessions directly under `parentId` (null: Unsorted), which share one order. A terminal that a node was
+ * turned into is not among them: it is drawn as that node.
+ */
 export function siblingSessions(db: Db, parentId: string | null): { id: string; order: number }[] {
   return db
     .select({ id: sessions.id, order: sessions.order })
     .from(sessions)
-    .where(and(parentId ? eq(sessions.parentId, parentId) : isNull(sessions.parentId), isNull(sessions.archivedAt)))
+    .where(
+      and(
+        parentId ? eq(sessions.parentId, parentId) : isNull(sessions.parentId),
+        isNull(sessions.archivedAt),
+        notInArray(sessions.id, db.select({ id: nodes.terminalId }).from(nodes).where(isNotNull(nodes.terminalId))),
+      ),
+    )
     .all();
 }
 
@@ -68,6 +77,7 @@ export function updateSession(
   values: Partial<
     Pick<
       Session,
+      | 'title'
       | 'status'
       | 'engine'
       | 'engineSessionId'

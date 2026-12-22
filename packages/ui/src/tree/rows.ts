@@ -24,8 +24,10 @@ export type Row = {
   orphaned?: boolean;
   /** A session forked from the session it sits under: kept (`branch`) or a throwaway (`temp`). */
   branch?: 'branch' | 'temp';
-  /** A shell rather than a Claude chat. */
+  /** A shell rather than a Claude chat: a terminal, or a node turned into one. */
   terminal?: boolean;
+  /** The chat or terminal that clicking the row opens: a session's own id, or the terminal a node was turned into. */
+  opens?: string;
   /** Started by "research this" on an inbox item. */
   research?: boolean;
 };
@@ -41,14 +43,15 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   const add = (entry: TreeNode, depth: number, parentKey: string | null, orphaned = false) => {
     const { session, node } = entry;
-    const id = (session?.id ?? node?.id) as string;
+    const id = (node?.id ?? session?.id) as string;
     const key = `${entry.kind}:${id}`;
     const row: Row = { key, kind: entry.kind, id, depth, label: '', counts: entry.counts, parentKey };
-    if (session) {
+    if (session) row.opens = session.id;
+    if (session?.kind === 'terminal') row.terminal = true;
+    if (entry.kind === 'session' && session) {
       row.label = session.title;
       row.status = session.status;
       if (session.kind === 'branch' || session.kind === 'temp') row.branch = session.kind;
-      if (session.kind === 'terminal') row.terminal = true;
       if (session.kind === 'research') row.research = true;
       if (orphaned) row.orphaned = true;
     } else {

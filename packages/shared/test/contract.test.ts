@@ -94,6 +94,7 @@ describe('shared contract', () => {
       name: id,
       order: 0,
       cwd: null,
+      terminalId: null,
       createdAt: 't',
       archivedAt: null,
     });

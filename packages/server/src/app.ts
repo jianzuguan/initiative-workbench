@@ -88,6 +88,17 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   const prPoller = new PrPoller(deps.db, deps.gh ?? runGh, () => hub.broadcastTree());
   prPoller.start(deps.config.prPollMinutes);
 
+  // What the Archive button does: out of the tree, processes and terminals stopped.
+  const archive = async (sessionId: string) => {
+    const changed = archiveSession(deps.db, sessionId, new Date().toISOString());
+    await Promise.all(changed.map((s) => registry.retire(s.id)));
+    for (const s of changed) {
+      terminals.kill(s.id);
+      hub.broadcastSession(s);
+    }
+    return changed;
+  };
+
   const app = new Hono();
   const token = deps.token;
   app.use('/api/*', async (c, next) => {
@@ -136,6 +147,8 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       onTreeChanged: () => hub.broadcastTree(),
       refreshWorkItem: (id) => prPoller.refresh(id),
+      archiveSession: archive,
+      onSessionChanged: (session) => hub.broadcastSession(session),
     }),
   );
   app.route(
@@ -165,16 +178,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       git: deps.git ?? runGit,
       worktreesRoot: deps.paths.worktrees,
-      // The same as the Archive button: out of the tree, processes and terminals stopped.
-      archive: async (sessionId) => {
-        const changed = archiveSession(deps.db, sessionId, new Date().toISOString());
-        await Promise.all(changed.map((s) => registry.retire(s.id)));
-        for (const s of changed) {
-          terminals.kill(s.id);
-          hub.broadcastSession(s);
-        }
-        return changed;
-      },
+      archive,
       onTreeChanged: () => hub.broadcastTree(),
     }),
   );

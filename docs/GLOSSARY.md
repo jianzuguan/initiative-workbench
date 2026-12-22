@@ -19,7 +19,7 @@ One entry in the **Tree**: a **Generic node**, a **Chat** or a **Terminal**. Eve
 _Avoid_: Item, entry, row (a row is only how a node is drawn)
 
 **Generic node**:
-A **Node** that is only a name holding other nodes and **Branches**, like a folder. A top-level one has its own working folder, which the nodes inside it share. Created straight away with a **Placeholder name**.
+A **Node** that is only a name holding other nodes and **Branches**, like a folder. A top-level one has its own working folder, which the nodes inside it share. Created straight away with a **Placeholder name**. It can be turned into a **Terminal** and back, keeping its name, place and children.
 _Avoid_: Initiative, direction, group, feature, folder (all of these are now generic nodes)
 
 **Chat**:
@@ -27,7 +27,7 @@ A **Node** that is one conversation with a Claude Code agent. At the top level i
 _Avoid_: Session (in the UI), conversation, agent, thread
 
 **Terminal**:
-A **Node** that is a shell running on the server. At the top level it sits in **Unsorted**.
+A **Node** that is a shell running on the server. At the top level it sits in **Unsorted**, unless it was turned from a **Generic node**, which stays where it was.
 _Avoid_: Console, shell node
 
 **Chat view** / **Terminal view**:

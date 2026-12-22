@@ -72,8 +72,7 @@ test('chats and terminals go under any node, and a chat can hold nodes', async (
   await expect(loose).toHaveAttribute('aria-level', '2');
 
   await loose.hover();
-  await page.getByRole('button', { name: 'More actions for loose' }).click();
-  await page.getByRole('menuitem', { name: 'New node' }).click();
+  await page.getByRole('button', { name: 'New node in loose' }).click();
   await page.getByLabel('Name for New node').fill('Under the chat');
   await page.getByLabel('Name for New node').press('Enter');
   await expect(page.getByRole('treeitem').filter({ hasText: 'Under the chat' })).toHaveAttribute('aria-level', '3');

@@ -10,6 +10,7 @@ import { sessions, worktrees } from '../src/db/schema.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
 import { organizationRoutes } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
+import { archiveSession } from '../src/store/branch.ts';
 import { slugify } from '../src/store/nodes.ts';
 import { createSession, getSession } from '../src/store/sessions.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
@@ -19,11 +20,13 @@ let db: ReturnType<typeof openDb>;
 let treeChanges: number;
 let root: string;
 let refreshed: string[];
+let changedSessions: Session[];
 
 beforeEach(() => {
   db = openDb(':memory:');
   treeChanges = 0;
   refreshed = [];
+  changedSessions = [];
   root = mkdtempSync(join(tmpdir(), 'iw-org-'));
   const registry = new SupervisorRegistry(db, createFakeEngine(), { onEvents: () => {}, onSession: () => {} });
   app = new Hono();
@@ -50,6 +53,8 @@ beforeEach(() => {
       refreshWorkItem: async (id) => {
         refreshed.push(id);
       },
+      archiveSession: async (id) => archiveSession(db, id, 't'),
+      onSessionChanged: (session) => changedSessions.push(session),
     }),
   );
 });
@@ -435,5 +440,80 @@ describe('work items', () => {
       expect.objectContaining({ id: top.id, stackedOnWorkItemId: null }),
     ]);
     expect(await call('DELETE', `/work-items/${base.id}`)).toEqual({ status: 404, json: { error: 'Not found' } });
+  });
+});
+
+describe('turning a node into a terminal', () => {
+  const toTerminal = (id: string) => call<Session>('POST', `/nodes/${id}/terminal`, {});
+
+  it('keeps its name, place, git branches and children, and is still a node for everything put under it', async () => {
+    const first = await newNode('first');
+    const a = await newNode('a');
+    await newNode('last');
+    const chat = await newSession(a.id, { title: 'chat' });
+    await newNode('inner', a.id);
+    const repo = (await call<{ id: string }>('POST', '/repos', { path: '/code/app' })).json;
+    await call('POST', '/work-items', { nodeId: a.id, repoId: repo.id, branch: 'b' });
+
+    const { status, json: terminal } = await toTerminal(a.id);
+    expect(status).toBe(201);
+    expect(terminal).toMatchObject({ kind: 'terminal', engine: 'shell', title: 'a', cwd: '/tmp/iw-home' });
+    const { nodes, unsorted } = await tree();
+    expect(shape(nodes)).toEqual(['first', ['a', ['inner', 'chat']], 'last']);
+    expect(nodes[1]).toMatchObject({ session: { id: terminal.id }, workItems: [{ branch: 'b' }] });
+    expect(unsorted.sessions).toEqual([]);
+
+    // New chats keep the node's folder, and the terminal takes no place among the sessions under the node.
+    expect(await newSession(a.id, { title: 'second' })).toMatchObject({ cwd: chat.cwd, order: 1 });
+    expect((await move({ kind: 'node', id: a.id, parentId: first.id, index: 0 })).status).toBe(200);
+    expect(shape((await tree()).nodes)).toEqual([['first', [['a', ['inner', 'chat', 'second']]]], 'last']);
+  });
+
+  it('refuses a node that is missing, archived or already a terminal', async () => {
+    const a = await newNode('a');
+    const inner = await newNode('inner', a.id);
+    expect(await toTerminal('nope')).toEqual(error('Not found', 404));
+    await toTerminal(inner.id);
+    expect(await toTerminal(inner.id)).toEqual(error('This node is already a terminal', 409));
+    const other = await newNode('other', a.id);
+    await call('DELETE', `/nodes/${a.id}`);
+    expect(await toTerminal(other.id)).toEqual(error('That place is archived', 400));
+  });
+
+  it('turns back into a plain node when only the terminal is archived, and can be turned again', async () => {
+    const a = await newNode('a');
+    await newSession(a.id, { title: 'chat' });
+    const terminal = (await toTerminal(a.id)).json;
+    const archived = await call<Session[]>('POST', `/sessions/${terminal.id}/archive`, {});
+    expect(archived.json.map((s) => s.id)).toEqual([terminal.id]);
+    const [plain] = (await tree()).nodes;
+    expect(plain).not.toHaveProperty('session');
+    expect(shape([plain as TreeNode])).toEqual([['a', ['chat']]]);
+    expect((await toTerminal(a.id)).status).toBe(201);
+  });
+
+  it('renames its terminal with the node, and archives it with the node', async () => {
+    const a = await newNode('a');
+    const terminal = (await toTerminal(a.id)).json;
+    await call('PATCH', `/nodes/${a.id}`, { cwd: '/x' });
+    expect(changedSessions).toEqual([]);
+    await call('PATCH', `/nodes/${a.id}`, { name: 'b' });
+    expect(changedSessions).toMatchObject([{ id: terminal.id, title: 'b' }]);
+    await call('DELETE', `/nodes/${a.id}`);
+    expect(getSession(db, terminal.id)?.archivedAt).toBe('t');
+    expect(await tree()).toMatchObject({ nodes: [], unsorted: { sessions: [] } });
+  });
+
+  it('lets its terminal go once that is moved out on its own', async () => {
+    const top = await newNode('top');
+    const a = await newNode('a', top.id);
+    const terminal = (await toTerminal(a.id)).json;
+    // Archiving the place above leaves the terminal in Unsorted, from where it can be moved.
+    await call('DELETE', `/nodes/${top.id}`);
+    expect(shape((await tree()).unsorted.sessions)).toEqual(['a']);
+    const home = await newNode('home');
+    await move({ kind: 'session', id: terminal.id, parentId: home.id, index: 0 });
+    expect(shape((await tree()).nodes)).toEqual([['home', ['a']]]);
+    expect((await newSession(home.id)).order).toBe(1);
   });
 });

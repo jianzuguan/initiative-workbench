@@ -63,6 +63,7 @@ test('a branch opens under its session with the conversation so far, and can be 
   await expect(page.getByTestId('final-answer').getByText('You said: hello')).toBeVisible();
   await page.screenshot({ path: join(shots, 'branch.png') });
   await branch.hover();
-  await page.getByRole('button', { name: 'Archive chat (branch)' }).click();
+  await page.getByRole('button', { name: 'More actions for chat (branch)' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
   await expect(branch).toHaveCount(0);
 });

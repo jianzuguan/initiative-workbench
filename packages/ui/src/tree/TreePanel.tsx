@@ -97,6 +97,22 @@ export function TreePanel({ selectedId, onSelect }: Props) {
     onSuccess: () => setRenaming(undefined),
     onSettled: refresh,
   });
+  const toTerminal = useMutation({
+    mutationFn: (row: Row) => api.nodeToTerminal(row.id),
+    onSuccess: (session) => {
+      upsertSession(queryClient, session);
+      onSelect(session.id);
+    },
+    onSettled: refresh,
+  });
+  // Archiving only the terminal leaves the node, plain again, with everything under it.
+  const toNode = useMutation({
+    mutationFn: (terminalId: string) => api.archiveSession(terminalId),
+    onSuccess: (sessions) => {
+      for (const session of sessions) upsertSession(queryClient, session);
+    },
+    onSettled: refresh,
+  });
   const archiveNode = useMutation({ mutationFn: api.archiveNode, onSettled: refresh });
   const workItem = useMutation({
     mutationFn: async ({ id, action }: { id: string; action: 'refresh' | 'remove' | 'worktree' }) => {
@@ -258,8 +274,8 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               icon={icon(row)}
               expanded={row.expanded}
               onToggle={() => toggle(row.key)}
-              selected={row.kind === 'session' && row.id === selectedId}
-              onSelect={row.kind === 'session' ? () => onSelect(row.id) : undefined}
+              selected={!!row.opens && row.opens === selectedId}
+              onSelect={row.opens ? () => row.opens && onSelect(row.opens) : undefined}
               muted={row.kind === 'unsorted'}
               drag={dragFor(row)}
               trailing={trailing(row)}
@@ -285,14 +301,26 @@ export function TreePanel({ selectedId, onSelect }: Props) {
                     )}
                     <RowActions
                       row={row}
-                      busy={newSession.isPending || createNode.isPending || archiveNode.isPending}
+                      busy={
+                        newSession.isPending ||
+                        createNode.isPending ||
+                        archiveNode.isPending ||
+                        toTerminal.isPending ||
+                        toNode.isPending ||
+                        sessionAction.isPending
+                      }
                       onNode={() => addNode(row)}
                       onChat={(kind) =>
                         addSession({ ...(row.kind === 'unsorted' ? {} : { parentId: row.id }), kind }, row)
                       }
                       onAddBranch={() => startAdding({ kind: 'branch', under: row })}
                       onRename={() => startRenaming(row)}
-                      onArchive={() => archiveNode.mutate(row.id)}
+                      onArchive={() =>
+                        row.kind === 'session'
+                          ? sessionAction.mutate({ row, action: 'archive' })
+                          : archiveNode.mutate(row.id)
+                      }
+                      onConvert={() => (row.opens ? toNode.mutate(row.opens) : toTerminal.mutate(row))}
                       onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
                     />
                   </>
@@ -308,6 +336,8 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       </Tree>
       {createNode.error && <EmptyState>Couldn't add that: {createNode.error.message}</EmptyState>}
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
+      {toTerminal.error && <EmptyState>Couldn't turn that into a terminal: {toTerminal.error.message}</EmptyState>}
+      {toNode.error && <EmptyState>Couldn't turn that back into a node: {toNode.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
       {closing && (
@@ -338,7 +368,7 @@ function icon(row: Row): ReactNode {
     case 'workItem':
       return <Icons.Branch size={14} />;
     case 'node':
-      return <Icons.Node size={14} />;
+      return row.terminal ? <Icons.Terminal size={14} /> : <Icons.Node size={14} />;
     case 'unsorted':
       return <Icons.Unsorted size={14} />;
     default:
@@ -347,8 +377,8 @@ function icon(row: Row): ReactNode {
 }
 
 /**
- * Adding under a row, and a node's own actions. A node shows "new node" and "new chat" and keeps the rest in a menu;
- * a session keeps all of it in the menu, since its fork buttons already take the room; Unsorted takes chats and
+ * Adding under a row, and the row's own actions. Nodes and terminals show "new node" and "new chat" and keep the rest
+ * in a menu; a chat shows only "new node", since its fork buttons already take the room; Unsorted takes chats and
  * terminals only.
  */
 function RowActions({
@@ -359,6 +389,7 @@ function RowActions({
   onAddBranch,
   onRename,
   onArchive,
+  onConvert,
   onCollapseOthers,
 }: {
   row: Row;
@@ -368,6 +399,8 @@ function RowActions({
   onAddBranch(): void;
   onRename(): void;
   onArchive(): void;
+  /** Turns a plain node into a terminal, or one turned into a terminal back into a plain node. */
+  onConvert(): void;
   onCollapseOthers(): void;
 }) {
   const newNode = { label: 'New node', icon: <Icons.NewNode size={14} />, onSelect: onNode, disabled: busy };
@@ -378,6 +411,7 @@ function RowActions({
     onSelect: () => onChat('terminal'),
     disabled: busy,
   };
+  const archive = { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: onArchive, disabled: busy };
   const button = (item: MenuItem) => (
     <Button
       variant="ghost"
@@ -398,16 +432,28 @@ function RowActions({
     );
   }
   if (row.kind === 'session') {
-    return <Menu label={`More actions for ${row.label}`} items={[newNode, newChat, newTerminal]} />;
+    return (
+      <>
+        {button(newNode)}
+        {row.terminal && button(newChat)}
+        <Menu
+          label={`More actions for ${row.label}`}
+          items={[...(row.terminal ? [] : [newChat]), newTerminal, archive]}
+        />
+      </>
+    );
   }
   const more: MenuItem[] = [
     newTerminal,
+    row.terminal
+      ? { label: 'Turn back into a node', icon: <Icons.Node size={14} />, onSelect: onConvert, disabled: busy }
+      : { label: 'Turn into terminal', icon: <Icons.Terminal size={14} />, onSelect: onConvert, disabled: busy },
     { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: onRename },
     { label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch },
     ...(row.depth === 0
       ? [{ label: 'Collapse others', icon: <Icons.Collapse size={14} />, onSelect: onCollapseOthers }]
       : []),
-    { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: onArchive, disabled: busy },
+    archive,
   ];
   return (
     <>
@@ -439,7 +485,6 @@ function SessionActions({ row, busy, onAction }: { row: Row; busy: boolean; onAc
       {!row.terminal && button('branch', `Branch ${row.label}`, <Icons.Fork size={14} />)}
       {!row.terminal && button('aside', `Ask aside from ${row.label}`, <Icons.Aside size={14} />)}
       {row.branch === 'temp' && button('keep', `Keep ${row.label}`, <Icons.Keep size={14} />)}
-      {button('archive', `Archive ${row.label}`, <Icons.Archive size={14} />)}
     </>
   );
 }

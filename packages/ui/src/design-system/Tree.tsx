@@ -24,12 +24,16 @@ export type RowDrag = {
   onDrop(position: DropPosition): void;
 };
 
-/** Top quarter: before; bottom quarter: after; the middle: inside, when nesting here is allowed (else halves). */
-function positionAt(event: DragEvent<HTMLElement>, canNest: boolean): DropPosition {
+/**
+ * Top half: before; bottom half: after. When nesting here is allowed, the middle half means inside, and so do the
+ * edges when the dragged row can't land beside this one.
+ */
+function positionAt(event: DragEvent<HTMLElement>, accepts: RowDrag['accepts']): DropPosition {
   const box = event.currentTarget.getBoundingClientRect();
   const y = (event.clientY - box.top) / (box.height || 1);
-  if (canNest && y > 0.25 && y < 0.75) return 'inside';
-  return y < 0.5 ? 'before' : 'after';
+  const beside = y < 0.5 ? 'before' : 'after';
+  const middle = y > 0.25 && y < 0.75;
+  return accepts('inside') && (middle || !accepts(beside)) ? 'inside' : beside;
 }
 
 const marker: Record<DropPosition, string> = {
@@ -80,7 +84,7 @@ export function TreeRow({
     },
     onDragEnd: () => drag.onEnd(),
     onDragOver: (e: DragEvent<HTMLElement>) => {
-      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
+      const position = positionAt(e, drag.accepts);
       if (!drag.accepts(position)) {
         setOver(undefined);
         return;
@@ -92,7 +96,7 @@ export function TreeRow({
     onDrop: (e: DragEvent<HTMLElement>) => {
       e.preventDefault();
       setOver(undefined);
-      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
+      const position = positionAt(e, drag.accepts);
       if (drag.accepts(position)) drag.onDrop(position);
     },
   };

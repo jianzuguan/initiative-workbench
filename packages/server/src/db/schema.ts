@@ -51,6 +51,8 @@ export const nodes = sqliteTable(
     order: integer('order').notNull().default(0),
     /** The working folder for chats and terminals under it; null = the nearest ancestor's. */
     cwd: text('cwd'),
+    /** The terminal this node was turned into, drawn as the node itself; null for a plain node. */
+    terminalId: text('terminal_id').references((): AnySQLiteColumn => sessions.id),
     createdAt: text('created_at').notNull().default(now),
     archivedAt: text('archived_at'),
   },

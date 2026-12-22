@@ -14,7 +14,16 @@ const counts = (over: Partial<Record<SessionStatus, number>> = {}): StatusCounts
 });
 const node = (id: string, children: TreeNode[] = [], workItems: WorkItem[] = []): TreeNode => ({
   kind: 'node',
-  node: { id, parentId: null, name: `n-${id}`, order: 0, cwd: null, createdAt: 't', archivedAt: null } as Node,
+  node: {
+    id,
+    parentId: null,
+    name: `n-${id}`,
+    order: 0,
+    cwd: null,
+    terminalId: null,
+    createdAt: 't',
+    archivedAt: null,
+  } as Node,
   counts: counts({ working: 1 }),
   workItems,
   children,
@@ -131,6 +140,7 @@ describe('toRows', () => {
       id: 's1',
       depth: 1,
       label: 't-s1',
+      opens: 's1',
       status: 'working',
       expanded: true,
       counts: counts({ working: 1 }),
@@ -292,5 +302,26 @@ describe('dropMove', () => {
     expect(dropMove(tree, 'node:a', 'node:a', 'inside')).toBeUndefined();
     expect(dropMove(tree, 'node:nope', 'node:a', 'inside')).toBeUndefined();
     expect(dropMove(tree, 'node:a', 'node:nope', 'inside')).toBeUndefined();
+  });
+});
+
+describe('a node turned into a terminal', () => {
+  const converted: TreeNode = {
+    ...node('a', [session('chat')]),
+    session: { id: 't', title: 'n-a', status: 'idle', kind: 'terminal', parentId: 'a' } as Session,
+  };
+  const both: Tree = { nodes: [converted, node('d')], unsorted: { counts: counts(), sessions: [] } };
+
+  it('is still a node row, and opens its terminal', () => {
+    const [a, chat, d] = toRows(both, new Set());
+    expect(a).toMatchObject({ key: 'node:a', kind: 'node', id: 'a', label: 'n-a', terminal: true, opens: 't' });
+    expect(chat).toMatchObject({ parentKey: 'node:a', opens: 'chat' });
+    expect(chat).not.toHaveProperty('terminal');
+    expect(d).not.toHaveProperty('opens');
+  });
+
+  it('moves and takes drops as a node', () => {
+    expect(dropMove(both, 'node:a', 'node:d', 'after')).toEqual({ kind: 'node', id: 'a', parentId: null, index: 1 });
+    expect(dropMove(both, 'node:d', 'node:a', 'inside')).toEqual({ kind: 'node', id: 'd', parentId: 'a', index: 0 });
   });
 });

@@ -15,7 +15,7 @@ import type { RunGit } from '../git/worktrees.ts';
 import { terminalStartFolder } from '../settings/start-folder.ts';
 import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
-import { findParent, folderFor, isArchived } from '../store/nodes.ts';
+import { findParent, folderFor, getNode, isArchived, nodeTerminal, turnIntoTerminal } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
 import { getTerminalStartFolder } from '../store/settings.ts';
 import { SessionBusy, type SupervisorRegistry } from '../supervisor/session-supervisor.ts';
@@ -75,6 +75,20 @@ export function apiRoutes(deps: RouteDeps): Hono {
       parentId,
       order: nextOrder(siblingSessions(deps.db, parentId)),
     });
+    deps.onSessionCreated(session);
+    return c.json(session, 201);
+  });
+
+  // Turns a node into a terminal, in place: same name, position and children. Archiving that terminal session on its
+  // own (POST /sessions/:id/archive) turns it back into a plain node.
+  api.post('/nodes/:id/terminal', (c) => {
+    const node = getNode(deps.db, c.req.param('id'));
+    if (!node) return c.json({ error: 'Not found' }, 404);
+    if (isArchived(deps.db, node.id)) return c.json({ error: 'That place is archived' }, 400);
+    if (nodeTerminal(deps.db, node)) return c.json({ error: 'This node is already a terminal' }, 409);
+    // The same start folder as any new terminal; what sits under the node keeps using the node's folder.
+    const cwd = terminalStartFolder(getTerminalStartFolder(deps.db), deps.home);
+    const session = turnIntoTerminal(deps.db, node, { id: randomUUID(), cwd });
     deps.onSessionCreated(session);
     return c.json(session, 201);
   });
