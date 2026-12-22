@@ -77,3 +77,28 @@ test('Research runs a side session; only a click sends its answer back', async (
     page.getByTestId('final-answer').getByText('You said: Here is what a side session found out:', { exact: false }),
   ).toBeVisible();
 });
+
+test('a click anywhere on a card opens its session; its buttons keep their own click', async ({ page, server }) => {
+  const sessions: [string, string][] = [
+    ['Fix login redirect', 'look at the login redirect'],
+    ['Write release notes', 'draft the release notes'],
+  ];
+  for (const [title, text] of sessions) {
+    const id = await createSession(server.url, title);
+    await page.request.post(`${server.url}/api/sessions/${id}/messages`, { data: { text } });
+  }
+  await openSession(page, 'Fix login redirect');
+  const inbox = page.getByTestId('panel-inbox');
+  const selected = page.getByRole('treeitem', { selected: true });
+  await expect(selected).toContainText('Fix login redirect');
+  const other = inbox.getByTestId('inbox-review').filter({ hasText: 'Write release notes' });
+  await other.getByText('Finished, ready for review', { exact: true }).click();
+  await expect(selected).toContainText('Write release notes');
+  await expect(page.getByText('You said: draft the release notes')).toBeVisible();
+  await page.screenshot({ path: join(shots, 'inbox-card-click.png') });
+  // A button on the card does its own thing only: snoozing doesn't open the session.
+  const first = inbox.getByTestId('inbox-review').filter({ hasText: 'Fix login redirect' });
+  await first.getByRole('button', { name: 'Snooze for an hour: Finished, ready for review' }).click();
+  await expect(first.getByText('until', { exact: false })).toBeVisible();
+  await expect(selected).toContainText('Write release notes');
+});
