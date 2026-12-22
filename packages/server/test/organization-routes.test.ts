@@ -39,7 +39,7 @@ beforeEach(() => {
       defaultCwd: join(root, 'unsorted'),
       nodesRoot: root,
       home: '/tmp/iw-home',
-      onSessionCreated: () => {},
+      onSessionCreated: (session) => changedSessions.push(session),
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
       git: async () => '',
@@ -457,6 +457,7 @@ describe('turning a node into a terminal', () => {
 
     const { status, json: terminal } = await toTerminal(a.id);
     expect(status).toBe(201);
+    expect(changedSessions.at(-1)?.id).toBe(terminal.id);
     expect(terminal).toMatchObject({ kind: 'terminal', engine: 'shell', title: 'a', cwd: '/tmp/iw-home' });
     const { nodes, unsorted } = await tree();
     expect(shape(nodes)).toEqual(['first', ['a', ['inner', 'chat']], 'last']);
@@ -495,6 +496,7 @@ describe('turning a node into a terminal', () => {
   it('renames its terminal with the node, and archives it with the node', async () => {
     const a = await newNode('a');
     const terminal = (await toTerminal(a.id)).json;
+    changedSessions = [];
     await call('PATCH', `/nodes/${a.id}`, { cwd: '/x' });
     expect(changedSessions).toEqual([]);
     await call('PATCH', `/nodes/${a.id}`, { name: 'b' });
