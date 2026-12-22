@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@iw/shared';
 import { cn } from './cn.ts';
+import { Tooltip } from './Tooltip.tsx';
 import { statusTone } from './tokens.ts';
 import { Badge } from './ui/badge.tsx';
 
@@ -27,7 +28,9 @@ const badge = {
 /** A small coloured dot for a session's status (compact rows). */
 export function StatusDot({ status }: { status: SessionStatus }) {
   return (
-    <span title={label(status)} className={cn('inline-block size-2 flex-none rounded-full', dot[statusTone[status]])} />
+    <Tooltip hint={label(status)}>
+      <span className={cn('inline-block size-2 flex-none rounded-full', dot[statusTone[status]])} />
+    </Tooltip>
   );
 }
 

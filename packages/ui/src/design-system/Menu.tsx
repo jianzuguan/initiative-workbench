@@ -1,6 +1,7 @@
 import { Ellipsis } from 'lucide-react';
 import { DropdownMenu as Radix } from 'radix-ui';
 import type { ReactNode } from 'react';
+import { Tooltip } from './Tooltip.tsx';
 
 export type MenuItem = { label: string; icon?: ReactNode; onSelect(): void; disabled?: boolean };
 
@@ -11,12 +12,14 @@ export type MenuItem = { label: string; icon?: ReactNode; onSelect(): void; disa
 export function Menu({ label, items }: { label: string; items: MenuItem[] }) {
   return (
     <Radix.Root modal={false}>
-      <Radix.Trigger
-        aria-label={label}
-        className="flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
-      >
-        <Ellipsis size={14} />
-      </Radix.Trigger>
+      <Tooltip hint={label}>
+        <Radix.Trigger
+          aria-label={label}
+          className="flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
+        >
+          <Ellipsis size={14} />
+        </Radix.Trigger>
+      </Tooltip>
       <Radix.Portal>
         <Radix.Content
           align="end"

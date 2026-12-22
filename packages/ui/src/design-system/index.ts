@@ -33,6 +33,7 @@ export { TextArea } from './TextArea.tsx';
 export { TextInput } from './TextInput.tsx';
 export { ThemeRoot } from './ThemeRoot.tsx';
 export { ToolCall } from './ToolCall.tsx';
+export { Tooltip } from './Tooltip.tsx';
 export { type DropPosition, type RowDrag, Tree, TreeField, TreeRow } from './Tree.tsx';
 export { statusTone, tokens } from './tokens.ts';
 export { ViewSwitch } from './ViewSwitch.tsx';
