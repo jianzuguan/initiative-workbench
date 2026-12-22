@@ -24,7 +24,7 @@ function setup(delayMs = 0, fork = (id: string) => Promise.resolve(`${id}-fork`)
   const app = apiRoutes({
     db,
     registry,
-    health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
+    health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth', pid: 1 },
     defaultCwd: '/tmp/iw-routes-test',
     nodesRoot: '/tmp/iw-routes-test-nodes',
     home: '/tmp/iw-home',
@@ -58,6 +58,7 @@ describe('API routes', () => {
       version: 'test',
       engine: 'fake',
       authMode: 'oauth',
+      pid: 1,
     });
   });
 
@@ -146,7 +147,7 @@ describe('API routes', () => {
     const app = apiRoutes({
       db,
       registry,
-      health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth' },
+      health: { ok: true, version: 'test', engine: 'fake', authMode: 'oauth', pid: 1 },
       defaultCwd: '/tmp/iw-routes-test',
       nodesRoot: '/tmp/iw-routes-test-nodes',
       home: '/tmp/iw-home',

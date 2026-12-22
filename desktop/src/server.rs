@@ -4,10 +4,12 @@ use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use url::Url;
 
-/// `desktop.json` in the app's config folder: `{ "server": "http://laptop:4317" }`.
+/// `desktop.json` in the app's config folder: `{ "server": "http://laptop:4317" }`, or
+/// `{ "start": ["/usr/bin/node", ".../background-cli.ts", "start"] }` (written by `pnpm workbench start`).
 #[derive(Deserialize, Default)]
 struct DesktopConfig {
     server: Option<String>,
+    start: Option<Vec<String>>,
 }
 
 /// The fields of the server's own `config.json` that say where it listens.
@@ -52,6 +54,16 @@ fn parse<T: for<'de> Deserialize<'de> + Default>(text: Option<&str>, name: &str)
         None => Ok(T::default()),
         Some(text) => serde_json::from_str(text).map_err(|e| format!("{name} is not valid: {e}")),
     }
+}
+
+/// The command that starts this machine's server in the background when the window finds none,
+/// as Orca's app starts its daemon. None when the window opens another machine's server.
+pub fn start_command(desktop_json: Option<&str>) -> Option<Vec<String>> {
+    let desktop: DesktopConfig = parse(desktop_json, "desktop.json").ok()?;
+    if desktop.server.is_some() {
+        return None;
+    }
+    desktop.start.filter(|c| c.first().is_some_and(|p| !p.is_empty()))
 }
 
 /// Only an http(s) address, cut to its origin (scheme, host, port).
@@ -122,6 +134,26 @@ mod tests {
         assert!(url(Some("{not json"), None).starts_with("desktop.json is not valid:"));
         assert!(url(None, Some("[")).starts_with("config.json is not valid:"));
         assert!(url(None, Some(r#"{"host": "bad host"}"#)).starts_with("\"host\" in config.json is not usable"));
+    }
+
+    #[test]
+    fn starts_only_this_machines_server() {
+        let start = |d: &str| start_command(Some(d));
+        assert_eq!(
+            start(r#"{"start": ["/usr/bin/node", "/w/background-cli.ts", "start"]}"#),
+            Some(vec![
+                "/usr/bin/node".into(),
+                "/w/background-cli.ts".into(),
+                "start".into()
+            ])
+        );
+        assert_eq!(start(r#"{"start": ["wsl.exe"]}"#), Some(vec!["wsl.exe".into()]));
+        assert_eq!(start(r#"{"server": "http://box", "start": ["node"]}"#), None);
+        assert_eq!(start(r#"{"start": []}"#), None);
+        assert_eq!(start(r#"{"start": [""]}"#), None);
+        assert_eq!(start("{}"), None);
+        assert_eq!(start("{bad"), None);
+        assert_eq!(start_command(None), None);
     }
 
     #[test]
