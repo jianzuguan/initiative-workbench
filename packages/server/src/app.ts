@@ -223,7 +223,8 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       for (const client of wss.clients) client.terminate();
       wss.close();
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
-      // A browser can hold a connection open mid-request, and close() alone would wait on it for ever.
+      // close() waits for every open connection, including ones a browser opened ahead of time and
+      // sent nothing on, which Node keeps until its request timeout. Everything is stopped by now.
       server.closeAllConnections();
       await closed;
     },
