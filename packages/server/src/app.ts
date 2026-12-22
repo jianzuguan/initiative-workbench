@@ -222,7 +222,10 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();
       wss.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      // A browser can hold a connection open mid-request, and close() alone would wait on it for ever.
+      server.closeAllConnections();
+      await closed;
     },
   };
 }
