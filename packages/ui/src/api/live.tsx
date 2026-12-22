@@ -44,7 +44,13 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           queryClient.invalidateQueries({ queryKey: ['account'] });
         }
       },
-      onEvent: (event) => setEvents((all) => ({ ...all, [event.sessionId]: [...(all[event.sessionId] ?? []), event] })),
+      onEvent: (event) =>
+        setEvents((all) => {
+          const list = all[event.sessionId] ?? [];
+          // A session subscribed again from the start (its terminal view closed first) replays what we have.
+          if ((list.at(-1)?.seq ?? 0) >= event.seq) return all;
+          return { ...all, [event.sessionId]: [...list, event] };
+        }),
       onSession: (session) => {
         upsertSession(queryClient, session);
         // Status counts and titles in the tree come from sessions.

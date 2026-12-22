@@ -6,7 +6,7 @@ type Props = {
   inbox: ReactNode;
   conversation: ReactNode;
   composer: ReactNode;
-  /** For a terminal session: shown instead of the conversation and composer. */
+  /** For a terminal, or a chat in its terminal view: shown instead of the conversation and composer. */
   terminal?: ReactNode;
 };
 

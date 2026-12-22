@@ -1,4 +1,5 @@
 import type { Session } from '@iw/shared';
+import type { CliCommand } from '../engines/types.ts';
 
 /** The parts of a pseudo-terminal the manager uses, so tests can pass a fake. */
 export type Pty = {
@@ -8,33 +9,55 @@ export type Pty = {
   resize(cols: number, rows: number): void;
   kill(): void;
 };
-export type SpawnPty = (options: { cwd: string; cols: number; rows: number }) => Pty;
+/** Without `command`: the user's shell. With it: that program (a chat's terminal view). */
+export type SpawnPty = (options: { cwd: string; cols: number; rows: number; command?: CliCommand }) => Pty;
+
+/** The engine's own command line for a chat in its terminal view (`EngineAdapter.cli`). */
+export type CliFor = (session: Session) => Promise<CliCommand>;
 
 export type TerminalListener = {
   /** New output from a terminal's shell. */
   onOutput(sessionId: string, data: string): void;
 };
 
-type Terminal = { pty: Pty | undefined; history: string; cols: number; rows: number; cwd: string };
+type Terminal = {
+  pty: Pty | undefined;
+  history: string;
+  cols: number;
+  rows: number;
+  cwd: string;
+  /** A chat's terminal view: the engine's command line runs instead of a shell. */
+  cli: boolean;
+  /** While the command line is being looked up: keystrokes typed meanwhile, sent once it starts. */
+  starting?: { typed: string };
+};
 
 /** How much recent output each terminal keeps, to redraw the screen when a client attaches. */
 export const HISTORY_CHARS = 256 * 1024;
 
 /**
- * Runs one shell per terminal session, started when a client first attaches. Output is kept only
- * in memory (recent history for redraws), never in the database. When the shell exits, the next
- * keystroke starts a new one in the same folder.
+ * Runs one shell per terminal session, and the engine's own command line for each chat in its
+ * terminal view, started when a client first attaches. Output is kept only in memory (recent
+ * history for redraws), never in the database. When the program exits, the next keystroke starts
+ * it again in the same folder.
  */
 export class TerminalManager {
   private readonly terminals = new Map<string, Terminal>();
   private readonly spawn: SpawnPty;
   private readonly getSession: (id: string) => Session | undefined;
   private readonly listener: TerminalListener;
+  private readonly cliFor: CliFor | undefined;
 
-  constructor(spawn: SpawnPty, getSession: (id: string) => Session | undefined, listener: TerminalListener) {
+  constructor(
+    spawn: SpawnPty,
+    getSession: (id: string) => Session | undefined,
+    listener: TerminalListener,
+    cliFor?: CliFor,
+  ) {
     this.spawn = spawn;
     this.getSession = getSession;
     this.listener = listener;
+    this.cliFor = cliFor;
   }
 
   /**
@@ -44,15 +67,16 @@ export class TerminalManager {
   attach(sessionId: string): string | undefined {
     const terminal = this.live(sessionId);
     if (!terminal) return undefined;
-    if (!terminal.pty) this.start(sessionId, terminal);
+    if (!terminal.pty && !terminal.starting) this.start(sessionId, terminal);
     return terminal.history;
   }
 
   write(sessionId: string, data: string): void {
     const terminal = this.live(sessionId);
     if (!terminal) return;
-    if (!terminal.pty) this.start(sessionId, terminal);
-    terminal.pty?.write(data);
+    if (!terminal.pty && !terminal.starting) this.start(sessionId, terminal);
+    if (terminal.starting) terminal.starting.typed += data;
+    else terminal.pty?.write(data);
   }
 
   /** Also before the shell starts, so it starts at the screen's size (clients send it first). */
@@ -64,10 +88,11 @@ export class TerminalManager {
     terminal.pty?.resize(cols, rows);
   }
 
-  /** Ends a terminal's shell and forgets its output (stop, archive). */
+  /** Ends a terminal's program and forgets its output (stop, archive, back to the chat view). */
   kill(sessionId: string): void {
     const terminal = this.terminals.get(sessionId);
     this.terminals.delete(sessionId);
+    if (terminal) terminal.starting = undefined;
     const pty = terminal?.pty;
     if (!terminal || !pty) return;
     // Detach first, so the dying shell's last output and exit don't reach anyone.
@@ -79,25 +104,61 @@ export class TerminalManager {
     for (const id of [...this.terminals.keys()]) this.kill(id);
   }
 
-  /** The terminal for a session that is a terminal and not archived, created on first use. */
+  /**
+   * The terminal for a terminal session, or for a chat in its terminal view, created on first use.
+   * Undefined for anything else, and once archived.
+   */
   private live(sessionId: string): Terminal | undefined {
     const session = this.getSession(sessionId);
-    if (session?.kind !== 'terminal' || session.archivedAt) return undefined;
+    if (!session || session.archivedAt) return undefined;
+    const cli = session.kind !== 'terminal';
+    if (cli && (session.view !== 'terminal' || !this.cliFor)) return undefined;
     let terminal = this.terminals.get(sessionId);
     if (!terminal) {
-      terminal = { pty: undefined, history: '', cols: 80, rows: 24, cwd: session.cwd };
+      terminal = { pty: undefined, history: '', cols: 80, rows: 24, cwd: session.cwd, cli };
       this.terminals.set(sessionId, terminal);
     }
     return terminal;
   }
 
   private start(sessionId: string, terminal: Terminal): void {
+    // Read afresh: the conversation id may have changed since the terminal was made.
+    const session = terminal.cli ? this.getSession(sessionId) : undefined;
+    if (!session || !this.cliFor) {
+      this.run(sessionId, terminal, undefined);
+      return;
+    }
+    // The command depends on whether the conversation exists yet, which takes a read to find out.
+    const starting = { typed: '' };
+    terminal.starting = starting;
+    this.cliFor(session).then(
+      (command) => {
+        if (terminal.starting !== starting) return; // killed meanwhile
+        terminal.starting = undefined;
+        this.run(sessionId, terminal, command);
+        if (starting.typed) terminal.pty?.write(starting.typed);
+      },
+      (error: unknown) => {
+        if (terminal.starting !== starting) return;
+        terminal.starting = undefined;
+        this.output(sessionId, terminal, `\r\n[Could not start Claude Code: ${(error as Error).message}]\r\n`);
+      },
+    );
+  }
+
+  private run(sessionId: string, terminal: Terminal, command: CliCommand | undefined): void {
+    const name = command?.name ?? 'a shell';
     let pty: Pty;
     try {
-      pty = this.spawn({ cwd: terminal.cwd, cols: terminal.cols, rows: terminal.rows });
+      pty = this.spawn({
+        cwd: terminal.cwd,
+        cols: terminal.cols,
+        rows: terminal.rows,
+        ...(command ? { command } : {}),
+      });
     } catch (error) {
       // A missing folder or shell must not take the server down: say so on the screen instead.
-      this.output(sessionId, terminal, `\r\n[Could not start a shell: ${(error as Error).message}]\r\n`);
+      this.output(sessionId, terminal, `\r\n[Could not start ${name}: ${(error as Error).message}]\r\n`);
       return;
     }
     terminal.pty = pty;
@@ -108,7 +169,10 @@ export class TerminalManager {
     pty.onExit(({ exitCode }) => {
       if (terminal.pty !== pty) return;
       terminal.pty = undefined;
-      this.output(sessionId, terminal, `\r\n[Shell exited with code ${exitCode}. Type to start a new one.]\r\n`);
+      const what = command
+        ? `${command.name} exited with code ${exitCode}. Type to start it again.`
+        : `Shell exited with code ${exitCode}. Type to start a new one.`;
+      this.output(sessionId, terminal, `\r\n[${what}]\r\n`);
     });
   }
 

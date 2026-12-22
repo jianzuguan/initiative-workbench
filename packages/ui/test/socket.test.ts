@@ -186,6 +186,7 @@ describe('connectSocket', () => {
       parentId: null,
       archivedAt: null,
       order: 0,
+      view: 'chat',
     };
     latest().receive({ type: 'session', session } as ServerMessage);
     latest().onmessage?.({ data: JSON.stringify({ type: 'session' }) });
@@ -268,5 +269,27 @@ describe('connectSocket', () => {
     vi.advanceTimersByTime(1000);
     latest().open();
     expect(latest().sent).toEqual([]);
+  });
+
+  it('keeps a chat subscribed when its terminal view closes, and goes on from where it was', () => {
+    const { socket, events } = connect();
+    latest().open();
+    socket.subscribe('c');
+    latest().receive(event('c', 1));
+    socket.terminalResize('c', 90, 20);
+    socket.attachTerminal('c');
+    socket.detachTerminal('c');
+    socket.subscribe('c');
+    expect(latest().sent).toEqual([
+      { type: 'subscribe', sessionId: 'c', afterSeq: 0 },
+      { type: 'terminal_resize', sessionId: 'c', cols: 90, rows: 20 },
+      { type: 'subscribe', sessionId: 'c', afterSeq: 1 },
+    ]);
+    expect(events).toHaveLength(1);
+    // After a reconnect it carries on from its last event, at no terminal size.
+    latest().drop();
+    vi.advanceTimersByTime(500);
+    latest().open();
+    expect(latest().sent).toEqual([{ type: 'subscribe', sessionId: 'c', afterSeq: 1 }]);
   });
 });
