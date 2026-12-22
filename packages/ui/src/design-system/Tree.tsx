@@ -2,6 +2,7 @@ import { type ComponentProps, type DragEvent, type ReactNode, useState } from 'r
 import { cn } from './cn.ts';
 import { ChevronDown, ChevronRight } from './icons.ts';
 import { TextInput } from './TextInput.tsx';
+import { Tooltip } from './Tooltip.tsx';
 
 /** A keyboard-and-screen-reader-friendly tree. Rows are flat; `depth` sets the indent. */
 export function Tree({ label, children }: { label: string; children: ReactNode }) {
@@ -42,6 +43,8 @@ type RowProps = {
   depth: number;
   label: ReactNode;
   icon?: ReactNode;
+  /** What the icon stands for ("Node", "Branch"…), shown when the pointer rests on it. */
+  iconHint?: string;
   /** Undefined for a leaf; otherwise whether its children show. */
   expanded?: boolean;
   onToggle?(): void;
@@ -60,6 +63,7 @@ export function TreeRow({
   depth,
   label,
   icon,
+  iconHint,
   expanded,
   onToggle,
   selected = false,
@@ -116,21 +120,34 @@ export function TreeRow({
       {expanded === undefined ? (
         <span className="size-4 flex-none" />
       ) : (
-        <button
-          type="button"
-          aria-label={expanded ? 'Collapse' : 'Expand'}
-          onClick={onToggle}
-          className="flex size-4 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
-        >
-          <Chevron size={14} />
-        </button>
+        <Tooltip hint={expanded ? 'Collapse' : 'Expand'}>
+          <button
+            type="button"
+            aria-label={expanded ? 'Collapse' : 'Expand'}
+            onClick={onToggle}
+            className="flex size-4 flex-none cursor-pointer items-center justify-center rounded border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground"
+          >
+            <Chevron size={14} />
+          </button>
+        </Tooltip>
       )}
       <button
         type="button"
         onClick={onSelect ?? onToggle}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left text-inherit"
       >
-        {icon && <span className="flex flex-none text-muted-foreground">{icon}</span>}
+        {icon &&
+          (iconHint ? (
+            <Tooltip hint={iconHint}>
+              <span className="flex flex-none text-muted-foreground" data-testid="tree-row-icon">
+                {icon}
+              </span>
+            </Tooltip>
+          ) : (
+            <span className="flex flex-none text-muted-foreground" data-testid="tree-row-icon">
+              {icon}
+            </span>
+          ))}
         <span className="truncate">{label}</span>
       </button>
       {actions && (
