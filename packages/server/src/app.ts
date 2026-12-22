@@ -30,7 +30,7 @@ import { archiveSession } from './store/branch.ts';
 import { listEvents } from './store/events.ts';
 import { applyInboxChanges, expireAllRequests } from './store/inbox.ts';
 import { getSession, markInterruptedSessions } from './store/sessions.ts';
-import { SupervisorRegistry } from './supervisor/session-supervisor.ts';
+import { engineConversation, SupervisorRegistry } from './supervisor/session-supervisor.ts';
 import { createPtySpawner } from './terminals/pty.ts';
 import { type SpawnPty, TerminalManager } from './terminals/terminal-manager.ts';
 import { createWhisperTranscriber, fakeTranscriber, type Transcriber } from './voice/whisper.ts';
@@ -65,6 +65,8 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     deps.spawnPty ?? createPtySpawner(process.env),
     (id) => getSession(deps.db, id),
     { onOutput: (sessionId, data) => hub.broadcastTerminal(sessionId, data) },
+    // A chat in its terminal view runs the engine's own command line on its conversation.
+    (session) => deps.engine.cli(engineConversation(session, deps.engine.id)),
   );
   const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq), terminals);
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
@@ -109,7 +111,13 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     apiRoutes({
       db: deps.db,
       registry,
-      health: { ok: true, version: pkg.version, engine: deps.engine.id, authMode: deps.config.authMode },
+      health: {
+        ok: true,
+        version: pkg.version,
+        engine: deps.engine.id,
+        authMode: deps.config.authMode,
+        pid: process.pid,
+      },
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),

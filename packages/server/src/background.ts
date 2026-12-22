@@ -1,0 +1,154 @@
+import { spawn } from 'node:child_process';
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Health } from '@iw/shared';
+import type { Config } from './config.ts';
+import type { Paths } from './paths.ts';
+
+/**
+ * Runs the server in the background, detached from whatever started it (a terminal, the desktop
+ * window), the way Orca runs its terminal daemon: closing the window or the terminal leaves the
+ * server and its sessions running, and the next window finds it again. It stops only when told to
+ * (`stop`), when its process is killed, or when the machine goes down.
+ */
+
+/** What answers at this machine's server address. */
+export type Probe =
+  { state: 'running'; pid: number; version: string } | { state: 'refused'; status: number } | { state: 'none' };
+
+export type Launch = {
+  paths: Paths;
+  config: Config;
+  /** IW_SERVER_TOKEN, sent with the health check when the server needs one. */
+  token?: string;
+  /** The server's entry point (main.ts). */
+  entry: string;
+  /** The environment the server starts with. */
+  env?: NodeJS.ProcessEnv;
+  /** How long to wait for a started server to answer, or a stopped one to go. */
+  timeoutMs?: number;
+};
+
+export type StartResult =
+  | { kind: 'started' | 'already'; pid: number; url: string; log: string }
+  | { kind: 'occupied'; url: string; status: number }
+  | { kind: 'failed'; url: string; log: string; exitCode: number | null };
+
+export type StopResult =
+  | { kind: 'stopped' | 'stuck'; pid: number; url: string }
+  | { kind: 'not-running'; url: string }
+  | { kind: 'occupied'; url: string; status: number };
+
+const POLL_MS = 200;
+
+/** Where this machine's server answers: a wildcard host is reached on loopback. */
+export function localUrl(config: Pick<Config, 'host' | 'port'>): string {
+  const host = ['', '0.0.0.0', '::'].includes(config.host) ? '127.0.0.1' : config.host;
+  return `http://${host.includes(':') ? `[${host}]` : host}:${config.port}`;
+}
+
+export function logFile(paths: Paths): string {
+  return join(paths.state, 'server.log');
+}
+
+/** Asks `/api/health` who is there. Any answer but a workbench's own is `refused`. */
+export async function probe(url: string, token?: string): Promise<Probe> {
+  let response: Response;
+  try {
+    response = await fetch(`${url}/api/health`, {
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+      signal: AbortSignal.timeout(2000),
+    });
+  } catch {
+    return { state: 'none' };
+  }
+  const health = Health.safeParse(await response.json().catch(() => null));
+  if (!response.ok || !health.success) return { state: 'refused', status: response.status };
+  return { state: 'running', pid: health.data.pid, version: health.data.version };
+}
+
+export async function status(launch: Launch): Promise<Probe> {
+  return probe(localUrl(launch.config), launch.token);
+}
+
+/** Starts the server detached, unless one already answers. Resolves once it answers, or has failed. */
+export async function start(launch: Launch): Promise<StartResult> {
+  const url = localUrl(launch.config);
+  const log = logFile(launch.paths);
+  const before = await probe(url, launch.token);
+  if (before.state === 'running') return { kind: 'already', pid: before.pid, url, log };
+  if (before.state === 'refused') return { kind: 'occupied', url, status: before.status };
+
+  mkdirSync(launch.paths.state, { recursive: true });
+  const out = openSync(log, 'a');
+  // Its own session (setsid) and no pipes back to us: nothing that ends this process ends it.
+  // A lasting working folder, not the checkout's, so a moved or deleted worktree can't strand it.
+  const child = spawn(process.execPath, [launch.entry], {
+    detached: true,
+    stdio: ['ignore', out, out],
+    cwd: launch.paths.state,
+    env: launch.env ?? process.env,
+    windowsHide: true,
+  });
+  closeSync(out);
+  let exitCode: number | null | undefined;
+  child.on('exit', (code) => {
+    exitCode = code;
+  });
+  child.unref();
+
+  const deadline = Date.now() + (launch.timeoutMs ?? 15_000);
+  while (Date.now() < deadline) {
+    const now = await probe(url, launch.token);
+    if (now.state === 'running') return { kind: 'started', pid: now.pid, url, log };
+    if (exitCode !== undefined) break;
+    await sleep(POLL_MS);
+  }
+  return { kind: 'failed', url, log, exitCode: exitCode ?? null };
+}
+
+/** Stops the server that answers at this machine's address (SIGTERM: it ends its sessions' turns cleanly). */
+export async function stop(launch: Launch): Promise<StopResult> {
+  const url = localUrl(launch.config);
+  const now = await probe(url, launch.token);
+  if (now.state === 'none') return { kind: 'not-running', url };
+  if (now.state === 'refused') return { kind: 'occupied', url, status: now.status };
+  process.kill(now.pid, 'SIGTERM');
+  const deadline = Date.now() + (launch.timeoutMs ?? 15_000);
+  while (Date.now() < deadline) {
+    if (!alive(now.pid)) return { kind: 'stopped', pid: now.pid, url };
+    await sleep(POLL_MS);
+  }
+  return { kind: 'stuck', pid: now.pid, url };
+}
+
+/**
+ * Records how to start the server in `desktop.json`, so the desktop window can start it when it
+ * finds none. Leaves a file that already says how, or that points the window at another machine.
+ */
+export function rememberStartCommand(paths: Paths, command: string[]): boolean {
+  const file = join(paths.config, 'desktop.json');
+  let desktop: Record<string, unknown> = {};
+  try {
+    desktop = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false;
+  }
+  if (desktop.start !== undefined || desktop.server !== undefined) return false;
+  mkdirSync(paths.config, { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ ...desktop, start: command }, null, 2)}\n`);
+  return true;
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}

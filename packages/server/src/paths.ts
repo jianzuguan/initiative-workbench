@@ -14,6 +14,8 @@ export type Paths = {
   whisper: string;
   /** Recordings waiting to be transcribed (deleted straight after). */
   voiceTmp: string;
+  /** Conversations typed into the fake engine's command line (a chat's terminal view, fake engine only). */
+  fakeTranscripts: string;
 };
 
 const APP = 'initiative-workbench';
@@ -32,5 +34,6 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home: string 
     worktrees: join(data, 'worktrees'),
     whisper: join(data, 'whisper'),
     voiceTmp: join(base('XDG_CACHE_HOME', '.cache'), 'voice'),
+    fakeTranscripts: join(base('XDG_STATE_HOME', '.local/state'), 'fake-transcripts'),
   };
 }

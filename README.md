@@ -36,7 +36,7 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 - **Uses your Claude subscription.** Real Claude Code sessions through the Claude Agent SDK, with your existing settings, CLAUDE.md files, MCP servers and permission rules. Nothing is auto-approved behind your back.
 - **Survives restarts.** Close the tab, restart the server: every chat and its history is still there.
 - **Reach it from anywhere you trust.** Add a token and open it from your laptop or phone over Tailscale or an SSH tunnel. Run it on several machines and jump between them from the Servers list.
-- **Stays running.** One script installs it as a login service on Linux, WSL2 and macOS. An optional desktop window (Tauri) is available too.
+- **Stays running.** `pnpm workbench start` runs it in the background, so closing the window or terminal never ends a session; the desktop window (Tauri) starts it for you. One script installs it as a login service on Linux, WSL2 and macOS.
 
 ## Try it in two minutes
 
@@ -44,6 +44,7 @@ Needs Node 22.18+ (24 LTS recommended) and pnpm 10.
 
 ```sh
 pnpm install && pnpm build && pnpm start   # http://127.0.0.1:4317
+pnpm workbench start                       # the same, in the background: sessions keep running after you close it
 ```
 
 If you already use Claude Code on this machine, that's it: the workbench uses the same login. Otherwise press **Sign in to Claude** in the app. To look around first without spending anything, set `"engine": "fake"` in `~/.config/initiative-workbench/config.json` and you get a scripted agent that echoes back what you say.

@@ -1,9 +1,10 @@
 import type { EngineEventBody, Session, StoredEvent } from '@iw/shared';
 import type { Db } from '../db/open.ts';
-import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession } from '../engines/types.ts';
+import type { AnswerPayload, Conversation, EngineAdapter, EngineBatch, EngineSession } from '../engines/types.ts';
 import { appendEvents } from '../store/events.ts';
-import { getSession, updateSession } from '../store/sessions.ts';
+import { getSession, getTerminalMark, updateSession } from '../store/sessions.ts';
 import { nextStatus } from './status.ts';
+import { terminalTurns } from './terminal-turns.ts';
 
 export type SupervisorListener = {
   onEvents(events: StoredEvent[]): void;
@@ -18,6 +19,18 @@ export type SupervisorOptions = {
 };
 
 const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
+
+/**
+ * The engine conversation a chat's terminal view works on: the one this engine already has, or
+ * else a new one under the session's own id (the id the engine is given when the chat starts it).
+ */
+export function engineConversation(session: Session, engineId: string): Conversation {
+  const { engineSessionId, engine, id, cwd } = session;
+  return { id: engineSessionId && engine === engineId ? engineSessionId : id, cwd };
+}
+
+/** A request that can't be done in the session's current state (HTTP 409). */
+export class SessionBusy extends Error {}
 
 /** Owns one session's engine process: starts it on demand, stores its events, keeps status current. */
 export class SessionSupervisor {
@@ -51,6 +64,7 @@ export class SessionSupervisor {
   }
 
   async send(text: string): Promise<void> {
+    if (this.session.view === 'terminal') throw new SessionBusy('Switch back to the chat view to send from here');
     this.turn += 1;
     this.record(undefined, [{ type: 'user_message', text }]);
     const engineSession = await this.ensureStarted();
@@ -91,6 +105,49 @@ export class SessionSupervisor {
     // A process still starting is stopped as soon as it is up (see ensureStarted).
     this.generation += 1;
     await engineSession?.stop();
+  }
+
+  /**
+   * Hands the conversation to the engine's own command line (the terminal view): closes the
+   * engine process, so only one program writes the conversation, and notes where its transcript
+   * ends, so switching back brings in only what was typed in the terminal.
+   */
+  async openTerminal(): Promise<Session> {
+    if (this.session.view === 'terminal') return this.session;
+    if (this.session.kind === 'terminal') throw new SessionBusy('A terminal has no chat view');
+    if (TURN_IN_FLIGHT.has(this.session.status)) {
+      throw new SessionBusy('Wait for the turn to end, or stop it, before switching to the terminal');
+    }
+    await this.stop();
+    const entries = await this.engine.history(this.conversation());
+    this.setSession(
+      updateSession(this.db, this.session.id, { view: 'terminal', terminalMark: entries.at(-1)?.id ?? '' }),
+    );
+    return this.session;
+  }
+
+  /**
+   * Takes the conversation back from the terminal view (whose program the caller has ended): adds
+   * the turns typed there to the chat, and from then on resumes the same conversation.
+   */
+  async closeTerminal(): Promise<Session> {
+    if (this.session.view !== 'terminal') return this.session;
+    const conversation = this.conversation();
+    const entries = await this.engine.history(conversation);
+    const mark = getTerminalMark(this.db, this.session.id) ?? '';
+    // A chat that had not started yet may have been started from the terminal, under its own id.
+    const started =
+      entries.length > 0 && this.session.engineSessionId !== conversation.id
+        ? { engineSessionId: conversation.id, engine: this.engine.id }
+        : {};
+    this.setSession(updateSession(this.db, this.session.id, { view: 'chat', terminalMark: null, ...started }));
+    const bodies = terminalTurns(entries, mark);
+    if (bodies.length) this.record({ terminal: { from: mark, to: entries.at(-1)?.id } }, bodies);
+    return this.session;
+  }
+
+  private conversation(): Conversation {
+    return engineConversation(this.session, this.engine.id);
   }
 
   private ensureStarted(): Promise<EngineSession> {
