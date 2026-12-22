@@ -49,7 +49,7 @@ type RowProps = {
   onSelect?(): void;
   /** Always visible on the right, e.g. status counts. */
   trailing?: ReactNode;
-  /** Shown on hover or focus, e.g. add buttons. */
+  /** Shown on hover or focus, and while a menu among them is open, e.g. add buttons. */
   actions?: ReactNode;
   muted?: boolean;
   drag?: RowDrag;
@@ -134,7 +134,9 @@ export function TreeRow({
         <span className="truncate">{label}</span>
       </button>
       {actions && (
-        <span className="hidden flex-none items-center gap-0.5 group-focus-within:flex group-hover:flex">
+        // Also shown while a menu opened from them is open: the menu hangs from its button, so hiding the button when
+        // the pointer moves into the menu would send the menu to the window's top left corner.
+        <span className="hidden flex-none items-center gap-0.5 group-focus-within:flex group-hover:flex has-[[aria-haspopup=menu][aria-expanded=true]]:flex">
           {actions}
         </span>
       )}
