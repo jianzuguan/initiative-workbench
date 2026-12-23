@@ -1,6 +1,6 @@
 import type { Node, Session, SessionStatus, StatusCounts, Tree, TreeNode, WorkItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { collapseOthers, dropMove, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
+import { ancestorKeys, collapseOthers, dropMove, findNode, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
 
 const counts = (over: Partial<Record<SessionStatus, number>> = {}): StatusCounts => ({
   idle: 0,
@@ -292,5 +292,44 @@ describe('dropMove', () => {
     expect(dropMove(tree, 'node:a', 'node:a', 'inside')).toBeUndefined();
     expect(dropMove(tree, 'node:nope', 'node:a', 'inside')).toBeUndefined();
     expect(dropMove(tree, 'node:a', 'node:nope', 'inside')).toBeUndefined();
+  });
+});
+
+describe('findNode', () => {
+  it('finds a top-level node', () => {
+    expect(findNode(tree, 'a')?.name).toBe('n-a');
+    expect(findNode(tree, 'd')?.name).toBe('n-d');
+  });
+
+  it('finds a node nested under nodes and under a chat', () => {
+    expect(findNode(tree, 'c')?.name).toBe('n-c');
+    expect(findNode(tree, 'under-chat')?.name).toBe('n-under-chat');
+  });
+
+  it('finds a node under a chat in Unsorted', () => {
+    const loose: Tree = { ...tree, unsorted: { ...tree.unsorted, sessions: [session('x', [node('in-unsorted')])] } };
+    expect(findNode(loose, 'in-unsorted')?.name).toBe('n-in-unsorted');
+  });
+
+  it('is undefined for a session id or an unknown id', () => {
+    expect(findNode(tree, 's1')).toBeUndefined();
+    expect(findNode(tree, 'nope')).toBeUndefined();
+  });
+});
+
+describe('ancestorKeys', () => {
+  it('lists the rows above, nearest first, ignoring what is collapsed', () => {
+    expect(ancestorKeys(tree, 'session:fork')).toEqual(['session:s1', 'node:a']);
+    expect(ancestorKeys(tree, 'node:under-chat')).toEqual(['session:s1', 'node:a']);
+    expect(ancestorKeys(tree, 'session:s-b')).toEqual(['node:b', 'node:a']);
+  });
+
+  it('reaches Unsorted for a loose session', () => {
+    expect(ancestorKeys(tree, 'session:loose')).toEqual([UNSORTED_KEY]);
+  });
+
+  it('is empty for a top row or an unknown key', () => {
+    expect(ancestorKeys(tree, 'node:a')).toEqual([]);
+    expect(ancestorKeys(tree, 'session:nope')).toEqual([]);
   });
 });

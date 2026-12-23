@@ -30,6 +30,29 @@ describe('fake engine', () => {
     expect(await engine.fork('fake-s')).toBe('fake-s-fork-2');
   });
 
+  it('forks only at a message the conversation holds, as the SDK does; a fork’s copies are new ids', async () => {
+    const engine = createFakeEngine();
+    const spec: SessionSpec = { sessionId: 's', cwd: '/', additionalDirectories: [], permissionMode: 'default' };
+    const session = await engine.start(spec, () => {});
+    await session.send('one');
+    await session.send('two');
+    expect(await engine.fork('fake-s', { upToMessageId: 'm1b' })).toBe('fake-s-fork-1-at-m1b');
+    await expect(engine.fork('fake-s', { upToMessageId: 'm9b' })).rejects.toThrow(
+      'Message m9b not found in session fake-s',
+    );
+    // The fork's own copy of m1b has another id, so forking the fork there fails.
+    await expect(engine.fork('fake-s-fork-1-at-m1b', { upToMessageId: 'm1b' })).rejects.toThrow(
+      'Message m1b not found in session fake-s-fork-1-at-m1b',
+    );
+    // A conversation this engine never ran is taken on trust.
+    expect(await engine.fork('elsewhere', { upToMessageId: 'x' })).toBe('elsewhere-fork-2-at-x');
+    // Message ids run on across conversations, so each belongs to one.
+    const other = await engine.start({ ...spec, sessionId: 't' }, () => {});
+    await other.send('three');
+    expect(await engine.fork('fake-t', { upToMessageId: 'm3b' })).toBe('fake-t-fork-3-at-m3b');
+    await expect(engine.fork('fake-t', { upToMessageId: 'm1b' })).rejects.toThrow('not found');
+  });
+
   it('answers a one-off request by marking the prompt, without spending anything', async () => {
     const engine = createFakeEngine();
     expect(await engine.complete({ system: 'Clean it up.', prompt: 'add a test' })).toBe('Polished: add a test');

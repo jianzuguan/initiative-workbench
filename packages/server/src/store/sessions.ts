@@ -42,7 +42,7 @@ export const nextOrder = (rows: { order: number }[]) => Math.max(-1, ...rows.map
 export function createSession(
   db: Db,
   values: { id: string; engine: string; title: string; cwd: string } & Partial<
-    Pick<Session, 'parentId' | 'order' | 'workItemId' | 'kind' | 'engineSessionId'>
+    Pick<Session, 'parentId' | 'order' | 'workItemId' | 'kind' | 'engineSessionId' | 'forkedFromSeq'>
   >,
 ): Session {
   const row = db
@@ -68,16 +68,7 @@ export function updateSession(
   values: Partial<
     Pick<
       Session,
-      | 'status'
-      | 'engine'
-      | 'engineSessionId'
-      | 'closedAt'
-      | 'order'
-      | 'kind'
-      | 'archivedAt'
-      | 'parentId'
-      | 'workItemId'
-      | 'view'
+      'status' | 'engine' | 'engineSessionId' | 'order' | 'kind' | 'archivedAt' | 'parentId' | 'workItemId' | 'view'
     >
   > & { terminalMark?: string | null },
 ): Session {

@@ -7,3 +7,4 @@ test-results/
 desktop/target/
 !desktop/dist/
 desktop/gen/
+desktop/bundles/

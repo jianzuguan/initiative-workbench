@@ -177,7 +177,11 @@ describe('claude-sdk adapter', () => {
       },
     });
     expect(await engine.fork('orig')).toBe('forked');
-    expect(calls).toEqual([['orig']]);
+    expect(await engine.fork('orig', { upToMessageId: 'm1', title: 'Try B' })).toBe('forked');
+    expect(calls).toEqual([
+      ['orig', undefined],
+      ['orig', { upToMessageId: 'm1', title: 'Try B' }],
+    ]);
   });
 
   it('forks with the sessions’ config dir, one fork at a time, and restores the env after', async () => {

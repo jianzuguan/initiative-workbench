@@ -11,6 +11,7 @@ import {
   IdeaRow,
   InboxCard,
   InboxList,
+  KeepMounted,
   KeyHints,
   List,
   ListItem,
@@ -29,6 +30,8 @@ import {
   SessionPlace,
   SettingField,
   SignInCard,
+  StartChoice,
+  StartChoices,
   StatusBadge,
   StatusCounts,
   StatusDot,
@@ -189,6 +192,47 @@ export const entries: Entry[] = [
         <TreeField depth={1} aria-label="With an error" defaultValue="Research" error="Unknown or archived node" />
       </Tree>
     ),
+  },
+  {
+    name: 'KeepMounted',
+    description:
+      'Hides what it holds without unmounting it, e.g. the prompt box while a node is picked, so a draft survives.',
+    render: () => (
+      <>
+        <KeepMounted hidden={false}>
+          <TextInput aria-label="Shown draft" defaultValue="Shown: this draft stays" />
+        </KeepMounted>
+        <KeepMounted hidden>
+          <TextInput aria-label="Hidden draft" defaultValue="Hidden, but still mounted" />
+        </KeepMounted>
+      </>
+    ),
+  },
+  {
+    name: 'StartChoices',
+    description: 'The large start buttons that fill the main panel when a node is picked: one per way to start.',
+    render: () => (
+      <StartChoices label="Start in Voice pipeline">
+        <StartChoice
+          icon={<Icons.NewChat size={32} />}
+          label="Start a chat"
+          description="A Claude agent in this node"
+          onClick={noop}
+        />
+        <StartChoice
+          icon={<Icons.Terminal size={32} />}
+          label="Start a terminal"
+          description="A shell in this node"
+          onClick={noop}
+          disabled
+        />
+      </StartChoices>
+    ),
+  },
+  {
+    name: 'StartChoice',
+    description: 'One large start button: a big icon over a label and a line on what it starts.',
+    render: () => <StartChoice icon={<Icons.Terminal size={32} />} label="Start a terminal" onClick={noop} />,
   },
   {
     name: 'StatusCounts',
@@ -781,13 +825,24 @@ export const entries: Entry[] = [
   },
   {
     name: 'FinalAnswer',
-    description: 'The answer to a turn: a highlighted card, rendered as Markdown (GFM).',
+    description:
+      'The answer to a turn: a highlighted card, rendered as Markdown (GFM). Optional actions (Fork from here) sit under it.',
     render: () => (
-      <FinalAnswer
-        markdown={
-          '## Summary\n\nDone. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n1. first step\n2. second step\n\n> a quoted note\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
-        }
-      />
+      <>
+        <FinalAnswer
+          markdown={
+            '## Summary\n\nDone. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n1. first step\n2. second step\n\n> a quoted note\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
+          }
+        />
+        <FinalAnswer
+          markdown="The tests pass now."
+          actions={
+            <Button variant="ghost" size="xs">
+              <Icons.Fork size={12} /> Fork from here
+            </Button>
+          }
+        />
+      </>
     ),
   },
   {
