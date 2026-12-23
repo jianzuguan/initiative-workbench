@@ -26,6 +26,8 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 
 **Shells next to agents.** A terminal can sit anywhere in the tree, so the manual work sits beside the agent work. New terminals open in a folder you choose in Settings (your home folder by default).
 
+**Drop into Claude Code whenever you like.** Flip any chat from its chat view to Claude Code itself in a terminal, on the same conversation, slash commands included. Flip back and the turns you typed there show up in the chat.
+
 **Know where each agent is working.** Under the message box, every chat shows its Claude session id, its folder and the git branch it's on.
 
 **Clean up after yourself.** Closing a workspace removes only the worktrees the app created, refuses to delete uncommitted or unpushed work unless you insist, and archives its chats.
@@ -36,7 +38,7 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 - **Uses your Claude subscription.** Real Claude Code sessions through the Claude Agent SDK, with your existing settings, CLAUDE.md files, MCP servers and permission rules. Nothing is auto-approved behind your back.
 - **Survives restarts.** Close the tab, restart the server: every chat and its history is still there.
 - **Reach it from anywhere you trust.** Add a token and open it from your laptop or phone over Tailscale or an SSH tunnel. Run it on several machines and jump between them from the Servers list.
-- **Stays running.** `pnpm workbench start` runs it in the background, so closing the window or terminal never ends a session; the desktop window (Tauri) starts it for you. One script installs it as a login service on Linux, WSL2 and macOS.
+- **Agents keep working when you close the app.** `pnpm workbench start` runs the server in the background, so closing the window or the terminal never ends a chat. After that first start, the desktop window (Tauri) starts the server for you when it isn't running. To have it back after a reboot, one script installs it as a login service on Linux, WSL2 and macOS.
 
 ## Try it in two minutes
 
