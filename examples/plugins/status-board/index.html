@@ -1,0 +1,46 @@
+<style>
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; padding: 16px; }
+  h2 { font-size: 12px; font-weight: 600; color: var(--muted-foreground); margin: 0 0 8px; }
+  button {
+    display: block; width: 100%; margin-bottom: 8px; padding: 10px 12px; text-align: left; font: inherit; cursor: pointer;
+    color: var(--foreground); background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  button:hover { border-color: var(--ring); }
+  small { display: block; color: var(--muted-foreground); }
+</style>
+<main></main>
+<script>
+  const columns = {
+    'Needs you': ['needs_input', 'failed'],
+    'Ready for review': ['ready_for_review'],
+    Working: ['working'],
+    Quiet: ['idle', 'done', 'stopped'],
+  };
+
+  async function draw() {
+    const nodes = await workbench.nodes();
+    const titles = new Map(nodes.map((node) => [node.id, node.title]));
+    const sections = Object.entries(columns).map(([name, statuses]) => {
+      const cards = nodes.filter((node) => statuses.includes(node.status));
+      const section = document.createElement('section');
+      const heading = document.createElement('h2');
+      heading.textContent = `${name} (${cards.length})`;
+      section.append(heading, ...cards.map((node) => card(node, titles.get(node.parentId))));
+      return section;
+    });
+    document.querySelector('main').replaceChildren(...sections);
+  }
+
+  function card(node, parentTitle) {
+    const button = document.createElement('button');
+    button.textContent = node.title;
+    const place = document.createElement('small');
+    place.textContent = parentTitle ?? 'Unsorted';
+    button.append(place);
+    button.onclick = () => workbench.open(node.id);
+    return button;
+  }
+
+  workbench.onChange(draw);
+  draw();
+</script>

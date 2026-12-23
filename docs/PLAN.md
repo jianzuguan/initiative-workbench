@@ -148,7 +148,7 @@ Every path honours the XDG env var if set, otherwise the default below. One modu
 | What                                                           | Path                                                                             |
 | -------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | Config (`config.toml`: auth mode, port, bearer token, servers) | `$XDG_CONFIG_HOME/initiative-workbench/` → `~/.config/initiative-workbench/`     |
-| SQLite database, prompt templates, whisper models              | `$XDG_DATA_HOME/initiative-workbench/` → `~/.local/share/initiative-workbench/`  |
+| SQLite database, prompt templates, whisper models, plugins              | `$XDG_DATA_HOME/initiative-workbench/` → `~/.local/share/initiative-workbench/`  |
 | Per-initiative working folders (default session cwd)           | `~/.local/share/initiative-workbench/initiatives/<slug>/`                        |
 | App-created worktrees (when the app creates one)               | `~/.local/share/initiative-workbench/worktrees/<repo>/<branch>/`                 |
 | Logs, PID/lock file                                            | `$XDG_STATE_HOME/initiative-workbench/` → `~/.local/state/initiative-workbench/` |

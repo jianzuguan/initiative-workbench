@@ -32,6 +32,8 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 
 **Clean up after yourself.** Closing a workspace removes only the worktrees the app created, refuses to delete uncommitted or unpushed work unless you insist, and archives its chats.
 
+**Add your own panels.** A plugin is a folder with one web page in it. Switch it on in Settings and it becomes a panel that can see your tree and inbox. [docs/plugins.md](docs/plugins.md) shows how, with an example to copy.
+
 ## Your machine, your subscription
 
 - **Runs on your computer.** A small Node server with a web UI. Your code, chats and history stay in a local SQLite database.
