@@ -51,8 +51,9 @@ type ItemProps = {
   empty: string;
   testId: string;
   /**
-   * How it gives way when the bar is short of room: `wide` (the folder) shrinks first and is cut
-   * from the start so its last folders show; `keep` (the branch) is cut only past a maximum width.
+   * How it gives way when the row is short of room: `normal` (the session id, last in the row)
+   * shrinks first; `wide` (the folder) next, cut from the start so its last folders show; `keep`
+   * (branch, context window) is cut only past a maximum width.
    */
   size?: 'wide' | 'keep' | 'normal';
 };
@@ -63,7 +64,7 @@ function Item({ icon: Icon, label, value, empty, testId, size = 'normal' }: Item
     <div
       className={cn(
         'flex min-w-0 items-center gap-1 text-muted-foreground',
-        { wide: 'shrink-[4]', keep: 'max-w-64 shrink-0', normal: 'max-w-72 shrink' }[size],
+        { wide: 'shrink', keep: 'max-w-64 shrink-0', normal: 'max-w-72 shrink-[4]' }[size],
       )}
     >
       <dt className="flex-none">
