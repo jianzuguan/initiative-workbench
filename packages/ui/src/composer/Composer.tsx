@@ -7,12 +7,16 @@ import { VoiceInput } from '../voice/VoiceInput.tsx';
 import { appendText } from '../voice/versions.ts';
 import { SessionPlaceRow } from './SessionPlaceRow.tsx';
 
-/** `focusRequest`: each change after the first render moves the keyboard into the box, e.g. for a chat just started. */
+/** `focusRequest`: each change after mount moves the keyboard into the box, e.g. for a chat just started. */
 export function Composer({ sessionId, focusRequest = 0 }: { sessionId: string | undefined; focusRequest?: number }) {
   const [text, setText] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
+  // The value at mount is old news (e.g. coming back from a terminal), so only a change after it focuses.
+  const focusSeen = useRef(focusRequest);
   useEffect(() => {
-    if (focusRequest) box.current?.focus();
+    if (focusRequest === focusSeen.current) return;
+    focusSeen.current = focusRequest;
+    box.current?.focus();
   }, [focusRequest]);
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const status = sessions.data?.find((s) => s.id === sessionId)?.status;

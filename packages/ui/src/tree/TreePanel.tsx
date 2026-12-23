@@ -616,7 +616,7 @@ function RenameField({
 
 /**
  * Opens the rows above a newly picked chat or terminal once it is in the tree, so its row shows (one started from a
- * collapsed node, or opened from the inbox). Once per pick: collapsing its parent afterwards sticks.
+ * collapsed node, or opened from the inbox). Once per pick: collapsing its parent afterwards sticks, until something else is picked.
  */
 function useReveal(
   tree: TreeData | undefined,
@@ -625,6 +625,8 @@ function useReveal(
 ) {
   const revealed = useRef<string>(undefined);
   useEffect(() => {
+    // Picking a node clears the pick, so coming back to the same chat reveals it again.
+    if (!selectedId) revealed.current = undefined;
     if (!tree || !selectedId || revealed.current === selectedId) return;
     const key = `session:${selectedId}`;
     if (!toRows(tree, new Set()).some((r) => r.key === key)) return;

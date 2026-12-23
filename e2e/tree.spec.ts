@@ -163,4 +163,24 @@ test('clicking a node shows large buttons to start a chat or a terminal in it', 
     .getByRole('button', { name: /Chat/ })
     .click();
   await expect(page.getByLabel('Message')).toHaveValue('half-written prompt');
+
+  // Send it, so the finished turn waits in the inbox, then start a terminal from the node. Opening the chat from the
+  // inbox doesn't pull the keyboard into the prompt box again: only a chat just started does that.
+  await page.getByRole('button', { name: 'Send' }).click();
+  const review = page.getByTestId('panel-inbox').getByTestId('inbox-review');
+  await expect(review).toHaveCount(1);
+  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
+  await page.getByRole('button', { name: /Start a terminal/ }).click();
+  await expect(page.getByTestId('panel-terminal')).toBeVisible();
+  await review.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.getByLabel('Message')).toBeVisible();
+  await expect(page.getByLabel('Message')).not.toBeFocused();
+
+  // Pick the node, collapse it, and open the same chat from the inbox: the node opens again to show it.
+  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
+  await launch.getByRole('button', { name: 'Collapse' }).click();
+  await expect(launch).toHaveAttribute('aria-expanded', 'false');
+  await review.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(launch).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Chat' })).toBeVisible();
 });
