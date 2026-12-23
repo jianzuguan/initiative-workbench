@@ -11,6 +11,7 @@ import {
   wslDistro,
 } from './background.ts';
 import { loadConfig, loadEnv } from './config.ts';
+import { loginService } from './launchd.ts';
 import { resolvePaths } from './paths.ts';
 
 const paths = resolvePaths();
@@ -19,6 +20,7 @@ const launch: Launch = {
   config: loadConfig(paths),
   token: loadEnv(paths, process.env).IW_SERVER_TOKEN,
   entry: join(import.meta.dirname, 'main.ts'),
+  service: loginService(),
 };
 const command = process.argv[2] ?? 'status';
 

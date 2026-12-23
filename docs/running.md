@@ -28,7 +28,7 @@ pnpm workbench stop      # stops it: running turns and terminal shells end; a ch
 pnpm workbench restart   # after pulling new code
 ```
 
-It runs as you, natively, so sessions can reach every folder you can. Its output goes to `~/.local/state/initiative-workbench/server.log`. `stop` asks the server for its process id and stops exactly that process, whichever way it was started.
+It runs as you, natively, so sessions can reach every folder you can. Its output goes to `~/.local/state/initiative-workbench/server.log`. `stop` asks the server for its process id and stops exactly that process, whichever way it was started. On a Mac with the [login service](#background-service), `stop` also takes the service out of launchd until the next `start` or login, so launchd can't bring the server back, and `start` has launchd run the server.
 
 The first `pnpm workbench start` also writes the command to `desktop.json` (unless that file already names a start command or another machine's server), so from then on the [desktop window](#desktop-window) starts the server itself when it finds none, the way Orca's app starts its background daemon. Quitting the window leaves it running.
 
@@ -123,7 +123,19 @@ If you run the workbench on more than one machine, add the others under **Server
 
 ### Install the macOS app
 
-On a Mac, `scripts/install-service.sh` (the [background service](#background-service) install) also builds the app and puts **Initiative Workbench** in `~/Applications`, so it is in Spotlight and Launchpad. The app is only the front end, the window: the server stays exactly as it was, run by the login service the same script installs, and the app opens it. Quitting the app never stops the server.
+On a Mac, `scripts/install-service.sh` (the [background service](#background-service) install) also builds the app and puts **Initiative Workbench** in `~/Applications`, so it is in Spotlight and Launchpad. The app is only the front end, the window: the server stays exactly as it was, run by the login service the same script installs, and the app opens it. Quitting the app leaves the server running; only the status bar icon's **Shut Down Server** and **Quit and Shut Down Server** stop it.
+
+### The status bar icon (macOS)
+
+While the app runs, its icon is in the macOS status bar. It is solid when the server runs and an outline when it doesn't, and is checked every 3 seconds. Its menu has:
+
+- **The server's status**, such as "Server is running: 2 chats working, 1 terminal open".
+- **Open Initiative Workbench**: brings the window back. Closing the window keeps the app in the status bar.
+- **Shut Down Server…** / **Start Server**: asks first if chats are working or terminals are open, since shutting down ends those turns and closes the terminals. Chats carry on from your next message.
+- **Quit and Shut Down Server…**: shuts the server down, then quits the app. If the server doesn't stop, the app stays open and says why.
+- **Quit, Keep Server Running**: the same as Cmd+Q.
+
+A server that is shut down stays down until you start it: with the icon, by opening the app's window again, with `pnpm workbench start`, or at your next login if the login service is installed. The start and shut down items need the `start` command in `desktop.json`, which `scripts/install-mac-app.sh` and `pnpm workbench start` write; without it, or when the app opens another machine's server, the icon only shows the status.
 
 It is built on your Mac with `pnpm build:desktop --here --bundles app`, so it needs Rust (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`); without Rust the script installs the service, says how to get Rust, and skips the app. An app built on your own Mac isn't quarantined, so it opens without the unsigned-app warning. To rebuild just the app after pulling new code: `scripts/install-mac-app.sh`.
 
@@ -155,7 +167,7 @@ WSL stops a distro soon after its last Windows-side process ends, which would st
 
 The command remembers the PATH (and any `XDG_*` folders) of the shell you ran it in, because `wsl.exe` starts programs with a bare environment; run it again from a fresh shell after you change Node versions or move the checkout (delete the Windows `desktop.json` first, since it is only written when it names no server or start command). To open a different machine's server from Windows, put `{ "server": "http://laptop:4317" }` there instead.
 
-Tested: the Linux window, the build of both installers on GitHub's runners, and the WSL start command's script. Not yet tried by hand: opening the macOS and Windows apps, the WSL start from a real Windows machine, and the microphone (voice input) inside the window, which depends on the system web view's permissions.
+Tested: the Linux window, the build of both installers on GitHub's runners, and the WSL start command's script. Not yet tried by hand: opening the macOS and Windows apps, the macOS status bar icon (its menu was driven in a Linux build), the WSL start from a real Windows machine, and the microphone (voice input) inside the window, which depends on the system web view's permissions.
 
 ## Terminal nodes
 

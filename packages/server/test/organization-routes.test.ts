@@ -39,6 +39,7 @@ beforeEach(() => {
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
+      runningTerminals: () => 0,
       git: async () => '',
     }),
   );
