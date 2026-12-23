@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { PromptBox } from '../design-system/index.ts';
 import { TemplateButtons } from '../templates/TemplateButtons.tsx';
@@ -7,9 +7,13 @@ import { VoiceInput } from '../voice/VoiceInput.tsx';
 import { appendText } from '../voice/versions.ts';
 import { SessionPlaceRow } from './SessionPlaceRow.tsx';
 
-export function Composer({ sessionId }: { sessionId: string | undefined }) {
+/** `focusRequest`: each change after the first render moves the keyboard into the box, e.g. for a chat just started. */
+export function Composer({ sessionId, focusRequest = 0 }: { sessionId: string | undefined; focusRequest?: number }) {
   const [text, setText] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusRequest) box.current?.focus();
+  }, [focusRequest]);
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const status = sessions.data?.find((s) => s.id === sessionId)?.status;
   const turnRunning = status === 'working' || status === 'needs_input';

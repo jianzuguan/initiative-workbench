@@ -178,3 +178,11 @@ export function findNode(tree: Tree, id: string): TreeNode['node'] {
   };
   return search([...tree.nodes, ...tree.unsorted.sessions]);
 }
+
+/** The keys of the rows above `key`, nearest first, as if nothing were collapsed; empty for a top row or an unknown key. Pure. */
+export function ancestorKeys(tree: Tree, key: string): string[] {
+  const byKey = new Map(toRows(tree, new Set()).map((r) => [r.key, r]));
+  const keys: string[] = [];
+  for (let parent = byKey.get(key)?.parentKey; parent; parent = byKey.get(parent)?.parentKey) keys.push(parent);
+  return keys;
+}

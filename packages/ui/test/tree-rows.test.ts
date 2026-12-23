@@ -1,6 +1,6 @@
 import type { Node, Session, SessionStatus, StatusCounts, Tree, TreeNode, WorkItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { collapseOthers, dropMove, findNode, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
+import { ancestorKeys, collapseOthers, dropMove, findNode, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
 
 const counts = (over: Partial<Record<SessionStatus, number>> = {}): StatusCounts => ({
   idle: 0,
@@ -314,5 +314,22 @@ describe('findNode', () => {
   it('is undefined for a session id or an unknown id', () => {
     expect(findNode(tree, 's1')).toBeUndefined();
     expect(findNode(tree, 'nope')).toBeUndefined();
+  });
+});
+
+describe('ancestorKeys', () => {
+  it('lists the rows above, nearest first, ignoring what is collapsed', () => {
+    expect(ancestorKeys(tree, 'session:fork')).toEqual(['session:s1', 'node:a']);
+    expect(ancestorKeys(tree, 'node:under-chat')).toEqual(['session:s1', 'node:a']);
+    expect(ancestorKeys(tree, 'session:s-b')).toEqual(['node:b', 'node:a']);
+  });
+
+  it('reaches Unsorted for a loose session', () => {
+    expect(ancestorKeys(tree, 'session:loose')).toEqual([UNSORTED_KEY]);
+  });
+
+  it('is empty for a top row or an unknown key', () => {
+    expect(ancestorKeys(tree, 'node:a')).toEqual([]);
+    expect(ancestorKeys(tree, 'session:nope')).toEqual([]);
   });
 });

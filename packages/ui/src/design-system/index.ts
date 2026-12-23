@@ -10,6 +10,7 @@ export { FinalAnswer } from './FinalAnswer.tsx';
 export { IdeaRow } from './IdeaRow.tsx';
 export { InboxCard, InboxList, KeyHints } from './InboxCard.tsx';
 export * as Icons from './icons.ts';
+export { KeepMounted } from './KeepMounted.tsx';
 export { List, ListItem } from './ListItem.tsx';
 export { LiveDraft } from './LiveDraft.tsx';
 export { Menu, type MenuItem } from './Menu.tsx';

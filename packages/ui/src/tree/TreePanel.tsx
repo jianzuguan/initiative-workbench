@@ -1,6 +1,6 @@
-import type { Repo } from '@iw/shared';
+import type { Repo, Tree as TreeData } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { upsertSession } from '../api/live.tsx';
 import {
@@ -24,7 +24,7 @@ import {
 import { CloseWorkspaceDialog } from '../workspace/CloseWorkspaceDialog.tsx';
 import { type NewSession, useNewSession } from './NodeStart.tsx';
 import { placeholderName } from './placeholder.ts';
-import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
+import { ancestorKeys, collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
 type Props = {
   /** The picked chat or terminal. */
@@ -59,6 +59,7 @@ export function TreePanel({ selectedId, onSelect, selectedNodeId, onSelectNode }
   const [renaming, setRenaming] = useState<string>();
   const [dragging, setDragging] = useState<string>();
   const rows = useMemo(() => (tree.data ? toRows(tree.data, collapsed) : []), [tree.data, collapsed]);
+  useReveal(tree.data, selectedId, setCollapsed);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['tree'] });
   const newSession = useNewSession(onSelect);
@@ -611,6 +612,26 @@ function RenameField({
       }}
     />
   );
+}
+
+/**
+ * Opens the rows above a newly picked chat or terminal once it is in the tree, so its row shows (one started from a
+ * collapsed node, or opened from the inbox). Once per pick: collapsing its parent afterwards sticks.
+ */
+function useReveal(
+  tree: TreeData | undefined,
+  selectedId: string | undefined,
+  setCollapsed: (update: (all: Set<string>) => Set<string>) => void,
+) {
+  const revealed = useRef<string>(undefined);
+  useEffect(() => {
+    if (!tree || !selectedId || revealed.current === selectedId) return;
+    const key = `session:${selectedId}`;
+    if (!toRows(tree, new Set()).some((r) => r.key === key)) return;
+    revealed.current = selectedId;
+    const above = ancestorKeys(tree, key);
+    if (above.length) setCollapsed((all) => new Set([...all].filter((k) => !above.includes(k))));
+  }, [tree, selectedId, setCollapsed]);
 }
 
 /** Which nodes are collapsed, remembered per browser. */

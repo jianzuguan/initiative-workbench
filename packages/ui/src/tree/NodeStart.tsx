@@ -8,7 +8,7 @@ import { findNode } from './rows.ts';
 export type NewSession = { parentId?: string; kind?: 'terminal' };
 
 /** Starts a chat or terminal, puts it in the tree, and hands its id to `onStarted` (which opens it). */
-export function useNewSession(onStarted: (id: string) => void) {
+export function useNewSession(onStarted: (id: string, placement: NewSession) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (placement: NewSession) =>
@@ -16,16 +16,25 @@ export function useNewSession(onStarted: (id: string) => void) {
         title: `${placement.kind === 'terminal' ? 'Terminal' : 'Chat'} ${new Date().toLocaleTimeString()}`,
         ...placement,
       }),
-    onSuccess: (session) => {
+    onSuccess: (session, placement) => {
       upsertSession(queryClient, session);
       queryClient.invalidateQueries({ queryKey: ['tree'] });
-      onStarted(session.id);
+      onStarted(session.id, placement);
     },
   });
 }
 
-/** The main panel while a generic node is picked in the tree: two large buttons to start a chat or a terminal in it. */
-export function NodeStartPanel({ nodeId, onStarted }: { nodeId: string; onStarted(id: string): void }) {
+/**
+ * The main panel while a generic node is picked in the tree: two large buttons to start a chat or a terminal in it.
+ * The new session opens in its place, and the tree opens the node so its row shows.
+ */
+export function NodeStartPanel({
+  nodeId,
+  onStarted,
+}: {
+  nodeId: string;
+  onStarted(id: string, placement: NewSession): void;
+}) {
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
   const node = tree.data && findNode(tree.data, nodeId);
   const start = useNewSession(onStarted);

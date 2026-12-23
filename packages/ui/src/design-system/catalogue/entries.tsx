@@ -11,6 +11,7 @@ import {
   IdeaRow,
   InboxCard,
   InboxList,
+  KeepMounted,
   KeyHints,
   List,
   ListItem,
@@ -190,6 +191,21 @@ export const entries: Entry[] = [
         <TreeField depth={1} aria-label="Name for New node" defaultValue="New node" />
         <TreeField depth={1} aria-label="With an error" defaultValue="Research" error="Unknown or archived node" />
       </Tree>
+    ),
+  },
+  {
+    name: 'KeepMounted',
+    description:
+      'Hides what it holds without unmounting it, e.g. the prompt box while a node is picked, so a draft survives.',
+    render: () => (
+      <>
+        <KeepMounted hidden={false}>
+          <TextInput aria-label="Shown draft" defaultValue="Shown: this draft stays" />
+        </KeepMounted>
+        <KeepMounted hidden>
+          <TextInput aria-label="Hidden draft" defaultValue="Hidden, but still mounted" />
+        </KeepMounted>
+      </>
     ),
   },
   {

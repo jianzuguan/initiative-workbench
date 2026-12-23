@@ -130,7 +130,7 @@ test('clicking a node shows large buttons to start a chat or a terminal in it', 
   await expect(launch).toHaveAttribute('aria-selected', 'true');
   const main = page.getByTestId('panel-node');
   await expect(main.getByRole('heading', { name: 'Launch' })).toBeVisible();
-  await expect(page.getByTestId('panel-conversation')).toHaveCount(0);
+  await expect(page.getByTestId('panel-conversation')).toBeHidden();
   const choices = main.getByRole('group', { name: 'Start in Launch' });
   await expect(choices.getByRole('button', { name: /Start a chat/ })).toBeVisible();
   await expect(choices.getByRole('button', { name: /Start a terminal/ })).toBeVisible();
@@ -143,10 +143,24 @@ test('clicking a node shows large buttons to start a chat or a terminal in it', 
   await expect(page.getByTestId('panel-terminal')).toBeVisible();
   await expect(launch).toHaveAttribute('aria-selected', 'false');
 
-  // Back to the node, then start a chat: it goes under the node and opens with the prompt box.
+  // Collapse the node, pick it again and start a chat: the node opens so the new chat's row shows, and the
+  // keyboard lands in the prompt box.
+  await launch.getByRole('button', { name: 'Collapse' }).click();
   await launch.getByRole('button', { name: 'Launch', exact: true }).click();
   await page.getByRole('button', { name: /Start a chat/ }).click();
   await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Chat' })).toBeVisible();
+  await expect(launch).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('panel-conversation')).toBeVisible();
-  await expect(page.getByLabel('Message')).toBeVisible();
+  await expect(page.getByLabel('Message')).toBeFocused();
+
+  // An unsent prompt survives picking the node and coming back to the chat.
+  await page.getByLabel('Message').fill('half-written prompt');
+  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
+  await expect(page.getByTestId('panel-node')).toBeVisible();
+  await page
+    .getByRole('treeitem', { level: 2 })
+    .filter({ hasText: 'Chat' })
+    .getByRole('button', { name: /Chat/ })
+    .click();
+  await expect(page.getByLabel('Message')).toHaveValue('half-written prompt');
 });
