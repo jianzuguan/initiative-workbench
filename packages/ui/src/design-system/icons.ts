@@ -16,6 +16,7 @@ export {
   FolderPlus as AddRepo,
   FolderTree as NewNode,
   FolderX as CloseWorkspace,
+  Gauge as ContextWindow,
   GitBranch as Branch,
   GitBranchPlus as AddWorktree,
   GitFork as Fork,

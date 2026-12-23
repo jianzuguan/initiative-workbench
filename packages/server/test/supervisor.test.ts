@@ -32,6 +32,7 @@ describe('SessionSupervisor with the fake engine', () => {
       'text',
       'final',
       'status',
+      'context',
     ]);
     expect(seen.map((e) => e.seq)).toEqual(types.map((_, i) => i + 1));
     expect(statuses).toContain('working');

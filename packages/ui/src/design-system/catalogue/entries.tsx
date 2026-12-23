@@ -304,16 +304,17 @@ export const entries: Entry[] = [
   {
     name: 'SessionPlace',
     description:
-      'Where a session works, shown under the prompt box: Claude session id, folder (cut from the start) and git branch.',
+      'Where a session works, shown under the prompt box: folder (cut from the start), git branch, how full the context window is, and Claude session id.',
     render: () => (
       <span className="flex flex-col gap-2">
         <SessionPlace
           sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90"
           folder="/home/zo/.local/share/initiative-workbench/worktrees/initiative-workbench-1a2b3c4d/feature/chat-header"
           branch="feature/chat-header"
+          context="45k / 200k · 23%"
         />
-        <SessionPlace sessionId={null} folder="/home/zo/projects/app" branch="detached at 1a2b3c4" />
-        <SessionPlace sessionId={null} folder="/home/zo/notes" branch={null} />
+        <SessionPlace sessionId={null} folder="/home/zo/projects/app" branch="detached at 1a2b3c4" context={null} />
+        <SessionPlace sessionId={null} folder="/home/zo/notes" branch={null} context={null} />
       </span>
     ),
   },
@@ -577,7 +578,12 @@ export const entries: Entry[] = [
           <PromptBox
             end={<PromptBox.Action action="stop" />}
             below={
-              <SessionPlace sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90" folder="/home/zo/code/app" branch="main" />
+              <SessionPlace
+                sessionId="8f3c2a91-5d7e-4b0a-9c1f-2e6d4a7b8c90"
+                folder="/home/zo/code/app"
+                branch="main"
+                context="12k / 200k · 6%"
+              />
             }
           >
             <PromptBox.Input aria-label="Running example" defaultValue="Something to send next" />

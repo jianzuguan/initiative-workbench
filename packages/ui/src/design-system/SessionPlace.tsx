@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { cn } from './cn.ts';
-import { Branch, SessionId, WorkingFolder } from './icons.ts';
+import { Branch, ContextWindow, SessionId, WorkingFolder } from './icons.ts';
 import { Tooltip } from './Tooltip.tsx';
 
 type Props = {
@@ -10,17 +10,18 @@ type Props = {
   folder: string;
   /** The branch, or what stands in for one ("detached at 1a2b3c4"); null outside git; undefined while loading. */
   branch: string | null | undefined;
+  /** How full the context window is ("45k / 200k · 23%"); null until a turn has reported it. */
+  context: string | null;
 };
 
 /**
- * Where a session is working: its Claude session id, folder and git branch, in a quiet row under
- * the prompt box. Long values are cut with an ellipsis (the folder from its start); hover for the whole value, and one click
+ * Where a session is working, in a quiet row under the prompt box, in this order: folder, git
+ * branch, how full its context window is, and its Claude session id. Long values are cut with an ellipsis (the folder from its start); hover for the whole value, and one click
  * selects it for copying.
  */
-export function SessionPlace({ sessionId, folder, branch }: Props) {
+export function SessionPlace({ sessionId, folder, branch, context }: Props) {
   return (
     <dl className="m-0 flex min-w-0 items-center gap-3 text-xs" data-testid="session-place">
-      <Item icon={SessionId} label="Claude session" value={sessionId} empty="not started" testId="session-place-id" />
       <Item icon={WorkingFolder} label="Folder" value={folder} empty="" testId="session-place-folder" size="wide" />
       <Item
         size="keep"
@@ -30,6 +31,15 @@ export function SessionPlace({ sessionId, folder, branch }: Props) {
         empty="not a git repo"
         testId="session-place-branch"
       />
+      <Item
+        size="keep"
+        icon={ContextWindow}
+        label="Context window"
+        value={context}
+        empty="no turns yet"
+        testId="session-place-context"
+      />
+      <Item icon={SessionId} label="Claude session" value={sessionId} empty="not started" testId="session-place-id" />
     </dl>
   );
 }
