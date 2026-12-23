@@ -15,6 +15,7 @@ import { ServersButton } from './servers/ServersButton.tsx';
 import { SettingsButton } from './settings/SettingsButton.tsx';
 import { SignIn } from './signin/SignIn.tsx';
 import { TerminalPane } from './terminal/TerminalPane.tsx';
+import { ThemeProvider } from './theme/ThemeProvider.tsx';
 import { NodeStartPanel } from './tree/NodeStart.tsx';
 import { TreePanel } from './tree/TreePanel.tsx';
 import { VocabularyButton } from './voice/VocabularyButton.tsx';
@@ -31,9 +32,11 @@ export function App() {
   // is down fails fast, and then the workbench opens showing it is reconnecting.
   if (health.isPending && health.failureCount === 0) return null;
   return (
-    <LiveProvider>
-      <Shell />
-    </LiveProvider>
+    <ThemeProvider>
+      <LiveProvider>
+        <Shell />
+      </LiveProvider>
+    </ThemeProvider>
   );
 }
 

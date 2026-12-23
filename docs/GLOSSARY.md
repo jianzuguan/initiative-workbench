@@ -97,3 +97,13 @@ _Avoid_: Note, todo
 **Template**:
 A saved prompt that can be put into a **Chat**'s message box with one click or a hotkey.
 _Avoid_: Quick action, snippet, macro
+
+### Look
+
+**Mode**:
+Whether the workbench is light or dark: **Light**, **Dark**, or **System**, which follows the computer.
+_Avoid_: Theme (that is the colours), appearance, colour scheme
+
+**Theme**:
+A named set of colours for one of light or dark. Settings holds one for each; the built-in one is called Workbench.
+_Avoid_: Skin, palette, style
