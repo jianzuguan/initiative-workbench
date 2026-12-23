@@ -207,7 +207,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
             disabled={newSession.isPending}
             onClick={() => addSession({})}
           >
-            <Icons.Plus size={14} />
+            <Icons.NewChat size={14} />
           </Button>
           <Button
             variant="ghost"
@@ -379,7 +379,7 @@ function RowActions({
   onCollapseOthers(): void;
 }) {
   const newNode = { label: 'New node', icon: <Icons.NewNode size={14} />, onSelect: onNode, disabled: busy };
-  const newChat = { label: 'New chat', icon: <Icons.Plus size={14} />, onSelect: () => onChat(), disabled: busy };
+  const newChat = { label: 'New chat', icon: <Icons.NewChat size={14} />, onSelect: () => onChat(), disabled: busy };
   const newTerminal = {
     label: 'New terminal',
     icon: <Icons.Terminal size={14} />,
