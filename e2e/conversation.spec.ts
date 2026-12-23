@@ -66,3 +66,33 @@ test('a branch opens under its session with the conversation so far, and can be 
   await page.getByRole('button', { name: 'Archive chat (branch)' }).click();
   await expect(branch).toHaveCount(0);
 });
+
+test('Fork from here on an earlier turn opens a fork holding the conversation up to that turn', async ({
+  page,
+  server,
+}) => {
+  await createSession(server.url, 'chat');
+  await openSession(page, 'chat');
+  await send(page, 'hello');
+  await expect(page.getByTestId('final-answer').getByText('You said: hello')).toBeVisible();
+  await send(page, 'second');
+  await expect(page.getByTestId('final-answer').getByText('You said: second')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fork from here' })).toHaveCount(2);
+  await page.screenshot({ path: join(shots, 'fork-from-here-before.png') });
+  await page.getByRole('button', { name: 'Fork from here' }).first().click();
+  const fork = page.getByRole('treeitem').filter({ hasText: 'chat (branch)' });
+  await expect(fork).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('final-answer').getByText('You said: hello')).toBeVisible();
+  await expect(page.getByText('You said: second')).toHaveCount(0);
+  // The fork carries on from that turn as a conversation of its own.
+  await send(page, 'another way');
+  await expect(page.getByTestId('final-answer').getByText('You said: another way')).toBeVisible();
+  await expect(page.getByTestId('final-answer')).toHaveCount(2);
+  await page.screenshot({ path: join(shots, 'fork-from-here-after.png') });
+  // The fork's first turn is inherited from the chat it came from, and can be forked from too.
+  await page.getByRole('button', { name: 'Fork from here' }).first().click();
+  const forkOfFork = page.getByRole('treeitem').filter({ hasText: 'chat (branch) (branch)' });
+  await expect(forkOfFork).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('final-answer')).toHaveCount(1);
+  await expect(page.getByTestId('final-answer').getByText('You said: hello')).toBeVisible();
+});

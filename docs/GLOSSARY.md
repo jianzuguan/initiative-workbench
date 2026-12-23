@@ -39,7 +39,7 @@ The name a **Generic node** gets when it is created, such as "New node", kept un
 _Avoid_: Default name, temporary title
 
 **Fork**:
-A **Chat** copied from another chat at its latest turn, shown nested under it. A fork is either kept or an **Aside**.
+A **Chat** copied from another chat at its latest turn, or at an earlier finished turn with **Fork from here**, shown nested under it. A fork is either kept or an **Aside**.
 _Avoid_: Branch (that word is kept for git), clone
 
 **Aside**:

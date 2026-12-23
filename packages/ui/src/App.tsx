@@ -58,7 +58,7 @@ function Shell() {
       <Workbench
         tree={<TreePanel selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel onOpen={setSelectedId} />}
-        conversation={<ConversationPanel sessionId={selectedId} />}
+        conversation={<ConversationPanel sessionId={selectedId} onSelect={setSelectedId} />}
         composer={<Composer sessionId={selectedId} />}
         terminal={
           selected?.kind === 'terminal' ? (

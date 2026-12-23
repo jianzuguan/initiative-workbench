@@ -70,13 +70,11 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   );
   const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq), terminals);
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
-    onEvents: (events) => {
+    onEvents: (events, session) => {
       hub.broadcastEvents(events);
-      const sessionId = events[0]?.sessionId;
-      if (!sessionId) return;
-      const research = getSession(deps.db, sessionId)?.kind === 'research';
+      const research = session.kind === 'research';
       const changes = withoutResearchReview(events.flatMap(inboxChanges), research);
-      const changed = applyInboxChanges(deps.db, sessionId, changes, new Date().toISOString());
+      const changed = applyInboxChanges(deps.db, session.id, changes, new Date().toISOString());
       // A research session's progress shows on the card of the item it is researching.
       const reported = research && events.some((e) => e.body.type === 'final' || e.body.type === 'status');
       if (changed || reported) hub.broadcastInbox();
@@ -121,7 +119,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),
-      fork: (engineSessionId) => deps.engine.fork(engineSessionId),
+      fork: (engineSessionId, options) => deps.engine.fork(engineSessionId, options),
       killTerminal: (sessionId) => terminals.kill(sessionId),
       git: deps.git ?? runGit,
       onSessionCreated: (session) => {
