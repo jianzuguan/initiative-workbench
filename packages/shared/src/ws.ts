@@ -6,7 +6,7 @@ import { StoredEvent } from './events.ts';
 export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('subscribe'), sessionId: z.string(), afterSeq: z.number().int().nonnegative() }),
   z.object({ type: z.literal('unsubscribe'), sessionId: z.string() }),
-  /** Keystrokes for a terminal session's shell. */
+  /** Keystrokes for a terminal's shell. */
   z.object({ type: z.literal('terminal_input'), sessionId: z.string(), data: z.string().max(65_536) }),
   z.object({
     type: z.literal('terminal_resize'),

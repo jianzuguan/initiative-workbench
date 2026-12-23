@@ -64,12 +64,12 @@ describe('shared contract', () => {
       status: 'idle',
       createdAt: 'now',
       forkedFromSeq: null,
-      parentId: null,
+      forkedFromId: null,
       workItemId: null,
       kind: 'main',
       archivedAt: null,
-      order: 0,
       view: 'chat',
+      hasConversation: true,
     };
     expect(ServerMessage.parse({ type: 'session', session })).toEqual({ type: 'session', session });
     expect(StoredEvent.safeParse({ ...event, seq: undefined }).success).toBe(false);
@@ -100,23 +100,25 @@ describe('shared contract', () => {
     const tree = {
       nodes: [
         {
-          kind: 'node',
           node: node('a', null),
+          session: null,
           counts,
           workItems: [],
-          children: [{ kind: 'node', node: node('b', 'a'), counts, workItems: [], children: [] }],
+          children: [{ node: node('b', 'a'), session: null, counts, workItems: [], children: [] }],
         },
       ],
-      unsorted: { counts, sessions: [] },
     };
     expect(Tree.parse(JSON.parse(JSON.stringify(tree)))).toEqual(tree);
-    expect(Tree.safeParse({ ...tree, unsorted: { counts: {}, sessions: [] } }).success).toBe(false);
+    expect(Tree.safeParse({ nodes: [{ ...tree.nodes[0], counts: {} }] }).success).toBe(false);
   });
 
   it('validates move requests and create-session placement', () => {
-    expect(MoveRequest.safeParse({ kind: 'session', id: 's', parentId: null, index: 0 }).success).toBe(true);
-    expect(MoveRequest.safeParse({ kind: 'repo', id: 's', index: 0 }).success).toBe(false);
+    expect(MoveRequest.safeParse({ id: 's', parentId: null, index: 0 }).success).toBe(true);
+    expect(MoveRequest.safeParse({ id: 's' }).success).toBe(false);
     expect(CreateSessionRequest.parse({ title: 't', parentId: 'n' })).toEqual({ title: 't', parentId: 'n' });
+    expect(CreateSessionRequest.parse({ nodeId: 'n', view: 'terminal' })).toEqual({ nodeId: 'n', view: 'terminal' });
+    // Either in a node that exists or in a new one, not both.
+    expect(CreateSessionRequest.safeParse({ nodeId: 'n', title: 't' }).success).toBe(false);
   });
 });
 

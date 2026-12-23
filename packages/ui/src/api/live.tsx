@@ -20,7 +20,7 @@ type Live = {
   /** Events and drafts per session. Read through `useSessionEvents` and `useDraft`. */
   store: LiveStore;
   subscribe(sessionId: string): void;
-  /** A terminal session's screen, for `TerminalScreen`. */
+  /** A terminal's screen, for `TerminalScreen`. */
   terminal(sessionId: string): TerminalSource & { input(data: string): void; resize(cols: number, rows: number): void };
 };
 

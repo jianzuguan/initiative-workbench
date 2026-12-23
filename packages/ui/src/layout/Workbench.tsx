@@ -6,7 +6,7 @@ type Props = {
   inbox: ReactNode;
   conversation: ReactNode;
   composer: ReactNode;
-  /** Shown instead of the conversation and composer, which unmount: a terminal, or a chat in its terminal view. */
+  /** Shown instead of the conversation and composer, which unmount: a terminal. */
   main?: ReactNode;
   /**
    * Shown instead of the conversation and composer while they stay mounted, hidden, so an unsent prompt or a voice

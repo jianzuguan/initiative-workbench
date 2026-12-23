@@ -34,11 +34,11 @@ function setup(values: Partial<Session> = {}) {
   return { db, supervisor, events, sessions, typed };
 }
 
-describe('a chat’s terminal view', () => {
+describe('turning a chat into a terminal and back', () => {
   it('opens on a new chat: no conversation yet, so nothing is marked as already seen', async () => {
     const { db, supervisor, sessions } = setup();
     const opened = await supervisor.openTerminal();
-    expect(opened.view).toBe('terminal');
+    expect(opened).toMatchObject({ view: 'terminal', hasConversation: true });
     expect(getTerminalMark(db, 's1')).toBe('');
     expect(sessions.at(-1)?.view).toBe('terminal');
     // Opening it again changes nothing.
@@ -81,17 +81,15 @@ describe('a chat’s terminal view', () => {
     expect(events).toEqual([]);
   });
 
-  it('refuses to open while a turn is running, and for a terminal node', async () => {
+  it('refuses to open while a turn is running', async () => {
     const busy = setup({ status: 'working' });
     await expect(busy.supervisor.openTerminal()).rejects.toBeInstanceOf(SessionBusy);
-    const shell = setup({ kind: 'terminal' });
-    await expect(shell.supervisor.openTerminal()).rejects.toThrow('A terminal has no chat view');
   });
 
   it('refuses to send from the chat while the terminal has the conversation', async () => {
     const { supervisor, db } = setup();
     await supervisor.openTerminal();
-    await expect(supervisor.send('hi')).rejects.toThrow('Switch back to the chat view');
+    await expect(supervisor.send('hi')).rejects.toThrow('Turn the terminal into a chat');
     expect(listEvents(db, 's1', 0)).toEqual([]);
   });
 
@@ -107,6 +105,48 @@ describe('a chat’s terminal view', () => {
     await supervisor.send('second');
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(getSession(db, 's1')?.engineSessionId).toBe('fake-s1');
+  });
+});
+
+describe('Claude Code run in a terminal', () => {
+  const terminal = { view: 'terminal', engine: 'shell', cwd: '/home' } as const;
+
+  it('gives the terminal its session id and folder, so it can become a chat with all of it', async () => {
+    const { db, supervisor, sessions, events, typed } = setup(terminal);
+    expect(getSession(db, 's1')?.hasConversation).toBe(false);
+    supervisor.followTerminal({ id: 'conv', cwd: '/home/app' });
+    expect(sessions.at(-1)).toMatchObject({
+      view: 'terminal',
+      engineSessionId: 'conv',
+      engine: 'fake',
+      cwd: '/home/app',
+      hasConversation: true,
+    });
+    // Every prompt reports it again.
+    supervisor.followTerminal({ id: 'conv', cwd: '/home/app' });
+    expect(sessions).toHaveLength(1);
+    typed('conv', ['u1', 'user', 'hello'], ['a1', 'assistant', 'hi']);
+    expect(await supervisor.closeTerminal()).toMatchObject({ view: 'chat', engineSessionId: 'conv' });
+    expect(events.map((e) => e.body.type)).toEqual(['user_message', 'text', 'final']);
+  });
+
+  it('follows it to another conversation, all of which is new to the chat', async () => {
+    const { db, supervisor, events, typed } = setup({ engineSessionId: 'one', engine: 'fake' });
+    typed('one', ['u1', 'user', 'earlier']);
+    await supervisor.openTerminal();
+    supervisor.followTerminal({ id: 'one', cwd: '/work' });
+    expect(getTerminalMark(db, 's1')).toBe('u1');
+    supervisor.followTerminal({ id: 'two', cwd: '/work' });
+    expect(getTerminalMark(db, 's1')).toBe('');
+    typed('two', ['u2', 'user', 'after clear']);
+    await supervisor.closeTerminal();
+    expect(events.map((e) => e.body.type === 'user_message' && e.body.text).filter(Boolean)).toEqual(['after clear']);
+  });
+
+  it('is ignored once the node is a chat', () => {
+    const { supervisor, sessions } = setup();
+    supervisor.followTerminal({ id: 'late', cwd: '/x' });
+    expect(sessions).toEqual([]);
   });
 });
 

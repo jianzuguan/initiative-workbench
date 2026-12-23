@@ -10,7 +10,8 @@ import {
   resolveInboxItem,
   snoozeInboxItem,
 } from '../src/store/inbox.ts';
-import { createSession, updateSession } from '../src/store/sessions.ts';
+import { updateNode } from '../src/store/nodes.ts';
+import { createSession } from '../src/store/sessions.ts';
 
 function setup() {
   const db = openDb(':memory:');
@@ -153,7 +154,7 @@ describe('inbox store', () => {
     const { db, apply, review } = setup();
     apply('s', review('s'));
     apply('o', review('o'));
-    updateSession(db, 'o', { archivedAt: 'then' });
+    updateNode(db, 'o', { archivedAt: 'then' });
     expect(listInbox(db, 't').map((i) => i.sessionId)).toEqual(['s']);
   });
 });

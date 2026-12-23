@@ -59,11 +59,12 @@ test('a branch opens under its session with the conversation so far, and can be 
   await page.getByRole('button', { name: 'Branch chat' }).click();
   const branch = page.getByRole('treeitem').filter({ hasText: 'chat (branch)' });
   await expect(branch).toHaveAttribute('aria-selected', 'true');
-  await expect(branch).toHaveAttribute('aria-level', '3');
+  await expect(branch).toHaveAttribute('aria-level', '2');
   await expect(page.getByTestId('final-answer').getByText('You said: hello')).toBeVisible();
   await page.screenshot({ path: join(shots, 'branch.png') });
   await branch.hover();
-  await page.getByRole('button', { name: 'Archive chat (branch)' }).click();
+  await page.getByRole('button', { name: 'More actions for chat (branch)' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
   await expect(branch).toHaveCount(0);
 });
 

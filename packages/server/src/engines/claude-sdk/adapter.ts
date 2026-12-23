@@ -51,7 +51,7 @@ export function createClaudeSdkEngine(opts: {
   /** Runs Claude Code's own commands (`auth status`, `auth login`); defaults to the SDK's binary. */
   runClaude?: RunClaude;
   getSessionMessages?: MessagesFn;
-  /** The Claude Code binary a terminal view runs; defaults to the SDK's own. */
+  /** The Claude Code binary terminals run when the user has none installed; defaults to the SDK's own. */
   binary?: () => string;
 }): EngineAdapter {
   const query = opts.query ?? sdkQuery;
@@ -84,16 +84,18 @@ export function createClaudeSdkEngine(opts: {
     },
     // Read the same way as a fork: in this process, from the transcript Claude Code saved.
     history,
-    // The terminal view runs the same Claude Code binary as the sessions, with the same environment,
-    // so it reads the same login and writes the same transcript.
-    async cli(conversation) {
+    // In a terminal, `claude` is the user's own install, or else the binary the sessions run. Either reads the
+    // same login and writes the same transcripts.
+    cli: {
+      installed: 'claude',
+      file: (opts.binary ?? claudeBinary)(),
+      args: [],
+      // As for the sessions: in oauth mode a stray API key would silently win over the subscription.
+      unsetEnv: opts.authMode === 'oauth' ? ['ANTHROPIC_API_KEY'] : [],
+    },
+    async cliArgs(conversation) {
       const exists = (await history(conversation)).length > 0;
-      return {
-        name: 'Claude Code',
-        file: (opts.binary ?? claudeBinary)(),
-        args: exists ? ['--resume', conversation.id] : ['--session-id', conversation.id],
-        env: sessionEnv(),
-      };
+      return [exists ? '--resume' : '--session-id', conversation.id];
     },
     // Option names checked against the SDK reference (code.claude.com/docs/en/agent-sdk/typescript)
     // and its types: `tools: []` turns off every built-in tool, `settingSources: []` reads no

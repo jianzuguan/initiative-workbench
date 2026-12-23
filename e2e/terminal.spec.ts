@@ -1,4 +1,4 @@
-// A terminal node runs a real shell in its folder.
+// A terminal runs a real shell in its folder.
 import { join } from 'node:path';
 import { expect, shots, test } from './fixtures.ts';
 

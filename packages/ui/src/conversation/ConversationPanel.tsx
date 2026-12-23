@@ -41,7 +41,6 @@ export function ConversationPanel({ sessionId, onSelect }: Props) {
     },
   });
   const canFork =
-    session?.kind !== 'terminal' &&
     session?.view !== 'terminal' &&
     !session?.archivedAt &&
     !TURN_IN_FLIGHT.has(session?.status ?? '') &&
@@ -56,11 +55,7 @@ export function ConversationPanel({ sessionId, onSelect }: Props) {
   }, [lastKey]);
 
   return (
-    <Panel
-      title="Conversation"
-      testId="panel-conversation"
-      actions={session && session.kind !== 'terminal' && <ChatViewSwitch session={session} />}
-    >
+    <Panel title="Conversation" testId="panel-conversation" actions={session && <ChatViewSwitch session={session} />}>
       {sessionId ? (
         <Transcript>
           {turns.map((turn) => (

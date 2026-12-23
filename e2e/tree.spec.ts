@@ -1,9 +1,12 @@
-// The tree: generic nodes nested in nodes and chats, chats and terminals under any node, drag and
-// drop, repos, git branches on a node, and worktrees.
+// The tree: nodes nested in nodes, each holding a chat, a terminal or nothing yet, drag and drop, repos, git branches on a node, and worktrees.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Page } from '@playwright/test';
 import { createSession, expect, shots, test } from './fixtures.ts';
+
+const row = (page: Page, name: string | RegExp) =>
+  page.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) });
 
 test('the shell shows four panels, the tree above the inbox', async ({ page }) => {
   await page.goto('/');
@@ -18,7 +21,7 @@ test('the shell shows four panels, the tree above the inbox', async ({ page }) =
   expect(Math.abs((inbox?.x ?? 0) - (tree?.x ?? 1e6))).toBeLessThan(2);
 });
 
-test('the title bar starts a node at the top, and a chat or a terminal in Unsorted', async ({ page }) => {
+test('the title bar starts a node, a chat or a terminal', async ({ page }) => {
   await page.goto('/');
   const panel = page.getByTestId('panel-tree');
   // Three buttons and nothing else (the tree is empty, so no row buttons yet).
@@ -26,10 +29,8 @@ test('the title bar starts a node at the top, and a chat or a terminal in Unsort
 
   await panel.getByRole('button', { name: 'New chat', exact: true }).click();
   await panel.getByRole('button', { name: 'New terminal', exact: true }).click();
-  const unsorted = page.getByRole('treeitem', { name: 'Unsorted' });
-  await expect(unsorted).toHaveAttribute('aria-level', '1');
-  await expect(page.getByRole('treeitem', { level: 2 }).filter({ hasText: 'Chat' })).toBeVisible();
-  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
+  await expect(page.getByRole('treeitem', { level: 1 }).filter({ hasText: 'Chat' })).toBeVisible();
+  await expect(page.getByRole('treeitem', { level: 1, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
 
   await panel.getByRole('button', { name: 'New node', exact: true }).click();
   await page.getByLabel('Name for New node').press('Enter');
@@ -98,7 +99,7 @@ test('the row menu stays put while the pointer moves into it', async ({ page }) 
   await expect(more).toBeHidden();
 });
 
-test('chats and terminals go under any node, and a chat can hold nodes', async ({ page, server }) => {
+test('anything nests under anything, by button or by dragging onto it, empty or not', async ({ page, server }) => {
   await createSession(server.url, 'loose');
   await page.goto('/');
   await page.getByRole('button', { name: 'New node', exact: true }).click();
@@ -115,18 +116,24 @@ test('chats and terminals go under any node, and a chat can hold nodes', async (
   await page.getByRole('menuitem', { name: 'New terminal' }).click();
   await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
 
-  // Drag the API-made chat out of Unsorted into the node; Unsorted disappears once empty.
-  const loose = page.getByRole('treeitem').filter({ has: page.getByText('loose', { exact: true }) });
+  // Drag the API-made chat from the top level into the node.
+  const loose = row(page, 'loose');
   await loose.dragTo(work);
-  await expect(page.getByRole('treeitem', { name: 'Unsorted' })).toHaveCount(0);
   await expect(loose).toHaveAttribute('aria-level', '2');
 
   await loose.hover();
-  await page.getByRole('button', { name: 'More actions for loose' }).click();
-  await page.getByRole('menuitem', { name: 'New node' }).click();
+  await page.getByRole('button', { name: 'New node in loose' }).click();
   await page.getByLabel('Name for New node').fill('Under the chat');
   await page.getByLabel('Name for New node').press('Enter');
-  await expect(page.getByRole('treeitem').filter({ hasText: 'Under the chat' })).toHaveAttribute('aria-level', '3');
+  await expect(row(page, 'Under the chat')).toHaveAttribute('aria-level', '3');
+
+  // A terminal with nothing under it takes a node dropped on it too.
+  const terminal = row(page, /^Terminal /);
+  await expect(terminal.getByRole('button', { name: /Collapse|Expand/ })).toHaveCount(0);
+  await row(page, 'Under the chat').dragTo(terminal);
+  await expect(terminal).toHaveAttribute('aria-expanded', 'true');
+  await expect(loose.getByRole('button', { name: /Collapse|Expand/ })).toHaveCount(0);
+  await page.getByTestId('panel-tree').screenshot({ path: join(shots, 'nesting.png') });
 });
 
 test('a node holds a git branch with its own worktree', async ({ page, server }) => {
@@ -199,50 +206,90 @@ test('clicking a node shows large buttons to start a chat or a terminal in it', 
   await page.mouse.move(0, 0);
   await page.screenshot({ path: join(shots, 'node-start.png') });
 
-  // Start a terminal: it goes under the node and opens.
-  await choices.getByRole('button', { name: /Start a terminal/ }).click();
-  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
-  await expect(page.getByTestId('panel-terminal')).toBeVisible();
-  await expect(launch).toHaveAttribute('aria-selected', 'false');
-
-  // Collapse the node, pick it again and start a chat: the node opens so the new chat's row shows, and the
-  // keyboard lands in the prompt box.
-  await launch.getByRole('button', { name: 'Collapse' }).click();
-  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
-  await page.getByRole('button', { name: /Start a chat/ }).click();
-  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Chat' })).toBeVisible();
-  await expect(launch).toHaveAttribute('aria-expanded', 'true');
+  // Give it a child, then start a chat: it opens in Launch itself, which keeps its name and child, and the keyboard
+  // lands in the prompt box.
+  await launch.hover();
+  await page.getByRole('button', { name: 'New node in Launch' }).click();
+  await page.getByLabel('Name for New node').fill('Press kit');
+  await page.getByLabel('Name for New node').press('Enter');
+  await expect(row(page, 'Press kit')).toHaveAttribute('aria-level', '2');
+  await choices.getByRole('button', { name: /Start a chat/ }).click();
   await expect(page.getByTestId('panel-conversation')).toBeVisible();
   await expect(page.getByLabel('Message')).toBeFocused();
+  await expect(launch).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('treeitem')).toHaveText([/Launch/, /Press kit/]);
 
-  // An unsent prompt survives picking the node and coming back to the chat.
-  await page.getByLabel('Message').fill('half-written prompt');
+  // The child holds a terminal in the same way.
+  const kit = row(page, 'Press kit');
+  await kit.getByRole('button', { name: 'Press kit', exact: true }).click();
+  await page.getByRole('button', { name: /Start a terminal/ }).click();
+  await expect(page.getByTestId('panel-terminal').getByRole('heading', { name: 'Press kit' })).toBeVisible();
+  await kit.getByTestId('tree-row-icon').hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Terminal');
+  await page.screenshot({ path: join(shots, 'node-as-terminal.png') });
+
+  // An unsent prompt survives picking an empty node and coming back to the chat.
   await launch.getByRole('button', { name: 'Launch', exact: true }).click();
+  await page.getByLabel('Message').fill('half-written prompt');
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').fill('Empty');
+  await page.getByLabel('Name for New node').press('Enter');
+  await row(page, 'Empty').getByRole('button', { name: 'Empty', exact: true }).click();
   await expect(page.getByTestId('panel-node')).toBeVisible();
-  await page
-    .getByRole('treeitem', { level: 2 })
-    .filter({ hasText: 'Chat' })
-    .getByRole('button', { name: /Chat/ })
-    .click();
+  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
   await expect(page.getByLabel('Message')).toHaveValue('half-written prompt');
 
-  // Send it, so the finished turn waits in the inbox, then start a terminal from the node. Opening the chat from the
-  // inbox doesn't pull the keyboard into the prompt box again: only a chat just started does that.
+  // Send it, so the finished turn waits in the inbox. Opening the chat from there doesn't pull the keyboard into the
+  // prompt box again: only a chat just started does that.
   await page.getByRole('button', { name: 'Send' }).click();
   const review = page.getByTestId('panel-inbox').getByTestId('inbox-review');
   await expect(review).toHaveCount(1);
-  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
-  await page.getByRole('button', { name: /Start a terminal/ }).click();
+  await kit.getByRole('button', { name: 'Press kit', exact: true }).click();
   await expect(page.getByTestId('panel-terminal')).toBeVisible();
   await review.getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByLabel('Message')).toBeVisible();
   await expect(page.getByLabel('Message')).not.toBeFocused();
 
-  // Pick the node, collapse it, and open the same chat from the inbox: the node opens again to show it.
-  await launch.getByRole('button', { name: 'Launch', exact: true }).click();
-  await launch.getByRole('button', { name: 'Collapse' }).click();
-  await expect(launch).toHaveAttribute('aria-expanded', 'false');
+  // Collapse a node over the chat and open the chat from the inbox: the node opens again to show it.
+  await launch.dragTo(row(page, 'Empty'));
+  await expect(launch).toHaveAttribute('aria-level', '2');
+  const empty = row(page, 'Empty');
+  await empty.getByRole('button', { name: 'Empty', exact: true }).click();
+  await empty.getByRole('button', { name: 'Collapse' }).click();
+  await expect(launch).toHaveCount(0);
   await review.getByRole('button', { name: 'Open', exact: true }).click();
-  await expect(launch).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Chat' })).toBeVisible();
+  await expect(launch).toHaveAttribute('aria-selected', 'true');
+});
+
+test('archiving a node asks first when others sit under it, and takes them along', async ({ page }) => {
+  await page.goto('/');
+  for (const name of ['Old plan', 'Lone']) {
+    await page.getByRole('button', { name: 'New node', exact: true }).click();
+    await page.getByLabel('Name for New node').fill(name);
+    await page.getByLabel('Name for New node').press('Enter');
+    await expect(row(page, name)).toBeVisible();
+  }
+  const archive = async (name: string) => {
+    await row(page, name).hover();
+    await page.getByRole('button', { name: `More actions for ${name}` }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
+  };
+  await row(page, 'Old plan').hover();
+  await page.getByRole('button', { name: 'New chat in Old plan' }).click();
+  await expect(page.getByRole('treeitem', { level: 2 })).toHaveCount(1);
+
+  await archive('Old plan');
+  const dialog = page.getByRole('dialog', { name: 'Archive Old plan?' });
+  await expect(dialog.getByText('Everything under it is archived too', { exact: false })).toBeVisible();
+  await page.screenshot({ path: join(shots, 'archive-node.png') });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('treeitem')).toHaveCount(3);
+  await archive('Old plan');
+  await dialog.getByRole('button', { name: 'Archive all' }).click();
+  await expect(page.getByRole('treeitem')).toHaveText([/Lone/]);
+
+  // Nothing under it: archived at once.
+  await archive('Lone');
+  await expect(page.getByRole('treeitem')).toHaveCount(0);
 });
