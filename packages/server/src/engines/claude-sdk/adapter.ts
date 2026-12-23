@@ -208,6 +208,19 @@ export function createClaudeSdkEngine(opts: {
       }
 
       const q = query({ prompt: queue.messages, options });
+      // After each turn: how full the context window is. `summary` answers from the last response's
+      // usage and local estimates, with no extra API calls. A failure only means no meter this turn.
+      const reportContext = async () => {
+        try {
+          const usage = await q.getContextUsage({ detail: 'summary' });
+          if (ended) return;
+          emit({ contextUsage: usage }, [
+            { type: 'context', usedTokens: usage.totalTokens, maxTokens: usage.rawMaxTokens },
+          ]);
+        } catch {
+          // Older Claude Code builds don't answer this request.
+        }
+      };
 
       const reader = (async () => {
         try {
@@ -230,6 +243,7 @@ export function createClaudeSdkEngine(opts: {
                 .map((body) => (body.type === 'final' ? { ...body, result: 'interrupted' as const } : body));
             }
             emit(message, bodies);
+            if (message.type === 'result') void reportContext();
           }
         } catch (error) {
           const text = error instanceof Error ? error.message : String(error);

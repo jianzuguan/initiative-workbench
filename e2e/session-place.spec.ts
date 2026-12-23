@@ -1,4 +1,4 @@
-// Under the prompt box: the row that shows where a session works: its Claude session id, folder and git branch.
+// Under the prompt box: the row that shows where a session works: its folder, git branch, context window and Claude session id.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -35,7 +35,7 @@ async function send(page: Page, text: string) {
   await expect(page.getByTestId('final-answer').getByText(`You said: ${text}`)).toBeVisible();
 }
 
-test('shows the folder and branch at once, and the Claude session id once the first message starts it', async ({
+test('shows folder, branch, context window and Claude session id, in that order, filling in as turns finish', async ({
   page,
   server,
 }) => {
@@ -43,12 +43,16 @@ test('shows the folder and branch at once, and the Claude session id once the fi
   await openChat(page);
   // It sits under the prompt box, inside the composer.
   const place = page.getByTestId('panel-composer').getByTestId('session-place');
-  await expect(place.getByTestId('session-place-id')).toHaveText('not started');
+  await expect(place.getByRole('definition')).toHaveText([server.repoDir, 'main', 'no turns yet', 'not started']);
   await expect(place.getByTestId('session-place-folder')).toHaveText(server.repoDir);
   await expect(place.getByTestId('session-place-branch')).toHaveText('main');
+  await expect(place.getByTestId('session-place-context')).toHaveText('no turns yet');
+  await expect(place.getByTestId('session-place-id')).toHaveText('not started');
   await send(page, 'hello');
-  // The fake engine names its sessions `fake-<workbench id>`.
-  await expect(place.getByTestId('session-place-id')).toHaveText(`fake-${id}`);
+  // The fake engine names its sessions `fake-<workbench id>`, and each turn fills 12k of a 200k window.
+  await expect(place.getByRole('definition')).toHaveText([server.repoDir, 'main', '12k / 200k · 6%', `fake-${id}`]);
+  await send(page, 'again');
+  await expect(place.getByTestId('session-place-context')).toHaveText('24k / 200k · 12%');
   await page.getByTestId('panel-composer').screenshot({ path: join(shots, 'session-place.png') });
 });
 

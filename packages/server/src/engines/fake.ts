@@ -11,6 +11,8 @@ import type { AnswerPayload, EngineAdapter, EngineBatch, EngineSession, Transcri
  */
 /** The most steps the live draft of one answer takes. */
 export const DRAFT_STEPS = 6;
+/** How many context-window tokens each fake turn adds. */
+export const FAKE_CONTEXT_PER_TURN = 12_000;
 
 /**
  * `transcripts`: the folder the fake command line (`fake-cli.ts`) saves its conversations in, so a
@@ -146,6 +148,10 @@ export function createFakeEngine(options: { delayMs?: number; transcripts?: stri
           emit({ kind: 'assistant', turn }, [{ type: 'text', messageId: `m${n}b`, text: answer, fromSubagent: false }]);
           emit({ kind: 'result', turn }, [{ type: 'final', result: 'success', durationMs: 0 }]);
           emit({ kind: 'idle' }, [{ type: 'status', status: 'idle' }]);
+          // As Claude Code reports after a turn: each fake turn fills 12,000 more of a 200,000 window.
+          emit({ kind: 'context', turn }, [
+            { type: 'context', usedTokens: FAKE_CONTEXT_PER_TURN * turn, maxTokens: 200_000 },
+          ]);
         },
         async interrupt() {
           interrupted = true;

@@ -13,7 +13,15 @@ function fakeQuery() {
   const outbox: SDKMessage[] = [];
   let wake: (() => void) | undefined;
   let closed = false;
-  const calls = { interrupt: vi.fn(async () => {}), setPermissionMode: vi.fn(async () => {}), close: vi.fn() };
+  const calls = {
+    interrupt: vi.fn(async () => {}),
+    setPermissionMode: vi.fn(async () => {}),
+    close: vi.fn(),
+    // Like an older Claude Code that doesn't answer the request, unless a test says otherwise.
+    getContextUsage: vi.fn(async (_opts?: { detail?: string }): Promise<unknown> => {
+      throw new Error('unsupported');
+    }),
+  };
 
   const query = ((args: { prompt: AsyncIterable<SDKUserMessage>; options: Options }) => {
     options = args.options;
@@ -32,6 +40,7 @@ function fakeQuery() {
     return Object.assign(messages(), {
       interrupt: calls.interrupt,
       setPermissionMode: calls.setPermissionMode,
+      getContextUsage: calls.getContextUsage,
       close: () => {
         calls.close();
         closed = true;
@@ -82,6 +91,76 @@ async function start(overrides: Partial<SessionSpec> = {}, env: NodeJS.ProcessEn
   const bodies = () => batches.flatMap((batch) => batch.bodies);
   return { fake, batches, bodies, drafts, session };
 }
+
+const success = {
+  type: 'result',
+  subtype: 'success',
+  result: 'done',
+  duration_ms: 1,
+  total_cost_usd: 0,
+  uuid: 'r',
+  session_id: 's',
+};
+
+describe('claude-sdk adapter: context window', () => {
+  it('reports how full the context window is after each turn, from the summary (no API calls)', async () => {
+    const { fake, bodies, session } = await start();
+    fake.calls.getContextUsage.mockResolvedValue({
+      totalTokens: 45_000,
+      maxTokens: 167_000,
+      rawMaxTokens: 200_000,
+      percentage: 23,
+    });
+    await session.send('hi');
+    fake.emit(success);
+    await tick();
+    await tick();
+    expect(fake.calls.getContextUsage).toHaveBeenCalledWith({ detail: 'summary' });
+    const context = bodies().filter((body) => body.type === 'context');
+    expect(context).toEqual([{ type: 'context', usedTokens: 45_000, maxTokens: 200_000 }]);
+    // It comes after the turn's result.
+    const types = bodies().map((body) => body.type);
+    expect(types.indexOf('context')).toBeGreaterThan(types.indexOf('final'));
+    await session.stop();
+  });
+
+  it('asks only after a result, and reports nothing when Claude Code cannot answer', async () => {
+    const { fake, bodies, session } = await start();
+    await session.send('hi');
+    fake.emit({
+      type: 'assistant',
+      message: { id: 'm', content: [{ type: 'text', text: 'hello' }] },
+      parent_tool_use_id: null,
+      uuid: 'a',
+      session_id: 's',
+    });
+    await tick();
+    expect(fake.calls.getContextUsage).not.toHaveBeenCalled();
+    fake.emit(success);
+    await tick();
+    await tick();
+    expect(fake.calls.getContextUsage).toHaveBeenCalledOnce();
+    expect(bodies().some((body) => body.type === 'context')).toBe(false);
+    await session.stop();
+  });
+
+  it('drops an answer that arrives after the session ended', async () => {
+    const { fake, bodies, session } = await start();
+    let answer: (value: unknown) => void = () => {};
+    fake.calls.getContextUsage.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await session.send('hi');
+    fake.emit(success);
+    await tick();
+    await session.stop();
+    answer({ totalTokens: 1, maxTokens: 2, rawMaxTokens: 2, percentage: 50 });
+    await tick();
+    expect(bodies().some((body) => body.type === 'context')).toBe(false);
+  });
+});
 
 describe('claude-sdk adapter', () => {
   it('forks a conversation with the SDK without starting a process', async () => {

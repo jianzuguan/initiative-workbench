@@ -14,6 +14,7 @@ export {
   Folder as Node,
   FolderOpen as WorkingFolder,
   FolderX as CloseWorkspace,
+  Gauge as ContextWindow,
   GitBranch as Branch,
   GitBranchPlus as AddWorktree,
   GitFork as Fork,

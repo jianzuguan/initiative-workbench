@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { EngineEventBody } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { createFakeEngine, DRAFT_STEPS } from '../src/engines/fake.ts';
+import { createFakeEngine, DRAFT_STEPS, FAKE_CONTEXT_PER_TURN } from '../src/engines/fake.ts';
 import { transcriptFile } from '../src/engines/fake-cli.ts';
 import type { SessionSpec } from '../src/engines/types.ts';
 
@@ -65,9 +65,11 @@ describe('fake engine', () => {
     const { bodies, drafts } = await run();
     expect(drafts).toEqual(['You', 'You said:', 'You said: hello', 'You said: hello there']);
     expect(bodies.filter((b) => b.type === 'text').at(-1)).toMatchObject({ text: 'You said: hello there' });
-    expect(bodies.slice(-2)).toEqual([
+    expect(bodies.slice(-3)).toEqual([
       { type: 'final', result: 'success', durationMs: 0 },
       { type: 'status', status: 'idle' },
+      // How full the context window is, as Claude Code reports after a turn.
+      { type: 'context', usedTokens: FAKE_CONTEXT_PER_TURN, maxTokens: 200_000 },
     ]);
   });
 
@@ -99,7 +101,11 @@ describe('fake engine', () => {
   it('starts the next turn fresh after an interrupt', async () => {
     const { bodies, session } = await run(2);
     await session.send('again');
-    expect(bodies.at(-2)).toEqual({ type: 'final', result: 'success', durationMs: 0 });
+    expect(bodies.at(-3)).toEqual({ type: 'final', result: 'success', durationMs: 0 });
+    // The window fills with each finished turn; an interrupted one reports nothing.
+    expect(bodies.filter((b) => b.type === 'context')).toEqual([
+      { type: 'context', usedTokens: 2 * FAKE_CONTEXT_PER_TURN, maxTokens: 200_000 },
+    ]);
   });
 });
 
@@ -138,7 +144,7 @@ describe('fake engine permission requests', () => {
       text: 'You said: echo [ask]',
       fromSubagent: false,
     });
-    expect(bodies.at(-2)).toMatchObject({ type: 'final', result: 'success' });
+    expect(bodies.at(-3)).toMatchObject({ type: 'final', result: 'success' });
   });
 
   it('reports a denied tool call', async () => {
