@@ -28,22 +28,20 @@ import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 type Props = { selectedId: string | undefined; onSelect(id: string): void };
 
 /**
- * What still needs typing before it can be added: a repo (at the top) or a git branch under a node.
- * Nodes don't: they are created at once with a placeholder name.
+ * A git branch being named under a node. Nodes don't need this: they are created at once with a placeholder name.
+ * The app has no way to add a repo for now, so "Add branch" only shows once one is registered (over the API).
  */
-type Adding = { kind: 'repo' } | { kind: 'branch'; under: Row };
-
-const placeholder: Record<Adding['kind'], string> = {
-  repo: 'Repo folder, e.g. /home/me/code/app',
-  branch: 'Branch name',
-};
+type Adding = { kind: 'branch'; under: Row };
 
 /** Where a new chat or terminal goes: under a node or session, or (no parent) in Unsorted. */
 type NewSession = { parentId?: string; kind?: 'terminal' };
 
 const STORAGE_KEY = 'iw-tree-collapsed';
 
-/** The tree panel, the left column's top half: nodes, chats and terminals nested in each other, plus Unsorted. */
+/**
+ * The tree panel, the left column's top half: nodes, chats and terminals nested in each other, plus Unsorted. Its
+ * title bar has the three ways to start something: a node at the top level, and a chat or a terminal in Unsorted.
+ */
 export function TreePanel({ selectedId, onSelect }: Props) {
   const queryClient = useQueryClient();
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
@@ -70,14 +68,12 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   });
   const create = useMutation({
     mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
-      if (what.kind === 'repo') return api.createRepo({ path: name });
-      if (!repoId) throw new Error('Add a repo first (the folder button at the top).');
+      if (!repoId) throw new Error('There is no repo to put the branch in.');
       return api.createWorkItem({ nodeId: what.under.id, repoId, branch: name });
     },
-    onSuccess: (_, { what }) => {
+    onSuccess: () => {
       setAdding(undefined);
       refresh();
-      if (what.kind === 'repo') queryClient.invalidateQueries({ queryKey: ['repos'] });
     },
   });
   // Creates the node at once with a placeholder name, then opens that name for renaming.
@@ -154,7 +150,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   const expand = (key: string) => setCollapsed((all) => new Set([...all].filter((k) => k !== key)));
   const startAdding = (what: Adding) => {
     create.reset();
-    if ('under' in what) expand(what.under.key);
+    expand(what.under.key);
     setAdding(what);
   };
   const addNode = (under?: Row) => {
@@ -170,8 +166,8 @@ export function TreePanel({ selectedId, onSelect }: Props) {
     <NameField
       key="adding"
       depth={depth}
-      placeholder={placeholder[what.kind]}
-      repos={what.kind === 'branch' ? (repos.data ?? []) : undefined}
+      placeholder="Branch name"
+      repos={repos.data ?? []}
       busy={create.isPending}
       error={create.error?.message}
       onCancel={() => {
@@ -204,9 +200,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
           >
             <Icons.NewNode size={14} />
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Add repo" onClick={() => startAdding({ kind: 'repo' })}>
-            <Icons.AddRepo size={14} />
-          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -214,7 +207,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
             disabled={newSession.isPending}
             onClick={() => addSession({})}
           >
-            <Icons.Plus size={14} />
+            <Icons.NewChat size={14} />
           </Button>
           <Button
             variant="ghost"
@@ -229,7 +222,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       }
     >
       <Tree label="Tree">
-        {adding && !('under' in adding) && nameField(adding, 0)}
         {rows.flatMap((row): ReactNode[] => {
           if (row.key === renaming) {
             return [
@@ -291,7 +283,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
                       onChat={(kind) =>
                         addSession({ ...(row.kind === 'unsorted' ? {} : { parentId: row.id }), kind }, row)
                       }
-                      onAddBranch={() => startAdding({ kind: 'branch', under: row })}
+                      onAddBranch={repos.data?.length ? () => startAdding({ kind: 'branch', under: row }) : undefined}
                       onRename={() => startRenaming(row)}
                       onArchive={() => archiveNode.mutate(row.id)}
                       onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
@@ -301,7 +293,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               }
             />,
           ];
-          if (adding && 'under' in adding && adding.under.key === row.key) {
+          if (adding?.under.key === row.key) {
             out.push(nameField(adding, row.depth + 1));
           }
           return out;
@@ -380,13 +372,14 @@ function RowActions({
   busy: boolean;
   onNode(): void;
   onChat(kind?: 'terminal'): void;
-  onAddBranch(): void;
+  /** Absent while no repo is registered, so there is nowhere to put a branch. */
+  onAddBranch?: () => void;
   onRename(): void;
   onArchive(): void;
   onCollapseOthers(): void;
 }) {
   const newNode = { label: 'New node', icon: <Icons.NewNode size={14} />, onSelect: onNode, disabled: busy };
-  const newChat = { label: 'New chat', icon: <Icons.Plus size={14} />, onSelect: () => onChat(), disabled: busy };
+  const newChat = { label: 'New chat', icon: <Icons.NewChat size={14} />, onSelect: () => onChat(), disabled: busy };
   const newTerminal = {
     label: 'New terminal',
     icon: <Icons.Terminal size={14} />,
@@ -418,7 +411,7 @@ function RowActions({
   const more: MenuItem[] = [
     newTerminal,
     { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: onRename },
-    { label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch },
+    ...(onAddBranch ? [{ label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch }] : []),
     ...(row.depth === 0
       ? [{ label: 'Collapse others', icon: <Icons.Collapse size={14} />, onSelect: onCollapseOthers }]
       : []),
