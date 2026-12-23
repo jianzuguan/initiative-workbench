@@ -1,0 +1,5 @@
+{
+  "name": "Status board",
+  "description": "Every chat and terminal, grouped by what it needs. Click one to open it.",
+  "place": "main"
+}

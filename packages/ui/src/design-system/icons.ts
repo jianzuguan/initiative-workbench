@@ -32,6 +32,7 @@ export {
   Play,
   Plus,
   Plus as NewNode,
+  Puzzle as Plugin,
   RefreshCw as Refresh,
   Search,
   Search as Research,

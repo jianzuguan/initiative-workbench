@@ -76,6 +76,16 @@ _Avoid_: PR (fine in speech), merge request
 Archiving the **Chats** of a **Worktree** and removing the worktree folder if the workbench made it.
 _Avoid_: Delete worktree, clean up
 
+### Extending
+
+**Plugin**:
+A folder you add that gives the workbench one more panel, switched on in Settings. Its page is sandboxed: it sees the **Tree** and the **Inbox** and can open a **Node**, nothing more.
+_Avoid_: Extension, add-on, widget
+
+**Main panel** / **Side panel**:
+Where a **Plugin** shows: in the large area where chats open, or in a column on the right that stays put.
+_Avoid_: Page, sidebar
+
 ### Attention
 
 **Inbox**:

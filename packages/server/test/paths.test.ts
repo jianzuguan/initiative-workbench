@@ -12,6 +12,7 @@ describe('resolvePaths', () => {
       database: '/home/zo/.local/share/initiative-workbench/workbench.db',
       initiatives: '/home/zo/.local/share/initiative-workbench/initiatives',
       worktrees: '/home/zo/.local/share/initiative-workbench/worktrees',
+      plugins: '/home/zo/.local/share/initiative-workbench/plugins',
       whisper: '/home/zo/.local/share/initiative-workbench/whisper',
       voiceTmp: '/home/zo/.cache/initiative-workbench/voice',
       fakeTranscripts: '/home/zo/.local/state/initiative-workbench/fake-transcripts',

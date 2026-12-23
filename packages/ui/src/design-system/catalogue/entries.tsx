@@ -19,16 +19,19 @@ import {
   Menu,
   Message,
   Panel,
+  PluginRow,
   PrBadge,
   PromptBox,
   ResearchNote,
   ResizableGroup,
   ResizablePanel,
   ResizeHandle,
+  SandboxedPage,
   Select,
   ServerRow,
   SessionPlace,
   SettingField,
+  SettingGroup,
   SignInCard,
   StartChoice,
   StartChoices,
@@ -652,6 +655,49 @@ export const entries: Entry[] = [
       >
         {(id) => <TextInput id={id} placeholder="/home/you" defaultValue="/home/you/nope" />}
       </SettingField>
+    ),
+  },
+  {
+    name: 'SettingGroup',
+    description: 'Several related settings under one label and hint, such as Plugins.',
+    render: () => (
+      <SettingGroup label="Plugins" hint="Extra panels, read from your plugins folder.">
+        <EmptyState>No plugins in that folder yet.</EmptyState>
+      </SettingGroup>
+    ),
+  },
+  {
+    name: 'PluginRow',
+    description: 'One plugin in Settings: what it is, where its panel shows, a switch, and why it cannot run if so.',
+    render: () => (
+      <>
+        <PluginRow
+          name="Status board"
+          description="Every chat, grouped by what it needs."
+          place="main"
+          enabled
+          onEnabledChange={noop}
+        />
+        <PluginRow name="Clock" description="" place="side" enabled={false} onEnabledChange={noop} />
+        <PluginRow
+          name="half-done"
+          description=""
+          place="side"
+          enabled={false}
+          disabled
+          problem="It has no index.html"
+          onEnabledChange={noop}
+        />
+      </>
+    ),
+  },
+  {
+    name: 'SandboxedPage',
+    description: "A plugin's own page inside a panel. It can't reach the app except by messages.",
+    render: () => (
+      <Panel title="Status board">
+        <SandboxedPage title="Example page" page="<p style='color: gray'>Drawn by a plugin.</p>" />
+      </Panel>
     ),
   },
   {

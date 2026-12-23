@@ -16,6 +16,9 @@ import type {
   InboxItem,
   MoveRequest,
   Node,
+  Plugin,
+  PluginList,
+  PluginPage,
   Polished,
   PolishRequest,
   PromptTemplate,
@@ -105,6 +108,10 @@ export const api = {
   settings: () => request<Settings>('/settings'),
   updateSettings: (body: UpdateSettingsRequest) =>
     request<Settings>('/settings', { method: 'PATCH', body: JSON.stringify(body) }),
+  plugins: () => request<PluginList>('/plugins'),
+  pluginPage: (id: string) => request<PluginPage>(`/plugins/${id}/page`),
+  setPluginEnabled: (id: string, enabled: boolean) =>
+    request<Plugin>(`/plugins/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
   templates: () => request<PromptTemplate[]>('/templates'),
   createTemplate: (body: CreatePromptTemplateRequest) =>
     request<PromptTemplate>('/templates', { method: 'POST', body: JSON.stringify(body) }),

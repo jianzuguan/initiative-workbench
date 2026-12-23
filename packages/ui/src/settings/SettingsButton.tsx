@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, Dialog, EmptyState, Icons, SettingField, TextInput } from '../design-system/index.ts';
+import { PluginSettings } from '../plugins/PluginSettings.tsx';
 import { startFolderChange } from './form.ts';
 
-/** App-wide settings. For now: where new terminals start. */
+/** App-wide settings: where new terminals start, and which plugins are on. */
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
   return (
@@ -25,7 +26,12 @@ function SettingsBody() {
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
   if (settings.error) return <EmptyState>Couldn't load settings: {settings.error.message}</EmptyState>;
   if (!settings.data) return <EmptyState>Loading…</EmptyState>;
-  return <TerminalStartFolder settings={settings.data} />;
+  return (
+    <>
+      <TerminalStartFolder settings={settings.data} />
+      <PluginSettings />
+    </>
+  );
 }
 
 function TerminalStartFolder({ settings }: { settings: Settings }) {
