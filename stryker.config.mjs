@@ -25,6 +25,8 @@ export default {
     '!packages/server/src/app.ts',
     '!packages/server/src/db/open.ts',
     '!packages/server/src/terminals/pty.ts',
+    // Writes shell startup files: shell-integration.test.ts runs them in real shells, seconds per change.
+    '!packages/server/src/terminals/shell-integration.ts',
     // Starts the real Claude Code binary; cli.test.ts runs it against Node instead.
     '!packages/server/src/engines/claude-sdk/cli.ts',
     '!packages/ui/src/api/http.ts',

@@ -168,13 +168,13 @@ describe('fake engine permission requests', () => {
   });
 });
 
-describe('fake engine command line (a chat’s terminal view)', () => {
+describe('fake engine command line', () => {
   const folder = () => mkdtempSync(join(tmpdir(), 'iw-fake-cli-'));
 
-  /** Runs the fake command line as the terminal view would, typing `lines`; resolves to what it printed. */
+  /** Runs the fake command line as a terminal would, typing `lines`; resolves to what it printed. */
   async function type(engine: ReturnType<typeof createFakeEngine>, id: string, lines: string[]) {
-    const command = await engine.cli({ id, cwd: '/' });
-    const child = spawn(command.file, command.args, { env: command.env });
+    const { file, args } = engine.cli;
+    const child = spawn(file, [...args, ...(await engine.cliArgs({ id, cwd: '/' }))]);
     let out = '';
     child.stdout.on('data', (chunk) => {
       out += chunk;
@@ -206,10 +206,9 @@ describe('fake engine command line (a chat’s terminal view)', () => {
     expect(transcriptFile('/t', '../../etc/x')).toBe('/t/______etc_x.jsonl');
   });
 
-  it('has no command line without a transcripts folder', async () => {
+  it('has no history without a transcripts folder', async () => {
     const engine = createFakeEngine();
     expect(await engine.history({ id: 'c', cwd: '/' })).toEqual([]);
-    await expect(engine.cli({ id: 'c', cwd: '/' })).rejects.toThrow('no transcripts folder');
   });
 
   it('keeps the id of a conversation it resumes', async () => {
@@ -220,7 +219,7 @@ describe('fake engine command line (a chat’s terminal view)', () => {
     expect((await engine.start(fork, () => {})).engineSessionId).toBe('fake-s');
   });
 
-  it('prints its usage without a folder and id', async () => {
+  it('prints its usage without a folder', async () => {
     const child = spawn(process.execPath, [join(import.meta.dirname, '../src/engines/fake-cli.ts')]);
     let err = '';
     child.stderr.on('data', (chunk) => {

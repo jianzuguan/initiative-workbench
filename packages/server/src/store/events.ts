@@ -18,8 +18,8 @@ function historyOf(db: Db, sessionId: string): SQL | undefined {
   let id: string | null = sessionId;
   let upTo: number | undefined;
   while (id) {
-    const session: { parentId: string | null; forkedFromSeq: number | null } | undefined = db
-      .select({ parentId: sessions.parentId, forkedFromSeq: sessions.forkedFromSeq })
+    const session: { forkedFromId: string | null; forkedFromSeq: number | null } | undefined = db
+      .select({ forkedFromId: sessions.forkedFromId, forkedFromSeq: sessions.forkedFromSeq })
       .from(sessions)
       .where(eq(sessions.id, id))
       .get();
@@ -33,7 +33,7 @@ function historyOf(db: Db, sessionId: string): SQL | undefined {
     );
     // A fork made at an earlier turn of a fork reads its source only up to that turn.
     upTo = Math.min(upTo ?? after, after);
-    id = session?.forkedFromSeq == null ? null : session.parentId;
+    id = session?.forkedFromSeq == null ? null : session.forkedFromId;
   }
   return or(...parts);
 }

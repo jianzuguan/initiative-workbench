@@ -53,7 +53,7 @@ test('refuses requests a web page could forge', async ({ server }) => {
   const forged = await fetch(`${server.url}/api/sessions`, {
     method: 'POST',
     headers: { 'content-type': 'text/plain' },
-    body: '{"title":"x","kind":"terminal"}',
+    body: '{"title":"x","view":"terminal"}',
   });
   expect(forged.status).toBe(403);
   const crossSite = await fetch(`${server.url}/api/sessions`, { headers: { origin: 'https://evil.example' } });

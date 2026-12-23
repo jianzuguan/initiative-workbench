@@ -14,7 +14,11 @@ export type Paths = {
   whisper: string;
   /** Recordings waiting to be transcribed (deleted straight after). */
   voiceTmp: string;
-  /** Conversations typed into the fake engine's command line (a chat's terminal view, fake engine only). */
+  /** Shell startup files that let terminals report the Claude Code session running in them. */
+  shell: string;
+  /** Where Claude Code in a terminal reports its session id, one file per node. */
+  claudeSessions: string;
+  /** Conversations typed into the fake engine's command line (fake engine only). */
   fakeTranscripts: string;
 };
 
@@ -34,6 +38,8 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home: string 
     worktrees: join(data, 'worktrees'),
     whisper: join(data, 'whisper'),
     voiceTmp: join(base('XDG_CACHE_HOME', '.cache'), 'voice'),
+    shell: join(base('XDG_STATE_HOME', '.local/state'), 'shell'),
+    claudeSessions: join(base('XDG_STATE_HOME', '.local/state'), 'claude-sessions'),
     fakeTranscripts: join(base('XDG_STATE_HOME', '.local/state'), 'fake-transcripts'),
   };
 }

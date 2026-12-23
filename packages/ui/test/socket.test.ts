@@ -183,9 +183,9 @@ describe('connectSocket', () => {
       forkedFromSeq: null,
       workItemId: null,
       kind: 'main',
-      parentId: null,
+      forkedFromId: null,
+      hasConversation: true,
       archivedAt: null,
-      order: 0,
       view: 'chat',
     };
     latest().receive({ type: 'session', session } as ServerMessage);

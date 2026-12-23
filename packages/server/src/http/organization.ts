@@ -6,6 +6,7 @@ import {
   CreateWorkItemRequest,
   CreateWorktreeRequest,
   MoveRequest,
+  type Session,
   UpdateNodeRequest,
 } from '@iw/shared';
 import { type Context, Hono } from 'hono';
@@ -13,7 +14,16 @@ import type { z } from 'zod';
 import type { Db } from '../db/open.ts';
 import { buildTree } from '../organization/tree.ts';
 import { moveNode } from '../store/move.ts';
-import { childNodes, createNode, findParent, getNode, isArchived, listNodes, updateNode } from '../store/nodes.ts';
+import {
+  archiveSubtree,
+  createNode,
+  getNode,
+  isArchived,
+  listNodes,
+  nextOrder,
+  restoreSubtree,
+  updateNode,
+} from '../store/nodes.ts';
 import {
   createRepo,
   createWorktree,
@@ -24,7 +34,7 @@ import {
   listRepos,
 } from '../store/repos.ts';
 import { linkWorktree, listSessionWorktrees, unlinkWorktree } from '../store/session-worktrees.ts';
-import { getSession, listSessions, nextOrder } from '../store/sessions.ts';
+import { getSession, listSessions, sessionsIn } from '../store/sessions.ts';
 import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems } from '../store/work-items.ts';
 import { reopenRegisteredWorktree } from '../store/worktree-close.ts';
 
@@ -34,6 +44,10 @@ export type OrganizationDeps = {
   onTreeChanged(): void;
   /** Checks a work item's PR on GitHub now (the PR poller). */
   refreshWorkItem(id: string): Promise<unknown>;
+  /** Stops the chats and terminals in nodes that were just archived, and tells clients. */
+  retire(nodeIds: string[]): Promise<unknown>;
+  /** A chat or terminal changed with its node (renamed, restored). */
+  onSessionChanged(session: Session): void;
 };
 
 /** Nodes, repos, worktrees, git branches and the tree that ties them together. */
@@ -60,24 +74,36 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     const body = await parse(c, CreateNodeRequest);
     if (!body.ok) return body.response;
     const { name, parentId = null } = body.data;
-    if (parentId && !findParent(db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
+    if (parentId && !getNode(db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
     if (isArchived(db, parentId)) return c.json({ error: 'That place is archived' }, 400);
     // The folder comes later, with the first chat or terminal, so it is named after the node's real name.
-    const order = nextOrder(childNodes(db, parentId));
-    return changed(c, createNode(db, { id: randomUUID(), parentId, name, cwd: null, order }), 201);
+    return changed(c, createNode(db, { id: randomUUID(), parentId, name }), 201);
   });
 
   api.patch('/nodes/:id', async (c) => {
     const body = await parse(c, UpdateNodeRequest);
     if (!body.ok) return body.response;
     const node = updateNode(db, c.req.param('id'), body.data);
-    return node ? changed(c, node) : c.json({ error: 'Not found' }, 404);
+    if (!node) return c.json({ error: 'Not found' }, 404);
+    // The chat or terminal in it is called what the node is called.
+    if (body.data.name !== undefined) for (const s of sessionsIn(db, [node.id])) deps.onSessionChanged(s);
+    return changed(c, node);
   });
 
-  // Archives the node: it leaves the tree with everything under it; sessions below go to Unsorted.
-  api.delete('/nodes/:id', (c) => {
-    const node = updateNode(db, c.req.param('id'), { archivedAt: now() });
-    return node ? changed(c, node) : c.json({ error: 'Not found' }, 404);
+  // Archives the node with everything under it, and stops the chats and terminals among them. Nothing is deleted.
+  api.delete('/nodes/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!getNode(db, id)) return c.json({ error: 'Not found' }, 404);
+    await deps.retire(archiveSubtree(db, id, now()));
+    return changed(c, getNode(db, id));
+  });
+
+  api.post('/nodes/:id/unarchive', (c) => {
+    const node = getNode(db, c.req.param('id'));
+    if (!node) return c.json({ error: 'Not found' }, 404);
+    if (isArchived(db, node.parentId)) return c.json({ error: 'Restore the node it sits under first' }, 409);
+    for (const s of sessionsIn(db, restoreSubtree(db, node.id))) deps.onSessionChanged(s);
+    return changed(c, getNode(db, node.id));
   });
 
   api.post('/move', async (c) => {

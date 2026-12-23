@@ -7,6 +7,7 @@ import { inboxRoutes } from '../src/http/inbox.ts';
 import { inboxChanges } from '../src/inbox/rules.ts';
 import { appendEvents } from '../src/store/events.ts';
 import { applyInboxChanges, listInbox } from '../src/store/inbox.ts';
+import { getNode, updateNode } from '../src/store/nodes.ts';
 import { createSession } from '../src/store/sessions.ts';
 import type { SessionSupervisor } from '../src/supervisor/session-supervisor.ts';
 
@@ -206,7 +207,8 @@ describe('inbox routes', () => {
 describe('research this', () => {
   it('starts a side session next to the item’s session, asks it, and shows it on the card', async () => {
     const s = setup();
-    s.db.update(sessions).set({ title: 'Fix login', cwd: '/w/app', parentId: null }).run();
+    s.db.update(sessions).set({ cwd: '/w/app' }).run();
+    updateNode(s.db, 's', { name: 'Fix login' });
     appendEvents(s.db, 's', {
       bodies: [
         { type: 'user_message', text: 'go' },
@@ -243,14 +245,11 @@ describe('research this', () => {
   it('places the research session where the item’s session is', async () => {
     const s = setup();
     s.db.insert(nodes).values({ id: 'i', name: 'i', cwd: '/i' }).run();
-    s.db.update(sessions).set({ parentId: 'i' }).run();
+    updateNode(s.db, 's', { parentId: 'i' });
     createSession(s.db, { id: 'other', engine: 'fake', title: 'o', cwd: '/i', parentId: 'i', order: 4 });
     const item = s.raise('s', permission);
     await s.post(`/inbox/${item.id}/research`, {});
-    expect(s.created[0]).toMatchObject({
-      parentId: 'i',
-      order: 5,
-    });
+    expect(getNode(s.db, s.created[0]?.id ?? '')).toMatchObject({ parentId: 'i', order: 5 });
   });
 
   it('refuses a second research, a closed item, and an unknown one', async () => {

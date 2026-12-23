@@ -56,13 +56,15 @@ export interface EngineAccount {
   readonly login: LoginControl | null;
 }
 
-/** A program to run in a terminal: the engine's own command line on one conversation. */
-export type CliCommand = {
-  /** Shown when it exits ("Claude Code exited…"). */
-  name: string;
+/** The engine's own command line, as `claude` runs it in a terminal. */
+export type EngineCli = {
+  /** The user's own install to run when there is one, e.g. `claude`. Left out: always `file`. */
+  installed?: string;
+  /** What to run otherwise, and its leading arguments. */
   file: string;
   args: string[];
-  env: NodeJS.ProcessEnv;
+  /** Environment variables it must not see. */
+  unsetEnv: string[];
 };
 
 /** One conversation of the engine: its id and the folder it runs in. */
@@ -96,8 +98,9 @@ export interface EngineAdapter {
    * command line. Empty when there is none yet.
    */
   history(conversation: Conversation): Promise<TranscriptEntry[]>;
-  /** The engine's own command line on this conversation: resumes it, or starts it with this id. */
-  cli(conversation: Conversation): Promise<CliCommand>;
+  readonly cli: EngineCli;
+  /** The arguments that open its command line on this conversation: resume it, or start it with this id. */
+  cliArgs(conversation: Conversation): Promise<string[]>;
   start(
     spec: SessionSpec,
     onBatch: (batch: EngineBatch) => void,

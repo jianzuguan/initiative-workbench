@@ -11,13 +11,18 @@ export const Health = z.object({
 });
 export type Health = z.infer<typeof Health>;
 
-/** `parentId`: the node or session to put it under; omit for Unsorted. */
-export const CreateSessionRequest = z.object({
-  title: z.string().min(1).max(200),
-  parentId: z.string().optional(),
-  /** `terminal` opens a shell in the session's folder instead of a Claude session. */
-  kind: z.enum(['main', 'terminal']).optional(),
-});
+/**
+ * Starts a chat or a terminal. Either in a node that holds none yet (`nodeId`), or in a new node named `title`, under
+ * `parentId` or at the top level.
+ */
+export const CreateSessionRequest = z.union([
+  z.strictObject({ nodeId: z.string(), view: SessionView.optional() }),
+  z.strictObject({
+    title: z.string().min(1).max(200),
+    parentId: z.string().optional(),
+    view: SessionView.optional(),
+  }),
+]);
 export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>;
 
 /** Forks a session at its current point into a child node. `temporary`: a throwaway side question. */
@@ -42,6 +47,6 @@ export type SendMessageRequest = z.infer<typeof SendMessageRequest>;
 export const SessionGit = z.object({ branch: z.string().nullable(), detachedAt: z.string().nullable() });
 export type SessionGit = z.infer<typeof SessionGit>;
 
-/** Switches a chat between its chat view and its terminal view (the engine's own CLI). */
+/** Turns a chat into a terminal running Claude Code on the same conversation, or such a terminal into a chat. */
 export const SetSessionViewRequest = z.object({ view: SessionView });
 export type SetSessionViewRequest = z.infer<typeof SetSessionViewRequest>;

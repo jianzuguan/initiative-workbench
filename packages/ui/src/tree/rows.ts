@@ -1,6 +1,6 @@
 import type { MoveRequest, Session, StatusCounts, Tree, TreeNode, WorkItem } from '@iw/shared';
 
-export type RowKind = 'node' | 'session' | 'workItem' | 'unsorted';
+export type RowKind = 'node' | 'workItem';
 
 /** One visible line of the tree panel. */
 export type Row = {
@@ -13,6 +13,9 @@ export type Row = {
   /** Undefined for rows without children; otherwise whether the children are shown. */
   expanded?: boolean;
   counts?: StatusCounts;
+  /** What the node holds; undefined for a node holding nothing yet. */
+  holds?: Session['view'];
+  /** How the chat it holds is doing. */
   status?: Session['status'];
   /** For a git branch row: its PR, if GitHub has one for the branch. */
   pr?: Pick<WorkItem, 'prNumber' | 'prUrl' | 'prState'>;
@@ -20,46 +23,31 @@ export type Row = {
   worktreeId?: string | null;
   /** The key of the row this one sits under; null at the top level. */
   parentKey: string | null;
-  /** A session shown in Unsorted only because the place it sat in was archived. */
-  orphaned?: boolean;
-  /** A session forked from the session it sits under: kept (`branch`) or a throwaway (`temp`). */
+  /** A chat forked from another: kept (`branch`) or a throwaway (`temp`). */
   branch?: 'branch' | 'temp';
-  /** A shell rather than a Claude chat. */
-  terminal?: boolean;
   /** Started by "research this" on an inbox item. */
   research?: boolean;
 };
 
-export const UNSORTED_KEY = 'unsorted:';
-
 /**
  * Flattens the tree into the rows to draw, skipping the children of collapsed rows. Pure.
- * Under a node: its git branches, then its child nodes, then its sessions (the server's order). Anything can sit
- * under a session too. Unsorted comes last, and only when it holds sessions.
+ * Under a node: its git branches, then its child nodes in the server's order.
  */
 export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
-  const add = (entry: TreeNode, depth: number, parentKey: string | null, orphaned = false) => {
-    const { session, node } = entry;
-    const id = (session?.id ?? node?.id) as string;
-    const key = `${entry.kind}:${id}`;
-    const row: Row = { key, kind: entry.kind, id, depth, label: '', counts: entry.counts, parentKey };
+  const add = ({ node, session, counts, workItems, children }: TreeNode, depth: number, parentKey: string | null) => {
+    const key = `node:${node.id}`;
+    const row: Row = { key, kind: 'node', id: node.id, depth, label: node.name, counts, parentKey };
     if (session) {
-      row.label = session.title;
-      row.status = session.status;
+      row.holds = session.view;
+      if (session.view === 'chat') row.status = session.status;
       if (session.kind === 'branch' || session.kind === 'temp') row.branch = session.kind;
-      if (session.kind === 'terminal') row.terminal = true;
       if (session.kind === 'research') row.research = true;
-      if (orphaned) row.orphaned = true;
-    } else {
-      row.label = node?.name ?? '';
     }
-    const hasChildren = entry.children.length > 0 || entry.workItems.length > 0;
-    // A node can always hold things, so it always has a chevron; a session only once something is under it.
-    if (entry.kind === 'node' || hasChildren) row.expanded = !collapsed.has(key);
+    if (children.length || workItems.length) row.expanded = !collapsed.has(key);
     rows.push(row);
     if (!row.expanded) return;
-    for (const w of entry.workItems) {
+    for (const w of workItems) {
       rows.push({
         key: `workItem:${w.id}`,
         kind: 'workItem',
@@ -71,27 +59,9 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
         parentKey: key,
       });
     }
-    for (const child of entry.children) add(child, depth + 1, key);
+    for (const child of children) add(child, depth + 1, key);
   };
-
   for (const entry of tree.nodes) add(entry, 0, null);
-
-  if (tree.unsorted.sessions.length) {
-    const expanded = !collapsed.has(UNSORTED_KEY);
-    rows.push({
-      key: UNSORTED_KEY,
-      kind: 'unsorted',
-      id: '',
-      depth: 0,
-      label: 'Unsorted',
-      expanded,
-      counts: tree.unsorted.counts,
-      parentKey: null,
-    });
-    if (expanded) {
-      for (const entry of tree.unsorted.sessions) add(entry, 1, UNSORTED_KEY, entry.session?.parentId != null);
-    }
-  }
   return rows;
 }
 
@@ -126,9 +96,8 @@ export type DropPosition = 'before' | 'after' | 'inside';
 
 /**
  * What dropping `draggedKey` on `targetKey` means, as a `POST /api/move`, or undefined when the drop isn't allowed.
- * `inside` puts a node or session last under a node or session (a session also into Unsorted); `before`/`after` put
- * it next to a row of the same kind under the same parent. Nothing goes inside itself. Git branches, forks and
- * Unsorted never move, and nothing lands beside a fork or a session left in Unsorted by an archived place. Pure.
+ * `inside` puts a node last under a node; `before`/`after` put it next to one. Nothing goes inside itself, and git
+ * branches never move. Pure.
  */
 export function dropMove(
   tree: Tree,
@@ -140,43 +109,27 @@ export function dropMove(
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const dragged = byKey.get(draggedKey);
   const target = byKey.get(targetKey);
-  if (!dragged || !target || dragged.key === target.key) return undefined;
-  if (dragged.kind !== 'node' && dragged.kind !== 'session') return undefined;
-  if (dragged.branch) return undefined;
-  const kind = dragged.kind;
-  const within = (row: Row | undefined): boolean =>
-    !!row && (row.key === dragged.key || within(row.parentKey ? byKey.get(row.parentKey) : undefined));
-  // The server counts only sessions really placed under a parent, not ones left in Unsorted by an archived place.
-  const under = (parentKey: string | null) =>
-    rows.filter((r) => r.parentKey === parentKey && r.kind === kind && r.key !== dragged.key && !r.orphaned);
-  const idOf = (key: string | null) => {
-    const row = key ? byKey.get(key) : undefined;
-    return !row || row.kind === 'unsorted' ? null : row.id;
-  };
-
-  if (position === 'inside') {
-    const allowed =
-      target.kind === 'node' || target.kind === 'session' || (target.kind === 'unsorted' && kind === 'session');
-    if (!allowed || within(target)) return undefined;
-    return { kind, id: dragged.id, parentId: idOf(target.key), index: under(target.key).length };
-  }
-
-  if (target.kind !== kind || target.orphaned || target.branch || within(target)) return undefined;
-  const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);
-  return { kind, id: dragged.id, parentId: idOf(target.parentKey), index };
+  if (dragged?.kind !== 'node' || target?.kind !== 'node') return undefined;
+  if (target.key === dragged.key || ancestorKeys(tree, target.key).includes(dragged.key)) return undefined;
+  const parentKey = position === 'inside' ? target.key : target.parentKey;
+  const siblings = rows.filter((r) => r.kind === 'node' && r.parentKey === parentKey && r.key !== dragged.key);
+  const index =
+    position === 'inside'
+      ? siblings.length
+      : siblings.findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);
+  return { id: dragged.id, parentId: parentKey ? (byKey.get(parentKey) as Row).id : null, index };
 }
 
-/** The generic node with this id, wherever it sits (under a node, a session or in Unsorted), or undefined. Pure. */
-export function findNode(tree: Tree, id: string): TreeNode['node'] {
-  const search = (entries: TreeNode[]): TreeNode['node'] => {
+/** The node with this id, wherever it sits, or undefined. Pure. */
+export function findNode(tree: Tree, id: string): TreeNode | undefined {
+  const search = (entries: TreeNode[]): TreeNode | undefined => {
     for (const entry of entries) {
-      if (entry.node?.id === id) return entry.node;
-      const found = search(entry.children);
+      const found = entry.node.id === id ? entry : search(entry.children);
       if (found) return found;
     }
     return undefined;
   };
-  return search([...tree.nodes, ...tree.unsorted.sessions]);
+  return search(tree.nodes);
 }
 
 /** The keys of the rows above `key`, nearest first, as if nothing were collapsed; empty for a top row or an unknown key. Pure. */

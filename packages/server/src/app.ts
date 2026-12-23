@@ -26,12 +26,14 @@ import { workspaceRoutes } from './http/workspaces.ts';
 import { withoutResearchReview } from './inbox/research.ts';
 import { inboxChanges } from './inbox/rules.ts';
 import type { Paths } from './paths.ts';
-import { archiveSession } from './store/branch.ts';
 import { listEvents } from './store/events.ts';
 import { applyInboxChanges, expireAllRequests } from './store/inbox.ts';
-import { getSession, markInterruptedSessions } from './store/sessions.ts';
+import { archiveOnly } from './store/nodes.ts';
+import { getSession, markInterruptedSessions, sessionsIn } from './store/sessions.ts';
 import { engineConversation, SupervisorRegistry } from './supervisor/session-supervisor.ts';
+import { watchClaudeSessions } from './terminals/claude-sessions.ts';
 import { createPtySpawner } from './terminals/pty.ts';
+import type { ShellIntegration } from './terminals/shell-integration.ts';
 import { type SpawnPty, TerminalManager } from './terminals/terminal-manager.ts';
 import { createWhisperTranscriber, fakeTranscriber, type Transcriber } from './voice/whisper.ts';
 import { Hub } from './ws/hub.ts';
@@ -49,6 +51,8 @@ export type AppDeps = {
   transcribe?: Transcriber;
   /** Starts terminal shells; defaults to real pseudo-terminals with this process's environment. */
   spawnPty?: SpawnPty;
+  /** Opens the engine's command line in those shells; left out, terminals are plain shells. */
+  shell?: ShellIntegration;
   /** The home folder, where terminals start by default; defaults to this user's. */
   home?: string;
   /** IW_SERVER_TOKEN: when set, every API request and WebSocket must carry it, and other machines may connect. */
@@ -65,8 +69,8 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     deps.spawnPty ?? createPtySpawner(process.env),
     (id) => getSession(deps.db, id),
     { onOutput: (sessionId, data) => hub.broadcastTerminal(sessionId, data) },
-    // A chat in its terminal view runs the engine's own command line on its conversation.
-    (session) => deps.engine.cli(engineConversation(session, deps.engine.id)),
+    // Claude Code opens on the node's conversation in a new shell, once there is one.
+    async (session) => deps.shell?.line(await deps.engine.cliArgs(engineConversation(session, deps.engine.id))),
   );
   const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq), terminals);
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
@@ -85,6 +89,20 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
 
   const prPoller = new PrPoller(deps.db, deps.gh ?? runGh, () => hub.broadcastTree());
   prPoller.start(deps.config.prPollMinutes);
+
+  const claudeSessions = watchClaudeSessions(deps.paths.claudeSessions, (nodeId, conversation) =>
+    registry.get(nodeId)?.followTerminal(conversation),
+  );
+  /** Ends what runs in nodes that were just archived, and tells clients. Returns the chats and terminals among them. */
+  const retire = async (nodeIds: string[]) => {
+    const changed = sessionsIn(deps.db, nodeIds);
+    await Promise.all(changed.map((s) => registry.retire(s.id)));
+    for (const s of changed) {
+      terminals.kill(s.id);
+      hub.broadcastSession(s);
+    }
+    return changed;
+  };
 
   const app = new Hono();
   const token = deps.token;
@@ -120,7 +138,11 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),
       fork: (engineSessionId, options) => deps.engine.fork(engineSessionId, options),
-      killTerminal: (sessionId) => terminals.kill(sessionId),
+      killTerminal: (sessionId) => {
+        // Its last report may not have been read yet.
+        claudeSessions.check(sessionId);
+        terminals.kill(sessionId);
+      },
       git: deps.git ?? runGit,
       onSessionCreated: (session) => {
         hub.broadcastSession(session);
@@ -134,6 +156,8 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       onTreeChanged: () => hub.broadcastTree(),
       refreshWorkItem: (id) => prPoller.refresh(id),
+      retire,
+      onSessionChanged: (session) => hub.broadcastSession(session),
     }),
   );
   app.route(
@@ -163,15 +187,9 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       git: deps.git ?? runGit,
       worktreesRoot: deps.paths.worktrees,
-      // The same as the Archive button: out of the tree, processes and terminals stopped.
-      archive: async (sessionId) => {
-        const changed = archiveSession(deps.db, sessionId, new Date().toISOString());
-        await Promise.all(changed.map((s) => registry.retire(s.id)));
-        for (const s of changed) {
-          terminals.kill(s.id);
-          hub.broadcastSession(s);
-        }
-        return changed;
+      archive: async (sessionIds) => {
+        archiveOnly(deps.db, sessionIds, new Date().toISOString());
+        return retire(sessionIds);
       },
       onTreeChanged: () => hub.broadcastTree(),
     }),
@@ -216,6 +234,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
     async close() {
       prPoller.stop();
       deps.engine.account.login?.cancel();
+      claudeSessions.close();
       terminals.killAll();
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();

@@ -22,7 +22,7 @@ export type SupervisorOptions = {
 const TURN_IN_FLIGHT = new Set<Session['status']>(['working', 'needs_input']);
 
 /**
- * The engine conversation a chat's terminal view works on: the one this engine already has, or
+ * The engine conversation of a session, as chat or terminal: the one this engine already has, or
  * else a new one under the session's own id (the id the engine is given when the chat starts it).
  */
 export function engineConversation(session: Session, engineId: string): Conversation {
@@ -65,7 +65,7 @@ export class SessionSupervisor {
   }
 
   async send(text: string): Promise<void> {
-    if (this.session.view === 'terminal') throw new SessionBusy('Switch back to the chat view to send from here');
+    if (this.session.view === 'terminal') throw new SessionBusy('Turn the terminal into a chat to send from here');
     this.turn += 1;
     this.record(undefined, [{ type: 'user_message', text }]);
     const engineSession = await this.ensureStarted();
@@ -109,15 +109,14 @@ export class SessionSupervisor {
   }
 
   /**
-   * Hands the conversation to the engine's own command line (the terminal view): closes the
+   * Turns the chat into a terminal, for the engine's own command line to carry on in: closes the
    * engine process, so only one program writes the conversation, and notes where its transcript
-   * ends, so switching back brings in only what was typed in the terminal.
+   * ends, so turning back into a chat brings in only what was typed there.
    */
   async openTerminal(): Promise<Session> {
     if (this.session.view === 'terminal') return this.session;
-    if (this.session.kind === 'terminal') throw new SessionBusy('A terminal has no chat view');
     if (TURN_IN_FLIGHT.has(this.session.status)) {
-      throw new SessionBusy('Wait for the turn to end, or stop it, before switching to the terminal');
+      throw new SessionBusy('Wait for the turn to end, or stop it, before turning the chat into a terminal');
     }
     await this.stop();
     const entries = await this.engine.history(this.conversation());
@@ -128,8 +127,8 @@ export class SessionSupervisor {
   }
 
   /**
-   * Takes the conversation back from the terminal view (whose program the caller has ended): adds
-   * the turns typed there to the chat, and from then on resumes the same conversation.
+   * Turns the terminal (which the caller has ended) into a chat: adds the turns typed there to the
+   * chat's history, and from then on resumes the same conversation.
    */
   async closeTerminal(): Promise<Session> {
     if (this.session.view !== 'terminal') return this.session;
@@ -145,6 +144,23 @@ export class SessionSupervisor {
     const bodies = terminalTurns(entries, mark);
     if (bodies.length) this.record({ terminal: { from: mark, to: entries.at(-1)?.id } }, bodies);
     return this.session;
+  }
+
+  /**
+   * Claude Code in this terminal is on this conversation, in this folder: remember it, so the terminal can become a
+   * chat. One the chat already had keeps its mark; in another, everything is new to the chat.
+   */
+  followTerminal({ id, cwd }: Conversation): void {
+    const { view, engineSessionId, engine } = this.session;
+    if (view !== 'terminal' || (engineSessionId === id && engine === this.engine.id)) return;
+    this.setSession(
+      updateSession(this.db, this.session.id, {
+        engineSessionId: id,
+        engine: this.engine.id,
+        cwd,
+        terminalMark: '',
+      }),
+    );
   }
 
   private conversation(): Conversation {

@@ -1,13 +1,20 @@
-import { join } from 'node:path';
-import type { Node, Session } from '@iw/shared';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import type { Node } from '@iw/shared';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { nodes } from '../db/schema.ts';
 import { hasValues } from './has-values.ts';
-import { getSession } from './sessions.ts';
 
-export function createNode(db: Db, values: Pick<Node, 'id' | 'parentId' | 'name' | 'order' | 'cwd'>): Node {
-  return db.insert(nodes).values(values).returning().get();
+/** Makes a node, last among its siblings unless `order` says otherwise. */
+export function createNode(
+  db: Db,
+  values: Pick<Node, 'id' | 'name'> & Partial<Pick<Node, 'parentId' | 'order' | 'cwd'>>,
+): Node {
+  const order = values.order ?? nextOrder(childNodes(db, values.parentId ?? null));
+  return db
+    .insert(nodes)
+    .values({ ...values, order })
+    .returning()
+    .get();
 }
 
 export function getNode(db: Db, id: string): Node | undefined {
@@ -33,90 +40,88 @@ export function childNodes(db: Db, parentId: string | null): { id: string; order
     .select({ id: nodes.id, order: nodes.order })
     .from(nodes)
     .where(and(parentId ? eq(nodes.parentId, parentId) : isNull(nodes.parentId), isNull(nodes.archivedAt)))
+    .orderBy(asc(nodes.order))
     .all();
 }
 
-/** What an id in a `parentId` names: a node, a session, or nothing. */
-export type Parent = { kind: 'node'; node: Node } | { kind: 'session'; session: Session };
-
-export function findParent(db: Db, id: string): Parent | undefined {
-  const node = getNode(db, id);
-  if (node) return { kind: 'node', node };
-  const session = getSession(db, id);
-  return session && { kind: 'session', session };
-}
-
-const parentOf = (parent: Parent) => (parent.kind === 'node' ? parent.node.parentId : parent.session.parentId);
+/** Order for a new last child among the given siblings. */
+export const nextOrder = (rows: { order: number }[]) => Math.max(-1, ...rows.map((r) => r.order)) + 1;
 
 /** `id` and everything above it, nearest first. Stops at a missing id or a loop. */
-export function ancestry(db: Db, id: string | null): Parent[] {
-  const chain: Parent[] = [];
+export function ancestry(db: Db, id: string | null): Node[] {
+  const chain: Node[] = [];
   const seen = new Set<string>();
   for (let next = id; next && !seen.has(next); ) {
     seen.add(next);
-    const parent = findParent(db, next);
-    if (!parent) break;
-    chain.push(parent);
-    next = parentOf(parent);
+    const node = getNode(db, next);
+    if (!node) break;
+    chain.push(node);
+    next = node.parentId;
   }
   return chain;
 }
 
 /** Whether `candidate` is `ancestor` or sits somewhere below it. */
 export function isWithin(db: Db, candidate: string | null, ancestor: string): boolean {
-  return ancestry(db, candidate).some((p) => (p.kind === 'node' ? p.node.id : p.session.id) === ancestor);
+  return ancestry(db, candidate).some((node) => node.id === ancestor);
+}
+
+/** Whether anything from `id` up is archived, so new things can't be put there. */
+export function isArchived(db: Db, id: string | null): boolean {
+  return ancestry(db, id).some((node) => node.archivedAt);
+}
+
+/** A node and everything below it, parents first, archived ones too. */
+export function subtree(db: Db, id: string): Node[] {
+  const root = getNode(db, id);
+  if (!root) return [];
+  const all = [root];
+  // Iterating while appending visits the children as they are found, level by level.
+  for (const node of all) all.push(...db.select().from(nodes).where(eq(nodes.parentId, node.id)).all());
+  return all;
 }
 
 /**
- * The working folder for something new under `parentId`: the nearest node with its own folder, or the session it
- * sits under (a chat or terminal under a chat shares its folder). Undefined: no ancestor has one.
+ * Archives a node with everything below it that is still live. They all get the same time, which is how restoring
+ * finds them. Returns the ids changed.
  */
-export function folderUnder(db: Db, parentId: string | null): string | undefined {
-  for (const parent of ancestry(db, parentId)) {
-    if (parent.kind === 'session') return parent.session.cwd;
-    if (parent.node.cwd) return parent.node.cwd;
-  }
-  return undefined;
+export function archiveSubtree(db: Db, id: string, archivedAt: string): string[] {
+  const ids = subtree(db, id)
+    .filter((node) => !node.archivedAt)
+    .map((node) => node.id);
+  db.update(nodes).set({ archivedAt }).where(inArray(nodes.id, ids)).run();
+  return ids;
 }
 
 /**
- * The working folder for a new chat or terminal under `parentId`, as `folderUnder`. When nothing above has one yet,
- * the top-level node above it gets its own now, under `root` and named after it ("Voice pipeline" →
- * `<root>/voice-pipeline`). Doing it here rather than when the node is made means the folder takes the node's real
- * name, not its placeholder. Undefined: `parentId` is null or under no node.
+ * Archives exactly these nodes. A live node under one of them that isn't in the list is kept: it moves up to the
+ * nearest place that stays.
  */
-export function folderFor(db: Db, parentId: string | null, root: string): string | undefined {
-  const found = folderUnder(db, parentId);
-  if (found) return found;
-  const top = ancestry(db, parentId).at(-1);
-  if (top?.kind !== 'node') return undefined;
-  const used = new Set(listNodes(db).map((n) => n.cwd));
-  // "unsorted" is the folder for sessions under no node.
-  const taken = (slug: string) => slug === 'unsorted' || used.has(join(root, slug));
-  const cwd = join(root, uniqueSlug(slugify(top.node.name), taken));
-  updateNode(db, top.node.id, { cwd });
-  return cwd;
+export function archiveOnly(db: Db, ids: string[], archivedAt: string): void {
+  const leaving = new Set(ids);
+  db.transaction(() => {
+    for (const id of ids) {
+      const home = ancestry(db, id).find((node) => !leaving.has(node.id))?.id ?? null;
+      for (const child of childNodes(db, id)) {
+        if (!leaving.has(child.id))
+          updateNode(db, child.id, { parentId: home, order: nextOrder(childNodes(db, home)) });
+      }
+    }
+    db.update(nodes).set({ archivedAt }).where(inArray(nodes.id, ids)).run();
+  });
 }
 
-/** Whether anything from `parentId` up is archived, so new things can't be put there. */
-export function isArchived(db: Db, parentId: string | null): boolean {
-  return ancestry(db, parentId).some((p) => (p.kind === 'node' ? p.node.archivedAt : p.session.archivedAt));
-}
-
-/** "My Big Idea!" → "my-big-idea". */
-export function slugify(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-    .replace(/-+$/, '');
-  return slug || 'node';
-}
-
-function uniqueSlug(base: string, taken: (slug: string) => boolean): string {
-  let slug = base;
-  for (let n = 2; taken(slug); n++) slug = `${base}-${n}`;
-  return slug;
+/**
+ * Restores what one archive took away: the node and what was archived with it, not what was archived on its own
+ * before. It goes last in its place, since its old position may have been taken meanwhile. Returns the ids changed.
+ */
+export function restoreSubtree(db: Db, id: string): string[] {
+  const [root, ...below] = subtree(db, id);
+  if (!root?.archivedAt) return [];
+  const ids = [root, ...below].filter((node) => node.archivedAt === root.archivedAt).map((node) => node.id);
+  db.transaction(() => {
+    updateNode(db, root.id, { order: nextOrder(childNodes(db, root.parentId)) });
+    db.update(nodes).set({ archivedAt: null }).where(inArray(nodes.id, ids)).run();
+  });
+  return ids;
 }

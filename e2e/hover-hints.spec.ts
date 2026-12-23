@@ -3,7 +3,13 @@ import { join } from 'node:path';
 import { createSession, expect, shots, test } from './fixtures.ts';
 
 test('icon buttons, tree icons and the status dot show a hint on hover', async ({ page, server }) => {
-  await createSession(server.url, 'loose');
+  const loose = await createSession(server.url, 'loose');
+  const nested = await fetch(`${server.url}/api/nodes`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Notes', parentId: loose }),
+  });
+  expect(nested.ok).toBe(true);
   await page.goto('/');
 
   // A toolbar icon button: the hint is its label.
@@ -11,10 +17,9 @@ test('icon buttons, tree icons and the status dot show a hint on hover', async (
   await expect(page.getByRole('tooltip')).toHaveText('New terminal');
 
   // A tree row's icon, then its expand chevron.
-  const unsorted = page.getByRole('treeitem').filter({ hasText: 'Unsorted' });
-  await unsorted.getByTestId('tree-row-icon').hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Unsorted');
-  await unsorted.getByRole('button', { name: /Collapse|Expand/ }).hover();
+  await page.getByRole('treeitem').filter({ hasText: 'Notes' }).getByTestId('tree-row-icon').hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Node');
+  await page.getByRole('button', { name: /Collapse|Expand/ }).hover();
   await expect(page.getByRole('tooltip')).toHaveText(/Collapse|Expand/);
 
   // A chat's status dot.
@@ -23,8 +28,8 @@ test('icon buttons, tree icons and the status dot show a hint on hover', async (
   await expect(page.getByRole('tooltip')).toHaveText('Idle');
 
   // A row's hover actions, and its "more actions" menu button.
-  await page.getByRole('button', { name: 'Archive loose' }).hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Archive loose');
+  await page.getByRole('button', { name: 'New node in loose' }).hover();
+  await expect(page.getByRole('tooltip')).toHaveText('New node in loose');
   await page.getByRole('button', { name: 'More actions for loose' }).hover();
   await expect(page.getByRole('tooltip')).toHaveText('More actions for loose');
   await page.screenshot({ path: join(shots, 'hover-hints.png') });

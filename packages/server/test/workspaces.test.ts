@@ -8,11 +8,10 @@ import { openDb } from '../src/db/open.ts';
 import { repos } from '../src/db/schema.ts';
 import { appWorktreePath, closeProblems, runGit } from '../src/git/worktrees.ts';
 import { workspaceRoutes } from '../src/http/workspaces.ts';
-import { archiveSession } from '../src/store/branch.ts';
-import { createNode } from '../src/store/nodes.ts';
+import { archiveOnly, archiveSubtree, createNode } from '../src/store/nodes.ts';
 import { createRepo, createWorktree, getWorktree } from '../src/store/repos.ts';
 import { linkWorktree } from '../src/store/session-worktrees.ts';
-import { createSession, getSession } from '../src/store/sessions.ts';
+import { createSession, getSession, sessionsIn } from '../src/store/sessions.ts';
 import { createWorkItem, getWorkItem } from '../src/store/work-items.ts';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -46,10 +45,11 @@ function setup(onArchive?: (sessionId: string) => void) {
     db,
     git: runGit,
     worktreesRoot: root,
-    archive: async (id) => {
-      archived.push(id);
-      onArchive?.(id);
-      return archiveSession(db, id, '2026-12-16T12:00:00.000Z');
+    archive: async (ids) => {
+      archived.push(...ids);
+      for (const id of ids) onArchive?.(id);
+      archiveOnly(db, ids, '2026-12-16T12:00:00.000Z');
+      return sessionsIn(db, ids);
     },
     onTreeChanged: () => {
       treeChanges += 1;
@@ -131,7 +131,7 @@ describe('workspaces', () => {
     linkWorktree(s.db, 'linked', worktree.id);
     createSession(s.db, { id: 'elsewhere', engine: 'fake', title: 'Elsewhere', cwd: `${worktree.path}-other` });
     createSession(s.db, { id: 'old', engine: 'fake', title: 'Old', cwd: worktree.path });
-    archiveSession(s.db, 'old', '2026-12-01T00:00:00.000Z');
+    archiveSubtree(s.db, 'old', '2026-12-01T00:00:00.000Z');
 
     const [, preview] = await s.call<WorktreeClosePreview>('GET', `/worktrees/${worktree.id}/close`);
     expect(preview.deletesFolder).toBe(true);
