@@ -9,8 +9,8 @@ import { createFakeEngine } from '../src/engines/fake.ts';
 import type { ForkOptions } from '../src/engines/types.ts';
 import type { RunGit } from '../src/git/worktrees.ts';
 import { apiRoutes } from '../src/http/routes.ts';
-import { appendEvents } from '../src/store/events.ts';
-import { updateSession } from '../src/store/sessions.ts';
+import { appendEvents, listEvents } from '../src/store/events.ts';
+import { getSession, updateSession } from '../src/store/sessions.ts';
 import { setTerminalStartFolder } from '../src/store/settings.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
@@ -18,11 +18,12 @@ function setup(
   delayMs = 0,
   fork = (id: string, _options?: ForkOptions) => Promise.resolve(`${id}-fork`),
   git: RunGit = async () => 'main\n',
+  engine = createFakeEngine({ delayMs }),
 ) {
   const db = openDb(':memory:');
   const created: Session[] = [];
   const killed: string[] = [];
-  const registry = new SupervisorRegistry(db, createFakeEngine({ delayMs }), {
+  const registry = new SupervisorRegistry(db, engine, {
     onEvents: () => {},
     onSession: () => {},
   });
@@ -226,6 +227,32 @@ describe('branching routes', () => {
     // Without atSeq the fork is at the latest point and only the title is passed on.
     await s.post(`/sessions/${parent.id}/branch`, '{"title":"Latest"}');
     expect(forks.at(-1)).toEqual(['e1', { title: 'Latest' }]);
+  });
+
+  it('forks a turn a fork inherited from the chat whose conversation holds it', async () => {
+    const engine = createFakeEngine();
+    const s = setup(0, engine.fork, undefined, engine);
+    const parent = await createSession(s.post);
+    const turn = async (id: string, text: string) => {
+      await s.post(`/sessions/${id}/messages`, JSON.stringify({ text }));
+      await vi.waitFor(() => expect(getSession(s.db, id)?.status).toBe('ready_for_review'));
+    };
+    await turn(parent.id, 'one');
+    await turn(parent.id, 'two');
+    const ends = (id: string) => listEvents(s.db, id).flatMap((e) => (e.body.type === 'final' ? [e.seq] : []));
+    const [firstEnd] = ends(parent.id);
+    const fork = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{}'));
+    await turn(fork.id, 'three');
+    // The fork's first turn is the parent's: the fork's own conversation has other ids for it.
+    const again = await s.post(`/sessions/${fork.id}/branch`, JSON.stringify({ atSeq: firstEnd }));
+    expect(again.status).toBe(201);
+    const grandchild = (await again.json()) as Session;
+    expect(grandchild).toMatchObject({ parentId: fork.id, forkedFromSeq: firstEnd });
+    expect(grandchild.engineSessionId).toContain(`fake-${parent.id}-fork-`);
+    // The fork's own turn is forked from the fork's conversation.
+    const ownEnd = ends(fork.id).at(-1) as number;
+    const own = await json<Session>(s.post(`/sessions/${fork.id}/branch`, JSON.stringify({ atSeq: ownEnd })));
+    expect(own.engineSessionId).toContain(`${fork.engineSessionId}-fork-`);
   });
 
   it('refuses to fork anywhere but the end of a finished turn with an answer', async () => {

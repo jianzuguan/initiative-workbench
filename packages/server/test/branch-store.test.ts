@@ -1,8 +1,9 @@
+import type { Session } from '@iw/shared';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { events } from '../src/db/schema.ts';
-import { archiveSession, createBranch, keepBranch, restoreSession } from '../src/store/branch.ts';
+import { archiveSession, createBranch, keepBranch, restoreSession, turnOwner } from '../src/store/branch.ts';
 import { answerEvents, appendEvents, listEvents } from '../src/store/events.ts';
 import { moveNode } from '../src/store/move.ts';
 import { createNode } from '../src/store/nodes.ts';
@@ -197,5 +198,57 @@ describe('subtrees', () => {
     }
     expect(getSession(db, 'p')?.parentId).toBe('i');
     expect(getSession(db, 'c')?.parentId).toBe('b');
+  });
+});
+
+describe('turnOwner', () => {
+  it('finds the chat whose own conversation holds a turn, walking up through fork points', () => {
+    const { db, parent, branch } = setup();
+    const owner = (id: string, atSeq: number) => turnOwner(db, getSession(db, id) as Session, atSeq).id;
+    expect(owner('p', 2)).toBe('p');
+    const b = branch('b');
+    appendEvents(db, 'b', { bodies: [{ type: 'final', result: 'success' }] });
+    expect(owner('b', 2)).toBe('p');
+    expect(owner('b', 3)).toBe('b');
+    branch('c', b);
+    expect(owner('c', 1)).toBe('p');
+    expect(owner('c', 3)).toBe('b');
+    expect(owner('c', 4)).toBe('c');
+    expect(parent.kind).toBe('main');
+  });
+
+  it('tells a fork made before read-through by the rows it copied unchanged', () => {
+    const { db } = setup();
+    createSession(db, { id: 'old', engine: 'claude-sdk', title: 'old', cwd: '/w', parentId: 'p', kind: 'temp' });
+    // What the old copy did: the parent's rows with their seqs and times.
+    for (const row of db.select().from(events).where(eq(events.sessionId, 'p')).all()) {
+      db.insert(events)
+        .values({ sessionId: 'old', seq: row.seq, type: row.type, bodyJson: row.bodyJson, createdAt: row.createdAt })
+        .run();
+    }
+    appendEvents(db, 'old', { bodies: [{ type: 'final', result: 'success' }] });
+    const old = getSession(db, 'old') as Session;
+    expect(turnOwner(db, old, 2).id).toBe('p');
+    expect(turnOwner(db, old, 3).id).toBe('old');
+    // A row that differs from the parent's (same seq, other body or time) is the fork's own.
+    appendEvents(db, 'p', { bodies: [{ type: 'user_message', text: 'parent later' }] });
+    expect(turnOwner(db, old, 3).id).toBe('old');
+    db.update(events).set({ createdAt: 'other' }).where(eq(events.sessionId, 'old')).run();
+    expect(turnOwner(db, old, 2).id).toBe('old');
+    expect(turnOwner(db, old, 9).id).toBe('old');
+  });
+
+  it('stops at a fork whose parent is gone', () => {
+    const { db } = setup();
+    createSession(db, {
+      id: 'orphan',
+      engine: 'x',
+      title: 'x',
+      cwd: '/',
+      parentId: 'gone',
+      kind: 'branch',
+      forkedFromSeq: 5,
+    });
+    expect(turnOwner(db, getSession(db, 'orphan') as Session, 1).id).toBe('orphan');
   });
 });

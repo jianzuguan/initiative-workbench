@@ -89,4 +89,10 @@ test('Fork from here on an earlier turn opens a fork holding the conversation up
   await expect(page.getByTestId('final-answer').getByText('You said: another way')).toBeVisible();
   await expect(page.getByTestId('final-answer')).toHaveCount(2);
   await page.screenshot({ path: join(shots, 'fork-from-here-after.png') });
+  // The fork's first turn is inherited from the chat it came from, and can be forked from too.
+  await page.getByRole('button', { name: 'Fork from here' }).first().click();
+  const forkOfFork = page.getByRole('treeitem').filter({ hasText: 'chat (branch) (branch)' });
+  await expect(forkOfFork).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('final-answer')).toHaveCount(1);
+  await expect(page.getByTestId('final-answer').getByText('You said: hello')).toBeVisible();
 });

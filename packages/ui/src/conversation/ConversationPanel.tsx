@@ -33,7 +33,7 @@ export function ConversationPanel({ sessionId, onSelect }: Props) {
   const session = sessions.data?.find((s) => s.id === sessionId);
   // Like Claude Code's "Fork session from here": a new chat holding the conversation up to that turn.
   const fork = useMutation({
-    mutationFn: (atSeq: number) => api.branchSession(sessionId as string, { atSeq }),
+    mutationFn: (at: { sessionId: string; atSeq: number }) => api.branchSession(at.sessionId, { atSeq: at.atSeq }),
     onSuccess: (branch) => {
       upsertSession(queryClient, branch);
       queryClient.invalidateQueries({ queryKey: ['tree'] });
@@ -67,11 +67,18 @@ export function ConversationPanel({ sessionId, onSelect }: Props) {
             <TurnView
               key={turn.key}
               turn={turn}
-              onFork={canFork && turn.endSeq !== undefined ? () => fork.mutate(turn.endSeq as number) : undefined}
+              onFork={
+                canFork && turn.endSeq !== undefined
+                  ? () => fork.mutate({ sessionId, atSeq: turn.endSeq as number })
+                  : undefined
+              }
             />
           ))}
           {draft && <LiveDraft text={draft} />}
-          {fork.error && <Message kind="notice">Couldn't fork: {fork.error.message}</Message>}
+          {/* Only for this chat: a failed fork elsewhere isn't this conversation's. */}
+          {fork.error && fork.variables?.sessionId === sessionId && (
+            <Message kind="notice">Couldn't fork: {fork.error.message}</Message>
+          )}
           <div ref={end} />
         </Transcript>
       ) : (

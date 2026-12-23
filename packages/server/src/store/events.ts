@@ -108,3 +108,13 @@ export function listEvents(db: Db, sessionId: string, afterSeq = 0): StoredEvent
     .all()
     .map((row) => toStored(sessionId, row));
 }
+
+/** The event at `seq` in a session's history (its own, or read through from its fork source). */
+export function eventAt(db: Db, sessionId: string, seq: number): StoredEvent | undefined {
+  const row = db
+    .select()
+    .from(events)
+    .where(and(historyOf(db, sessionId), eq(events.seq, seq)))
+    .get();
+  return row && toStored(sessionId, row);
+}

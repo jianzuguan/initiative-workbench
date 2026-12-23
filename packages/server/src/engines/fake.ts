@@ -19,6 +19,13 @@ export const DRAFT_STEPS = 6;
  */
 export function createFakeEngine(options: { delayMs?: number; transcripts?: string } = {}): EngineAdapter {
   let forks = 0;
+  /** Numbers Claude's messages across every conversation, so an id belongs to one conversation only. */
+  let messages = 0;
+  /**
+   * The message ids each conversation holds, so a fork at a message it doesn't hold fails as the SDK's
+   * does. A fork's copied messages get new ids there, so a new fork starts holding none we know of.
+   */
+  const conversations = new Map<string, Set<string>>();
   const transcripts = options.transcripts;
   const delay = () => new Promise((resolve) => setTimeout(resolve, options.delayMs ?? 0));
   return {
@@ -29,9 +36,14 @@ export function createFakeEngine(options: { delayMs?: number; transcripts?: stri
       status: async () => ({ signedIn: true, method: 'fake', email: null, note: null }),
     },
     async fork(engineSessionId, options) {
+      const at = options?.upToMessageId;
+      if (at && conversations.get(engineSessionId)?.has(at) === false) {
+        throw new Error(`Message ${at} not found in session ${engineSessionId}`);
+      }
       forks += 1;
-      const at = options?.upToMessageId ? `-at-${options.upToMessageId}` : '';
-      return `${engineSessionId}-fork-${forks}${at}`;
+      const id = `${engineSessionId}-fork-${forks}${at ? `-at-${at}` : ''}`;
+      conversations.set(id, new Set());
+      return id;
     },
     // Marks the text (without any tags around it) instead of rewriting it, so tests can see it went through the engine.
     async complete(request) {
@@ -84,12 +96,16 @@ export function createFakeEngine(options: { delayMs?: number; transcripts?: stri
         engineSessionId: spec.resume && !spec.resume.fork ? spec.resume.engineSessionId : `fake-${spec.sessionId}`,
         async send(text) {
           turn += 1;
+          messages += 1;
+          const n = messages;
+          const held = conversations.get(session.engineSessionId) ?? new Set();
+          conversations.set(session.engineSessionId, held.add(`m${n}a`).add(`m${n}b`));
           interrupted = false;
           const toolUseId = `tool-${turn}`;
           emit({ kind: 'running' }, [{ type: 'status', status: 'running' }]);
           if (await step()) return;
           emit({ kind: 'assistant', turn }, [
-            { type: 'text', messageId: `m${turn}a`, text: 'Let me echo that back.', fromSubagent: false },
+            { type: 'text', messageId: `m${n}a`, text: 'Let me echo that back.', fromSubagent: false },
             { type: 'tool_call', toolUseId, name: 'Echo', input: { text }, fromSubagent: false },
           ]);
           if (await step()) return;
@@ -127,9 +143,7 @@ export function createFakeEngine(options: { delayMs?: number; transcripts?: stri
             if (await step()) return;
             onDraft?.(words.slice(0, i).join(' '));
           }
-          emit({ kind: 'assistant', turn }, [
-            { type: 'text', messageId: `m${turn}b`, text: answer, fromSubagent: false },
-          ]);
+          emit({ kind: 'assistant', turn }, [{ type: 'text', messageId: `m${n}b`, text: answer, fromSubagent: false }]);
           emit({ kind: 'result', turn }, [{ type: 'final', result: 'success', durationMs: 0 }]);
           emit({ kind: 'idle' }, [{ type: 'status', status: 'idle' }]);
         },

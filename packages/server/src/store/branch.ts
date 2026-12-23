@@ -2,7 +2,7 @@ import type { Session, StoredEvent } from '@iw/shared';
 import { eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { sessions } from '../db/schema.ts';
-import { lastSeq } from './events.ts';
+import { eventAt, lastSeq } from './events.ts';
 import { childSessions, createSession, getSession, nextOrder, sessionSubtree, siblingSessions } from './sessions.ts';
 
 /**
@@ -88,4 +88,27 @@ export function turnEndMessage(history: StoredEvent[], atSeq: number): { upToMes
     }
   }
   return { error: 'That turn has no answer to fork from' };
+}
+
+/**
+ * The session whose own engine conversation holds the turn ending at `atSeq` in `session`'s history.
+ * A fork's inherited turns live in its source's conversation: the engine gave the fork's copies new
+ * message ids, so a fork at one of them must be made from the source. Walks up to the parent chat
+ * while the event at `atSeq` is the parent's too: read through it (at or before the fork point), or,
+ * for a fork made before forks read through, copied from it unchanged (same body and time).
+ */
+export function turnOwner(db: Db, session: Session, atSeq: number): Session {
+  let current = session;
+  // A chat's parent is a node, or for a fork the chat it came from; only a chat has events.
+  for (let parent = getSession(db, current.parentId ?? ''); parent; parent = getSession(db, current.parentId ?? '')) {
+    const own = eventAt(db, current.id, atSeq);
+    const source = eventAt(db, parent.id, atSeq);
+    const inherited =
+      own !== undefined &&
+      own.createdAt === source?.createdAt &&
+      JSON.stringify(own.body) === JSON.stringify(source.body);
+    if (!inherited) break;
+    current = parent;
+  }
+  return current;
 }

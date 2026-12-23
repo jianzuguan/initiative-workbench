@@ -14,7 +14,14 @@ import type { ForkOptions } from '../engines/types.ts';
 import { currentBranch } from '../git/branch.ts';
 import type { RunGit } from '../git/worktrees.ts';
 import { terminalStartFolder } from '../settings/start-folder.ts';
-import { archiveSession, createBranch, keepBranch, restoreSession, turnEndMessage } from '../store/branch.ts';
+import {
+  archiveSession,
+  createBranch,
+  keepBranch,
+  restoreSession,
+  turnEndMessage,
+  turnOwner,
+} from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { findParent, folderFor, isArchived } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
@@ -173,13 +180,18 @@ export function apiRoutes(deps: RouteDeps): Hono {
     }
     if (forking.has(parent.id)) return c.json({ error: 'This session is already being branched' }, 409);
     const { title = `${parent.title} (${parsed.data.temporary ? 'aside' : 'branch'})`, temporary, atSeq } = parsed.data;
-    const at = atSeq === undefined ? {} : turnEndMessage(listEvents(deps.db, parent.id), atSeq);
+    // An inherited turn is forked from the chat whose conversation holds it (see turnOwner).
+    const source = atSeq === undefined ? parent : turnOwner(deps.db, parent, atSeq);
+    if (!source.engineSessionId || source.engine !== deps.health.engine) {
+      return c.json({ error: 'That turn was in a chat that ran on another engine' }, 409);
+    }
+    const at = atSeq === undefined ? {} : turnEndMessage(listEvents(deps.db, source.id), atSeq);
     if ('error' in at) return c.json({ error: at.error }, 400);
     forking.add(parent.id);
     let session: Session;
     try {
       // The title is saved in the engine's copy too, so its own session list shows the same name.
-      const engineSessionId = await deps.fork(parent.engineSessionId, { ...at, title });
+      const engineSessionId = await deps.fork(source.engineSessionId, { ...at, title });
       session = createBranch(deps.db, parent, { id: randomUUID(), engineSessionId, title, temporary, atSeq });
     } catch (error) {
       return c.json({ error: `Could not fork the conversation: ${(error as Error).message}` }, 502);
