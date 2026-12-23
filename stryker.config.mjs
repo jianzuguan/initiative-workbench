@@ -19,6 +19,7 @@ export default {
     'packages/ui/src/servers/**/*.ts',
     'packages/ui/src/account/**/*.ts',
     'packages/ui/src/voice/**/*.ts',
+    'packages/ui/src/theme/**/*.ts',
     // Entry points, wiring and thin I/O wrappers: the e2e specs drive these through the real server.
     '!packages/server/src/main.ts',
     '!packages/server/src/background-cli.ts',

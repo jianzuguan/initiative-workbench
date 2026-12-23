@@ -1,11 +1,14 @@
-import type { Settings } from '@iw/shared';
+import { builtInColors, type Settings } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, Dialog, EmptyState, Icons, SettingField, TextInput } from '../design-system/index.ts';
+import type { ThemeDraft } from '../theme/draft.ts';
 import { startFolderChange } from './form.ts';
+import { PasteTheme, ThemeEditor } from './ThemeEditor.tsx';
+import { ThemeSettings } from './ThemeSettings.tsx';
 
-/** App-wide settings. For now: where new terminals start. */
+/** App-wide settings: the look, and where new terminals start. */
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
   return (
@@ -22,10 +25,29 @@ export function SettingsButton() {
 }
 
 function SettingsBody() {
+  // Making or changing a theme takes over the dialog.
+  const [page, setPage] = useState<'paste' | { id?: string; start: ThemeDraft }>();
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
   if (settings.error) return <EmptyState>Couldn't load settings: {settings.error.message}</EmptyState>;
   if (!settings.data) return <EmptyState>Loading…</EmptyState>;
-  return <TerminalStartFolder settings={settings.data} />;
+  const close = () => setPage(undefined);
+  if (page === 'paste') return <PasteTheme onRead={(start) => setPage({ start })} onClose={close} />;
+  if (page) return <ThemeEditor {...page} onClose={close} />;
+  return (
+    <>
+      <ThemeSettings
+        settings={settings.data}
+        onNew={() => {
+          // Start in the mode on screen, so the preview changes as little as possible.
+          const base = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+          setPage({ start: { title: '', base, tokens: builtInColors[base] } });
+        }}
+        onPaste={() => setPage('paste')}
+        onEdit={(theme) => setPage({ id: theme.id, start: theme })}
+      />
+      <TerminalStartFolder settings={settings.data} />
+    </>
+  );
 }
 
 function TerminalStartFolder({ settings }: { settings: Settings }) {
