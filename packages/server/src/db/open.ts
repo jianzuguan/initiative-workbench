@@ -12,6 +12,9 @@ export function openDb(file: string): Db {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
   const sqlite = new Database(file);
   sqlite.pragma('journal_mode = WAL');
+  // Safe with WAL (a crash can lose the last commits, never corrupt the file) and skips an fsync per
+  // commit, which matters because every streamed engine message is its own transaction.
+  sqlite.pragma('synchronous = NORMAL');
   const db = drizzle(sqlite, { schema });
   // Migrations that rebuild a table drop the old one, which foreign keys would refuse. The pragma has no effect
   // inside the migrator's transaction, so it is turned off around it and the keys are checked afterwards

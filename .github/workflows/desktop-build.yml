@@ -1,0 +1,69 @@
+# Builds the desktop app's installers: macOS (.dmg, Apple silicon and Intel in one) and Windows
+# (.msi and setup .exe). `pnpm build:desktop` starts this and downloads the result; it also runs on a PR
+# that changes the desktop app, so the PR shows both still build. The installers are not signed.
+name: desktop-build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - desktop/**
+      - scripts/build-desktop.ts
+      - scripts/install-mac-app.sh
+      - .github/workflows/desktop-build.yml
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos
+            os: macos-latest
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles dmg
+          - name: windows
+            os: windows-latest
+            rust-targets: ""
+            args: --bundles msi,nsis
+    runs-on: ${{ matrix.os }}
+    name: build (${{ matrix.name }})
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # SHA-256 object IDs: actions/checkout can't fetch them yet, so check out with plain git.
+      - name: Checkout
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      # Only Tauri's CLI is needed here; the server's native modules (better-sqlite3) would need a C++
+      # toolchain on Windows, and the window doesn't use them.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - if: matrix.rust-targets != ''
+        run: rustup target add $(echo "${{ matrix.rust-targets }}" | tr ',' ' ')
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: cargo-build-${{ runner.os }}-${{ hashFiles('desktop/Cargo.lock') }}
+      - run: pnpm build:desktop --here ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: initiative-workbench-${{ matrix.name }}
+          path: |
+            desktop/target/*/release/bundle/dmg/*.dmg
+            desktop/target/release/bundle/msi/*.msi
+            desktop/target/release/bundle/nsis/*.exe
+          if-no-files-found: error

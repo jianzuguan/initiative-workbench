@@ -46,7 +46,7 @@ export function NodeStartPanel({
       ) : (
         <StartChoices label={`Start in ${name}`}>
           <StartChoice
-            icon={<Icons.Message size={32} />}
+            icon={<Icons.NewChat size={32} />}
             label="Start a chat"
             description="A Claude agent in this node"
             disabled={start.isPending || !node}

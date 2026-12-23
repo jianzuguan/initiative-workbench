@@ -79,8 +79,8 @@ export function createClaudeSdkEngine(opts: {
     // The SDK copies the transcript file in this process, with no subprocess. It finds transcripts
     // through CLAUDE_CONFIG_DIR, which sessions get from `opts.env` (the app's env file), so that
     // value is applied to this process for the duration of the copy. Forks run one at a time.
-    fork(engineSessionId) {
-      return withSessionsConfigDir(async () => (await forkSession(engineSessionId)).sessionId);
+    fork(engineSessionId, options) {
+      return withSessionsConfigDir(async () => (await forkSession(engineSessionId, options)).sessionId);
     },
     // Read the same way as a fork: in this process, from the transcript Claude Code saved.
     history,

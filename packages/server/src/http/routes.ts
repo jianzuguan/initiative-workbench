@@ -10,10 +10,18 @@ import {
 } from '@iw/shared';
 import { Hono } from 'hono';
 import type { Db } from '../db/open.ts';
+import type { ForkOptions } from '../engines/types.ts';
 import { currentBranch } from '../git/branch.ts';
 import type { RunGit } from '../git/worktrees.ts';
 import { terminalStartFolder } from '../settings/start-folder.ts';
-import { archiveSession, createBranch, keepBranch, restoreSession } from '../store/branch.ts';
+import {
+  archiveSession,
+  createBranch,
+  keepBranch,
+  restoreSession,
+  turnEndMessage,
+  turnOwner,
+} from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
 import { findParent, folderFor, isArchived } from '../store/nodes.ts';
 import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
@@ -33,7 +41,7 @@ export type RouteDeps = {
   /** A session was created or changed (branched, archived, kept). */
   onSessionCreated(session: Session): void;
   /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
-  fork(engineSessionId: string): Promise<string>;
+  fork(engineSessionId: string, options: ForkOptions): Promise<string>;
   /** Ends a terminal session's shell (`TerminalManager.kill`). */
   killTerminal(sessionId: string): void;
   /** Runs git, to read the branch a session's folder is on. */
@@ -153,7 +161,8 @@ export function apiRoutes(deps: RouteDeps): Hono {
     }
   });
 
-  // Forks the conversation at its current point into a child node, in the same working folder.
+  // Forks the conversation into a child node, in the same working folder: at its current point, or
+  // at the end of an earlier turn (`atSeq`), like Claude Code's /branch and "Fork session from here".
   api.post('/sessions/:id/branch', async (c) => {
     const parent = getSession(deps.db, c.req.param('id'));
     if (!parent) return c.json({ error: 'Not found' }, 404);
@@ -170,17 +179,20 @@ export function apiRoutes(deps: RouteDeps): Hono {
       return c.json({ error: `This session ran on another engine (${parent.engine})` }, 409);
     }
     if (forking.has(parent.id)) return c.json({ error: 'This session is already being branched' }, 409);
+    const { title = `${parent.title} (${parsed.data.temporary ? 'aside' : 'branch'})`, temporary, atSeq } = parsed.data;
+    // An inherited turn is forked from the chat whose conversation holds it (see turnOwner).
+    const source = atSeq === undefined ? parent : turnOwner(deps.db, parent, atSeq);
+    if (!source.engineSessionId || source.engine !== deps.health.engine) {
+      return c.json({ error: 'That turn was in a chat that ran on another engine' }, 409);
+    }
+    const at = atSeq === undefined ? {} : turnEndMessage(listEvents(deps.db, source.id), atSeq);
+    if ('error' in at) return c.json({ error: at.error }, 400);
     forking.add(parent.id);
     let session: Session;
     try {
-      const engineSessionId = await deps.fork(parent.engineSessionId);
-      const { title, temporary } = parsed.data;
-      session = createBranch(deps.db, parent, {
-        id: randomUUID(),
-        engineSessionId,
-        title: title ?? `${parent.title} (${temporary ? 'aside' : 'branch'})`,
-        temporary,
-      });
+      // The title is saved in the engine's copy too, so its own session list shows the same name.
+      const engineSessionId = await deps.fork(source.engineSessionId, { ...at, title });
+      session = createBranch(deps.db, parent, { id: randomUUID(), engineSessionId, title, temporary, atSeq });
     } catch (error) {
       return c.json({ error: `Could not fork the conversation: ${(error as Error).message}` }, 502);
     } finally {

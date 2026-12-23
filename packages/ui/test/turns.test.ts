@@ -56,6 +56,8 @@ describe('toTurns', () => {
       state: 'done',
       durationMs: 1500,
       toolCount: 1,
+      // Where "Fork from here" forks: the event that finished the turn.
+      endSeq: 7,
     });
   });
 
@@ -227,6 +229,7 @@ describe('compact', () => {
       state: 'done',
       durationMs: 5,
       toolCount: 0,
+      endSeq: 2,
     });
     expect(normal).toStrictEqual({
       key: '3',
@@ -236,7 +239,15 @@ describe('compact', () => {
       state: 'done',
       durationMs: 7,
       toolCount: 0,
+      endSeq: 5,
     });
+  });
+
+  it('marks only a successful turn as one to fork from', () => {
+    const turns = toTurns(
+      stored([prompt('a'), say('x'), final('error'), prompt('b'), say('y'), final('interrupted'), prompt('c')]),
+    );
+    expect(turns.map((t) => t.endSeq)).toEqual([undefined, undefined, undefined]);
   });
 
   it('drops a turn that has nothing to show', () => {

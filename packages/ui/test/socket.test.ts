@@ -180,7 +180,7 @@ describe('connectSocket', () => {
       cwd: '/tmp',
       status: 'idle',
       createdAt: 'now',
-      closedAt: null,
+      forkedFromSeq: null,
       workItemId: null,
       kind: 'main',
       parentId: null,

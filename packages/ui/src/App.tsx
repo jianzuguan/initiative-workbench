@@ -71,7 +71,7 @@ function Shell() {
           />
         }
         inbox={<InboxPanel onOpen={setSelectedId} />}
-        conversation={<ConversationPanel sessionId={selectedId} />}
+        conversation={<ConversationPanel sessionId={selectedId} onSelect={setSelectedId} />}
         composer={<Composer sessionId={selectedId} focusRequest={focusRequest} />}
         cover={
           selection?.kind === 'node' ? (

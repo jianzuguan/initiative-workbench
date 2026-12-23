@@ -214,7 +214,7 @@ export const entries: Entry[] = [
     render: () => (
       <StartChoices label="Start in Voice pipeline">
         <StartChoice
-          icon={<Icons.Message size={32} />}
+          icon={<Icons.NewChat size={32} />}
           label="Start a chat"
           description="A Claude agent in this node"
           onClick={noop}
@@ -819,13 +819,24 @@ export const entries: Entry[] = [
   },
   {
     name: 'FinalAnswer',
-    description: 'The answer to a turn: a highlighted card, rendered as Markdown (GFM).',
+    description:
+      'The answer to a turn: a highlighted card, rendered as Markdown (GFM). Optional actions (Fork from here) sit under it.',
     render: () => (
-      <FinalAnswer
-        markdown={
-          '## Summary\n\nDone. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n1. first step\n2. second step\n\n> a quoted note\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
-        }
-      />
+      <>
+        <FinalAnswer
+          markdown={
+            '## Summary\n\nDone. I changed **two files**:\n\n- `src/a.ts`: the fix\n- `test/a.test.ts`: a test\n\n1. first step\n2. second step\n\n> a quoted note\n\n| check | result |\n| --- | --- |\n| verify | passed |\n\n```ts\nexport const answer = 42;\n```'
+          }
+        />
+        <FinalAnswer
+          markdown="The tests pass now."
+          actions={
+            <Button variant="ghost" size="xs">
+              <Icons.Fork size={12} /> Fork from here
+            </Button>
+          }
+        />
+      </>
     ),
   },
   {

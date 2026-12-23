@@ -18,6 +18,24 @@ test('the shell shows four panels, the tree above the inbox', async ({ page }) =
   expect(Math.abs((inbox?.x ?? 0) - (tree?.x ?? 1e6))).toBeLessThan(2);
 });
 
+test('the title bar starts a node at the top, and a chat or a terminal in Unsorted', async ({ page }) => {
+  await page.goto('/');
+  const panel = page.getByTestId('panel-tree');
+  // Three buttons and nothing else (the tree is empty, so no row buttons yet).
+  await expect(panel.getByRole('button')).toHaveCount(3);
+
+  await panel.getByRole('button', { name: 'New chat', exact: true }).click();
+  await panel.getByRole('button', { name: 'New terminal', exact: true }).click();
+  const unsorted = page.getByRole('treeitem', { name: 'Unsorted' });
+  await expect(unsorted).toHaveAttribute('aria-level', '1');
+  await expect(page.getByRole('treeitem', { level: 2 }).filter({ hasText: 'Chat' })).toBeVisible();
+  await expect(page.getByRole('treeitem', { level: 2, selected: true }).filter({ hasText: 'Terminal' })).toBeVisible();
+
+  await panel.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').press('Enter');
+  await expect(page.getByRole('treeitem').filter({ hasText: 'New node' })).toHaveAttribute('aria-level', '1');
+});
+
 test('a node appears at once with a placeholder name, and nodes nest in nodes', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'New node', exact: true }).click();
@@ -46,6 +64,38 @@ test('a node appears at once with a placeholder name, and nodes nest in nodes', 
   await page.getByLabel('Name for E2E node').fill('Renamed node');
   await page.getByLabel('Name for E2E node').press('Enter');
   await expect(page.getByRole('treeitem').filter({ hasText: 'Renamed node' })).toHaveAttribute('aria-level', '1');
+});
+
+test('the row menu stays put while the pointer moves into it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New node', exact: true }).click();
+  await page.getByLabel('Name for New node').fill('Steady');
+  await page.getByLabel('Name for New node').press('Enter');
+  const more = page.getByRole('button', { name: 'More actions for Steady' });
+  await page.getByRole('treeitem').filter({ hasText: 'Steady' }).hover();
+  await more.click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  const opened = await menu.boundingBox();
+
+  // Move down off the row, step by step like a hand would, onto the last action.
+  const last = page.getByRole('menuitem').last();
+  const target = await last.boundingBox();
+  if (!opened || !target) throw new Error('the menu has no box');
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
+
+  // The button the menu hangs from is still there, so the menu hasn't moved and the action is under the pointer.
+  await expect(more).toBeVisible();
+  await expect(last).toBeFocused();
+  await expect.poll(() => menu.boundingBox()).toEqual(opened);
+  await page.screenshot({ path: join(shots, 'row-menu.png') });
+
+  // Closing it away from the row hides the row's buttons again.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await page.mouse.move(700, 400);
+  await page.getByText('Connected').click();
+  await expect(more).toBeHidden();
 });
 
 test('chats and terminals go under any node, and a chat can hold nodes', async ({ page, server }) => {
@@ -86,10 +136,22 @@ test('a node holds a git branch with its own worktree', async ({ page, server })
   await page.getByLabel('Name for New node').press('Enter');
   const node = page.getByRole('treeitem').filter({ hasText: 'E2E node' });
 
-  // Register a repo and put a branch on the node: it shows with no PR yet.
-  await page.getByRole('button', { name: 'Add repo' }).click();
-  await page.getByLabel('Repo folder, e.g. /home/me/code/app').fill(server.repoDir);
-  await page.getByLabel('Repo folder, e.g. /home/me/code/app').press('Enter');
+  // The app can't add a repo for now, so with none registered a node offers no branch.
+  await node.hover();
+  await page.getByRole('button', { name: 'More actions for E2E node' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Add branch' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Add repo' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Registered over the API, a repo takes branches: one shows with no PR yet.
+  const registered = await fetch(`${server.url}/api/repos`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: server.repoDir }),
+  });
+  expect(registered.ok).toBe(true);
+  await page.reload();
   await node.hover();
   await page.getByRole('button', { name: 'More actions for E2E node' }).click();
   await page.getByRole('menuitem', { name: 'Add branch' }).click();

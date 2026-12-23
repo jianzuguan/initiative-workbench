@@ -14,8 +14,12 @@ describe('SessionSupervisor with the fake engine', () => {
     createSession(db, { id: 's1', engine: 'fake', title: 'one', cwd: '/tmp' });
     const seen: StoredEvent[] = [];
     const statuses: Session['status'][] = [];
+    const owners = new Set<string>();
     const registry = new SupervisorRegistry(db, createFakeEngine(), {
-      onEvents: (events) => seen.push(...events),
+      onEvents: (events, session) => {
+        seen.push(...events);
+        owners.add(session.id);
+      },
       onSession: (session) => statuses.push(session.status),
     });
 
@@ -33,6 +37,8 @@ describe('SessionSupervisor with the fake engine', () => {
       'final',
       'status',
     ]);
+    // Listeners get the session with its events, so they needn't look it up again.
+    expect([...owners]).toEqual(['s1']);
     expect(seen.map((e) => e.seq)).toEqual(types.map((_, i) => i + 1));
     expect(statuses).toContain('working');
     expect(getSession(db, 's1')).toMatchObject({ status: 'ready_for_review', engineSessionId: 'fake-s1' });
