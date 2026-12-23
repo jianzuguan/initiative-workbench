@@ -1,6 +1,15 @@
 // `pnpm workbench start|stop|restart|status`: runs the server in the background (see background.ts).
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { type Launch, rememberStartCommand, start, status, stop } from './background.ts';
+import {
+  type Launch,
+  rememberStartCommand,
+  start,
+  status,
+  stop,
+  windowsDesktopEntry,
+  wslDistro,
+} from './background.ts';
 import { loadConfig, loadEnv } from './config.ts';
 import { resolvePaths } from './paths.ts';
 
@@ -12,6 +21,26 @@ const launch: Launch = {
   entry: join(import.meta.dirname, 'main.ts'),
 };
 const command = process.argv[2] ?? 'status';
+
+/** `%USERPROFILE%\\.config\\initiative-workbench` seen from WSL, where the Windows window reads desktop.json. */
+function windowsConfigDir(): string | undefined {
+  const run = (file: string, args: string[]) =>
+    execFileSync(file, args, {
+      cwd: '/mnt/c',
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 10_000,
+    }).trim();
+  try {
+    const profile = run('cmd.exe', ['/d', '/c', 'echo %USERPROFILE%']);
+    return join(run('wslpath', ['-u', profile]), '.config', 'initiative-workbench');
+  } catch {
+    console.error(
+      'Could not find your Windows user folder (is WSL interop on?), so the Windows window was not set up.',
+    );
+    return undefined;
+  }
+}
 
 async function doStart(): Promise<number> {
   const result = await start(launch);
@@ -30,9 +59,25 @@ async function doStart(): Promise<number> {
       console.error(`The server did not start (exit code ${result.exitCode ?? 'none yet'}). See ${result.log}`);
       return 1;
   }
-  const self = [process.execPath, join(import.meta.dirname, 'background-cli.ts'), 'start'];
-  if (rememberStartCommand(paths, self)) {
+  const cli = join(import.meta.dirname, 'background-cli.ts');
+  if (rememberStartCommand(paths.config, { start: [process.execPath, cli, 'start'] })) {
     console.log(`The desktop window will now start it too when it finds none (${join(paths.config, 'desktop.json')}).`);
+  }
+  const distro = wslDistro(process.env);
+  const windowsConfig = distro && windowsConfigDir();
+  if (distro && windowsConfig) {
+    const entry = windowsDesktopEntry({
+      distro,
+      node: process.execPath,
+      cli,
+      port: launch.config.port,
+      env: process.env,
+    });
+    if (rememberStartCommand(windowsConfig, entry)) {
+      console.log(
+        `The Windows desktop window will start it in WSL (${distro}) too (${join(windowsConfig, 'desktop.json')}).`,
+      );
+    }
   }
   return 0;
 }
