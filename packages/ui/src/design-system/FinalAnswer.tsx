@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Card } from './ui/card.tsx';
@@ -13,11 +14,21 @@ const markdown = [
   '[&_a]:text-status-working [&_a]:underline [&_table]:border-collapse [&_td]:border [&_th]:border [&_td]:px-2 [&_th]:px-2',
 ].join(' ');
 
-/** The answer to a turn: a shadcn/ui Card with the Markdown (GFM) rendered inside. */
-export function FinalAnswer({ markdown: text }: { markdown: string }) {
-  return (
+/**
+ * The answer to a turn: a shadcn/ui Card with the Markdown (GFM) rendered inside. `actions` (such as
+ * "Fork from here") sit in a row under the answer, outside the card.
+ */
+export function FinalAnswer({ markdown: text, actions }: { markdown: string; actions?: ReactNode }) {
+  const card = (
     <Card className={markdown} data-testid="final-answer">
       <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
     </Card>
+  );
+  if (!actions) return card;
+  return (
+    <div className="flex flex-col gap-1">
+      {card}
+      <div className="flex justify-end gap-1">{actions}</div>
+    </div>
   );
 }

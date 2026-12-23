@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the server as a background service that starts at login, and starts it:
-#   Linux and WSL2: a systemd user service.   macOS: a launchd LaunchAgent.
+#   Linux and WSL2: a systemd user service.   macOS: a launchd LaunchAgent, plus the macOS app
+#   (the window, front end only) in ~/Applications, built here by scripts/install-mac-app.sh.
 # `--print` writes the service file to stdout instead of installing it.
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -51,6 +52,10 @@ if [[ "$platform" == "Darwin" ]]; then
   echo "Installed. Status: launchctl print $domain/$label"
   echo "Logs:   tail -f $log"
   echo "Remove: launchctl bootout $domain/$label && rm $agents/$label.plist"
+  # The window to go with it: the macOS app, built here and put in ~/Applications (IW_NO_APP=1 skips it).
+  if [[ "${IW_NO_APP:-}" != "1" ]]; then
+    "$repo/scripts/install-mac-app.sh"
+  fi
 else
   render() {
     sed -e "s#@NODE@#$(sed_value "$node")#g" -e "s#@REPO@#$(sed_value "$repo")#g" \

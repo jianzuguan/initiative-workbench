@@ -121,23 +121,41 @@ If you run the workbench on more than one machine, add the others under **Server
 
 `desktop/` wraps the workbench in its own window (Tauri). The window shows "Connecting…" until the server answers, then loads the server's own page. If no server answers and `desktop.json` has a `start` command (the first `pnpm workbench start` writes it), the window runs it, which starts the server in the background and detached from the window: closing the window leaves the server and its sessions running, and the next window finds them. Without a `start` command it waits for a server you start yourself or a login service (below). It opens this machine's server, at the host and port in `config.json`; to open another machine's, put `{ "server": "http://laptop.tail1234.ts.net:4317" }` in `~/.config/initiative-workbench/desktop.json`. Links to other sites (a PR, a link in an answer) open in your browser, since the window has no back button.
 
-On Windows the server runs in WSL2, and its `config.json` is inside the distro, where the window can't read it. WSL forwards localhost, so the default `127.0.0.1:4317` works; if you changed the port, name the server in `desktop.json` under `%USERPROFILE%\.config\initiative-workbench\`. To have the window start the server in WSL, add a `start` command there yourself (use your distro's name and checkout path):
+### Install the macOS app
 
-```json
-{ "start": ["wsl.exe", "-d", "Ubuntu", "--", "bash", "-lc", "cd ~/initiative-workbench && pnpm workbench start"] }
-```
+On a Mac, `scripts/install-service.sh` (the [background service](#background-service) install) also builds the app and puts **Initiative Workbench** in `~/Applications`, so it is in Spotlight and Launchpad. The app is only the front end, the window: the server stays exactly as it was, run by the login service the same script installs, and the app opens it. Quitting the app never stops the server.
 
-WSL stops a distro soon after its last Windows-side process ends, so for a server that outlives the window on Windows, also install the login task under [WSL2 specifics](#wsl2-specifics).
+It is built on your Mac with `pnpm build:desktop --here --bundles app`, so it needs Rust (`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`); without Rust the script installs the service, says how to get Rust, and skips the app. An app built on your own Mac isn't quarantined, so it opens without the unsigned-app warning. To rebuild just the app after pulling new code: `scripts/install-mac-app.sh`.
+
+### Build the app for macOS and Windows
 
 ```sh
-# Linux needs WebKitGTK: sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-cargo install tauri-cli --version '^2' --locked
-cd desktop
-cargo tauri dev            # run it
-cargo tauri build          # an app bundle (.app/.dmg, .deb/.AppImage, .msi) under target/release/bundle
+pnpm build:desktop
 ```
 
-Tested on Linux (WebKitGTK). Not yet tried: macOS and Windows builds, and the microphone (voice input) inside the window, which depends on the system web view's permissions.
+One command builds the macOS app (`.dmg`, one app for Apple silicon and Intel) and the Windows app (`.msi` and a setup `.exe`) and puts them in `desktop/bundles/`. Tauri builds only for the system it runs on, so the command runs the `desktop-build` workflow on GitHub's macOS and Windows machines, at the commit your branch has on GitHub (push first; it refuses otherwise), waits for it, and downloads the result. It needs `gh`, signed in (`gh auth login`). Every PR that changes `desktop/` runs the same build.
+
+`pnpm build:desktop --here` builds for this machine only, with no GitHub (`.deb`/`.AppImage` on Linux too; needs Rust, and on Linux `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev`). Extra options go to `tauri build`, e.g. `pnpm build:desktop --here --bundles deb`. For a window with hot reload: `cd desktop && pnpm exec tauri dev`.
+
+Both Windows installers ask where to install: the setup `.exe` (NSIS) and the `.msi` each have a **Choose install location** page, with a per-user folder (no admin rights) as the default. The setup `.exe` is the one to use; the `.msi` is there for tools that want one. The installers are not signed. On macOS, the first time, right-click the app and choose **Open** (or `xattr -dr com.apple.quarantine "/Applications/Initiative Workbench.app"`). On Windows, SmartScreen asks once: **More info**, then **Run anyway**.
+
+### Windows: the server runs in WSL2
+
+The Windows app is only the window; the server runs inside WSL2, where your repos and tools are. Set it up once, in the distro:
+
+```sh
+cd ~/initiative-workbench    # your checkout, in the Linux filesystem
+pnpm install && pnpm build
+pnpm workbench start
+```
+
+Run in WSL, `pnpm workbench start` also writes `desktop.json` in your Windows user folder (`%USERPROFILE%\.config\initiative-workbench\`) with the server's address and how to start it through `wsl.exe` (it finds that folder with `cmd.exe` and `wslpath`, so WSL interop must be on, as it is by default). From then on, opening the Windows app starts the server in WSL when none answers, and shows it once it does. WSL2 forwards `127.0.0.1` from Windows to the distro.
+
+WSL stops a distro soon after its last Windows-side process ends, which would stop the server. So the `wsl.exe` the app starts stays running after the server is up, as a hidden keep-alive (`sleep infinity` under `flock`, so there is only ever one); it outlives the window, so closing the app leaves the server and its sessions running until you sign out of Windows or run `pnpm workbench stop`. To also have the server up at Windows logon without opening the app, use the login service and task under [WSL2 specifics](#wsl2-specifics).
+
+The command remembers the PATH (and any `XDG_*` folders) of the shell you ran it in, because `wsl.exe` starts programs with a bare environment; run it again from a fresh shell after you change Node versions or move the checkout (delete the Windows `desktop.json` first, since it is only written when it names no server or start command). To open a different machine's server from Windows, put `{ "server": "http://laptop:4317" }` there instead.
+
+Tested: the Linux window, the build of both installers on GitHub's runners, and the WSL start command's script. Not yet tried by hand: opening the macOS and Windows apps, the WSL start from a real Windows machine, and the microphone (voice input) inside the window, which depends on the system web view's permissions.
 
 ## Terminal nodes
 
@@ -152,7 +170,7 @@ scripts/install-service.sh
 It installs the server so it starts at login and restarts if it crashes, using the Node binary on your PATH, and starts it now. Re-run it after changing Node versions or moving the checkout. `scripts/install-service.sh --print` shows the file it would install without installing anything.
 
 - **Linux and WSL2:** a systemd **user** unit, with lingering on so it keeps running without a login session. Status: `systemctl --user status initiative-workbench`; logs: `journalctl --user -u initiative-workbench -f`.
-- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH (and any `XDG_*` folders) you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`.
+- **macOS:** a launchd agent, `~/Library/LaunchAgents/com.initiative-workbench.server.plist`. launchd starts programs with a bare PATH, so the agent keeps the PATH (and any `XDG_*` folders) you had when you ran the script (sessions need `git`, `gh`, `claude` and `whisper-cli` from it): re-run it if you install those somewhere new. Status: `launchctl print gui/$(id -u)/com.initiative-workbench.server`; logs: `~/Library/Logs/initiative-workbench.log`. It then builds the macOS app on your Mac and puts it in `~/Applications` (see [Install the macOS app](#install-the-macos-app)); `IW_NO_APP=1 scripts/install-service.sh` skips that.
 
 ### WSL2 specifics
 

@@ -26,6 +26,8 @@ export type Turn = {
   state: TurnState;
   durationMs?: number;
   toolCount: number;
+  /** The seq of the event that finished the turn successfully: where "Fork from here" forks. */
+  endSeq?: number;
 };
 
 type Draft = Turn & { startedAt?: string; lastTopTextIndex?: number };
@@ -96,6 +98,7 @@ export function toTurns(events: StoredEvent[]): Turn[] {
       case 'final': {
         const t = current(key);
         t.state = body.result === 'success' ? 'done' : body.result;
+        if (t.state === 'done') t.endSeq = seq;
         const duration = body.durationMs || elapsed(t.startedAt, createdAt);
         if (duration !== undefined) t.durationMs = duration;
         if (t.state === 'done' && t.lastTopTextIndex !== undefined) {

@@ -1,1 +1,0 @@
-ALTER TABLE `nodes` ADD `terminal_id` text REFERENCES sessions(id);

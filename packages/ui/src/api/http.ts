@@ -74,7 +74,6 @@ export const api = {
   updateNode: (id: string, body: UpdateNodeRequest) =>
     request<Node>(`/nodes/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   archiveNode: (id: string) => request<Node>(`/nodes/${id}`, { method: 'DELETE' }),
-  nodeToTerminal: (id: string) => request<Session>(`/nodes/${id}/terminal`, { method: 'POST', body: '{}' }),
   repos: () => request<Repo[]>('/repos'),
   createRepo: (body: Omit<CreateRepoRequest, 'defaultBranch'> & { defaultBranch?: string }) =>
     request<Repo>('/repos', { method: 'POST', body: JSON.stringify(body) }),

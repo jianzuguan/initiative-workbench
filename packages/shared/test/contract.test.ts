@@ -63,7 +63,7 @@ describe('shared contract', () => {
       cwd: '/tmp',
       status: 'idle',
       createdAt: 'now',
-      closedAt: null,
+      forkedFromSeq: null,
       parentId: null,
       workItemId: null,
       kind: 'main',
@@ -94,7 +94,6 @@ describe('shared contract', () => {
       name: id,
       order: 0,
       cwd: null,
-      terminalId: null,
       createdAt: 't',
       archivedAt: null,
     });

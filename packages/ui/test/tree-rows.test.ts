@@ -1,6 +1,6 @@
 import type { Node, Session, SessionStatus, StatusCounts, Tree, TreeNode, WorkItem } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { collapseOthers, dropMove, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
+import { ancestorKeys, collapseOthers, dropMove, findNode, toRows, UNSORTED_KEY } from '../src/tree/rows.ts';
 
 const counts = (over: Partial<Record<SessionStatus, number>> = {}): StatusCounts => ({
   idle: 0,
@@ -14,16 +14,7 @@ const counts = (over: Partial<Record<SessionStatus, number>> = {}): StatusCounts
 });
 const node = (id: string, children: TreeNode[] = [], workItems: WorkItem[] = []): TreeNode => ({
   kind: 'node',
-  node: {
-    id,
-    parentId: null,
-    name: `n-${id}`,
-    order: 0,
-    cwd: null,
-    terminalId: null,
-    createdAt: 't',
-    archivedAt: null,
-  } as Node,
+  node: { id, parentId: null, name: `n-${id}`, order: 0, cwd: null, createdAt: 't', archivedAt: null } as Node,
   counts: counts({ working: 1 }),
   workItems,
   children,
@@ -140,7 +131,6 @@ describe('toRows', () => {
       id: 's1',
       depth: 1,
       label: 't-s1',
-      opens: 's1',
       status: 'working',
       expanded: true,
       counts: counts({ working: 1 }),
@@ -305,23 +295,41 @@ describe('dropMove', () => {
   });
 });
 
-describe('a node turned into a terminal', () => {
-  const converted: TreeNode = {
-    ...node('a', [session('chat')]),
-    session: { id: 't', title: 'n-a', status: 'idle', kind: 'terminal', parentId: 'a' } as Session,
-  };
-  const both: Tree = { nodes: [converted, node('d')], unsorted: { counts: counts(), sessions: [] } };
-
-  it('is still a node row, and opens its terminal', () => {
-    const [a, chat, d] = toRows(both, new Set());
-    expect(a).toMatchObject({ key: 'node:a', kind: 'node', id: 'a', label: 'n-a', terminal: true, opens: 't' });
-    expect(chat).toMatchObject({ parentKey: 'node:a', opens: 'chat' });
-    expect(chat).not.toHaveProperty('terminal');
-    expect(d).not.toHaveProperty('opens');
+describe('findNode', () => {
+  it('finds a top-level node', () => {
+    expect(findNode(tree, 'a')?.name).toBe('n-a');
+    expect(findNode(tree, 'd')?.name).toBe('n-d');
   });
 
-  it('moves and takes drops as a node', () => {
-    expect(dropMove(both, 'node:a', 'node:d', 'after')).toEqual({ kind: 'node', id: 'a', parentId: null, index: 1 });
-    expect(dropMove(both, 'node:d', 'node:a', 'inside')).toEqual({ kind: 'node', id: 'd', parentId: 'a', index: 0 });
+  it('finds a node nested under nodes and under a chat', () => {
+    expect(findNode(tree, 'c')?.name).toBe('n-c');
+    expect(findNode(tree, 'under-chat')?.name).toBe('n-under-chat');
+  });
+
+  it('finds a node under a chat in Unsorted', () => {
+    const loose: Tree = { ...tree, unsorted: { ...tree.unsorted, sessions: [session('x', [node('in-unsorted')])] } };
+    expect(findNode(loose, 'in-unsorted')?.name).toBe('n-in-unsorted');
+  });
+
+  it('is undefined for a session id or an unknown id', () => {
+    expect(findNode(tree, 's1')).toBeUndefined();
+    expect(findNode(tree, 'nope')).toBeUndefined();
+  });
+});
+
+describe('ancestorKeys', () => {
+  it('lists the rows above, nearest first, ignoring what is collapsed', () => {
+    expect(ancestorKeys(tree, 'session:fork')).toEqual(['session:s1', 'node:a']);
+    expect(ancestorKeys(tree, 'node:under-chat')).toEqual(['session:s1', 'node:a']);
+    expect(ancestorKeys(tree, 'session:s-b')).toEqual(['node:b', 'node:a']);
+  });
+
+  it('reaches Unsorted for a loose session', () => {
+    expect(ancestorKeys(tree, 'session:loose')).toEqual([UNSORTED_KEY]);
+  });
+
+  it('is empty for a top row or an unknown key', () => {
+    expect(ancestorKeys(tree, 'node:a')).toEqual([]);
+    expect(ancestorKeys(tree, 'session:nope')).toEqual([]);
   });
 });

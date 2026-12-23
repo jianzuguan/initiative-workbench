@@ -1,6 +1,6 @@
-import type { Repo } from '@iw/shared';
+import type { Repo, Tree as TreeData } from '@iw/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api/http.ts';
 import { upsertSession } from '../api/live.tsx';
 import {
@@ -22,29 +22,32 @@ import {
   TreeRow,
 } from '../design-system/index.ts';
 import { CloseWorkspaceDialog } from '../workspace/CloseWorkspaceDialog.tsx';
+import { type NewSession, useNewSession } from './NodeStart.tsx';
 import { placeholderName } from './placeholder.ts';
-import { collapseOthers, dropMove, type Row, toRows } from './rows.ts';
+import { ancestorKeys, collapseOthers, dropMove, type Row, toRows } from './rows.ts';
 
-type Props = { selectedId: string | undefined; onSelect(id: string): void };
-
-/**
- * What still needs typing before it can be added: a repo (at the top) or a git branch under a node.
- * Nodes don't: they are created at once with a placeholder name.
- */
-type Adding = { kind: 'repo' } | { kind: 'branch'; under: Row };
-
-const placeholder: Record<Adding['kind'], string> = {
-  repo: 'Repo folder, e.g. /home/me/code/app',
-  branch: 'Branch name',
+type Props = {
+  /** The picked chat or terminal. */
+  selectedId: string | undefined;
+  onSelect(id: string): void;
+  /** The picked generic node, whose start buttons fill the main panel. */
+  selectedNodeId: string | undefined;
+  onSelectNode(id: string): void;
 };
 
-/** Where a new chat or terminal goes: under a node or session, or (no parent) in Unsorted. */
-type NewSession = { parentId?: string; kind?: 'terminal' };
+/**
+ * A git branch being named under a node. Nodes don't need this: they are created at once with a placeholder name.
+ * The app has no way to add a repo for now, so "Add branch" only shows once one is registered (over the API).
+ */
+type Adding = { kind: 'branch'; under: Row };
 
 const STORAGE_KEY = 'iw-tree-collapsed';
 
-/** The tree panel, the left column's top half: nodes, chats and terminals nested in each other, plus Unsorted. */
-export function TreePanel({ selectedId, onSelect }: Props) {
+/**
+ * The tree panel, the left column's top half: nodes, chats and terminals nested in each other, plus Unsorted. Its
+ * title bar has the three ways to start something: a node at the top level, and a chat or a terminal in Unsorted.
+ */
+export function TreePanel({ selectedId, onSelect, selectedNodeId, onSelectNode }: Props) {
   const queryClient = useQueryClient();
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
   const repos = useQuery({ queryKey: ['repos'], queryFn: api.repos });
@@ -54,30 +57,18 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   const [renaming, setRenaming] = useState<string>();
   const [dragging, setDragging] = useState<string>();
   const rows = useMemo(() => (tree.data ? toRows(tree.data, collapsed) : []), [tree.data, collapsed]);
+  useReveal(tree.data, selectedId, setCollapsed);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['tree'] });
-  const newSession = useMutation({
-    mutationFn: (placement: NewSession) =>
-      api.createSession({
-        title: `${placement.kind === 'terminal' ? 'Terminal' : 'Chat'} ${new Date().toLocaleTimeString()}`,
-        ...placement,
-      }),
-    onSuccess: (session) => {
-      upsertSession(queryClient, session);
-      refresh();
-      onSelect(session.id);
-    },
-  });
+  const newSession = useNewSession(onSelect);
   const create = useMutation({
     mutationFn: async ({ what, name, repoId }: { what: Adding; name: string; repoId?: string }) => {
-      if (what.kind === 'repo') return api.createRepo({ path: name });
-      if (!repoId) throw new Error('Add a repo first (the folder button at the top).');
+      if (!repoId) throw new Error('There is no repo to put the branch in.');
       return api.createWorkItem({ nodeId: what.under.id, repoId, branch: name });
     },
-    onSuccess: (_, { what }) => {
+    onSuccess: () => {
       setAdding(undefined);
       refresh();
-      if (what.kind === 'repo') queryClient.invalidateQueries({ queryKey: ['repos'] });
     },
   });
   // Creates the node at once with a placeholder name, then opens that name for renaming.
@@ -95,22 +86,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   const rename = useMutation({
     mutationFn: ({ row, name }: { row: Row; name: string }) => api.updateNode(row.id, { name }),
     onSuccess: () => setRenaming(undefined),
-    onSettled: refresh,
-  });
-  const toTerminal = useMutation({
-    mutationFn: (row: Row) => api.nodeToTerminal(row.id),
-    onSuccess: (session) => {
-      upsertSession(queryClient, session);
-      onSelect(session.id);
-    },
-    onSettled: refresh,
-  });
-  // Archiving only the terminal leaves the node, plain again, with everything under it.
-  const toNode = useMutation({
-    mutationFn: (terminalId: string) => api.archiveSession(terminalId),
-    onSuccess: (sessions) => {
-      for (const session of sessions) upsertSession(queryClient, session);
-    },
     onSettled: refresh,
   });
   const archiveNode = useMutation({ mutationFn: api.archiveNode, onSettled: refresh });
@@ -170,7 +145,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
   const expand = (key: string) => setCollapsed((all) => new Set([...all].filter((k) => k !== key)));
   const startAdding = (what: Adding) => {
     create.reset();
-    if ('under' in what) expand(what.under.key);
+    expand(what.under.key);
     setAdding(what);
   };
   const addNode = (under?: Row) => {
@@ -186,8 +161,8 @@ export function TreePanel({ selectedId, onSelect }: Props) {
     <NameField
       key="adding"
       depth={depth}
-      placeholder={placeholder[what.kind]}
-      repos={what.kind === 'branch' ? (repos.data ?? []) : undefined}
+      placeholder="Branch name"
+      repos={repos.data ?? []}
       busy={create.isPending}
       error={create.error?.message}
       onCancel={() => {
@@ -199,6 +174,11 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       }}
     />
   );
+  const select = (row: Row) => {
+    if (row.kind === 'session') return () => onSelect(row.id);
+    if (row.kind === 'node') return () => onSelectNode(row.id);
+    return undefined;
+  };
   const addSession = (placement: NewSession, under?: Row) => {
     if (newSession.isPending) return;
     if (under) expand(under.key);
@@ -220,9 +200,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
           >
             <Icons.NewNode size={14} />
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Add repo" onClick={() => startAdding({ kind: 'repo' })}>
-            <Icons.AddRepo size={14} />
-          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -230,7 +207,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
             disabled={newSession.isPending}
             onClick={() => addSession({})}
           >
-            <Icons.Plus size={14} />
+            <Icons.NewChat size={14} />
           </Button>
           <Button
             variant="ghost"
@@ -245,7 +222,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       }
     >
       <Tree label="Tree">
-        {adding && !('under' in adding) && nameField(adding, 0)}
         {rows.flatMap((row): ReactNode[] => {
           if (row.key === renaming) {
             return [
@@ -275,8 +251,10 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               iconHint={iconHint(row)}
               expanded={row.expanded}
               onToggle={() => toggle(row.key)}
-              selected={!!row.opens && row.opens === selectedId}
-              onSelect={row.opens ? () => row.opens && onSelect(row.opens) : undefined}
+              selected={
+                (row.kind === 'session' && row.id === selectedId) || (row.kind === 'node' && row.id === selectedNodeId)
+              }
+              onSelect={select(row)}
               muted={row.kind === 'unsorted'}
               drag={dragFor(row)}
               trailing={trailing(row)}
@@ -302,26 +280,14 @@ export function TreePanel({ selectedId, onSelect }: Props) {
                     )}
                     <RowActions
                       row={row}
-                      busy={
-                        newSession.isPending ||
-                        createNode.isPending ||
-                        archiveNode.isPending ||
-                        toTerminal.isPending ||
-                        toNode.isPending ||
-                        sessionAction.isPending
-                      }
+                      busy={newSession.isPending || createNode.isPending || archiveNode.isPending}
                       onNode={() => addNode(row)}
                       onChat={(kind) =>
                         addSession({ ...(row.kind === 'unsorted' ? {} : { parentId: row.id }), kind }, row)
                       }
-                      onAddBranch={() => startAdding({ kind: 'branch', under: row })}
+                      onAddBranch={repos.data?.length ? () => startAdding({ kind: 'branch', under: row }) : undefined}
                       onRename={() => startRenaming(row)}
-                      onArchive={() =>
-                        row.kind === 'session'
-                          ? sessionAction.mutate({ row, action: 'archive' })
-                          : archiveNode.mutate(row.id)
-                      }
-                      onConvert={() => (row.opens ? toNode.mutate(row.opens) : toTerminal.mutate(row))}
+                      onArchive={() => archiveNode.mutate(row.id)}
                       onCollapseOthers={() => tree.data && setCollapsed(collapseOthers(tree.data, row.key, collapsed))}
                     />
                   </>
@@ -329,7 +295,7 @@ export function TreePanel({ selectedId, onSelect }: Props) {
               }
             />,
           ];
-          if (adding && 'under' in adding && adding.under.key === row.key) {
+          if (adding?.under.key === row.key) {
             out.push(nameField(adding, row.depth + 1));
           }
           return out;
@@ -337,8 +303,6 @@ export function TreePanel({ selectedId, onSelect }: Props) {
       </Tree>
       {createNode.error && <EmptyState>Couldn't add that: {createNode.error.message}</EmptyState>}
       {newSession.error && <EmptyState>Couldn't start a session: {newSession.error.message}</EmptyState>}
-      {toTerminal.error && <EmptyState>Couldn't turn that into a terminal: {toTerminal.error.message}</EmptyState>}
-      {toNode.error && <EmptyState>Couldn't turn that back into a node: {toNode.error.message}</EmptyState>}
       {move.error && <EmptyState>Couldn't move that: {move.error.message}</EmptyState>}
       {workItem.error && <EmptyState>Couldn't update that branch: {workItem.error.message}</EmptyState>}
       {closing && (
@@ -369,7 +333,7 @@ function icon(row: Row): ReactNode {
     case 'workItem':
       return <Icons.Branch size={14} />;
     case 'node':
-      return row.terminal ? <Icons.Terminal size={14} /> : <Icons.Node size={14} />;
+      return <Icons.Node size={14} />;
     case 'unsorted':
       return <Icons.Unsorted size={14} />;
     default:
@@ -383,7 +347,7 @@ function iconHint(row: Row): string | undefined {
     case 'workItem':
       return 'Branch';
     case 'node':
-      return row.terminal ? 'Terminal' : 'Node';
+      return 'Node';
     case 'unsorted':
       return 'Unsorted';
     default:
@@ -392,8 +356,8 @@ function iconHint(row: Row): string | undefined {
 }
 
 /**
- * Adding under a row, and the row's own actions. Nodes and terminals show "new node" and "new chat" and keep the rest
- * in a menu; a chat shows only "new node", since its fork buttons already take the room; Unsorted takes chats and
+ * Adding under a row, and a node's own actions. A node shows "new node" and "new chat" and keeps the rest in a menu;
+ * a session keeps all of it in the menu, since its fork buttons already take the room; Unsorted takes chats and
  * terminals only.
  */
 function RowActions({
@@ -404,29 +368,26 @@ function RowActions({
   onAddBranch,
   onRename,
   onArchive,
-  onConvert,
   onCollapseOthers,
 }: {
   row: Row;
   busy: boolean;
   onNode(): void;
   onChat(kind?: 'terminal'): void;
-  onAddBranch(): void;
+  /** Absent while no repo is registered, so there is nowhere to put a branch. */
+  onAddBranch?: () => void;
   onRename(): void;
   onArchive(): void;
-  /** Turns a plain node into a terminal, or one turned into a terminal back into a plain node. */
-  onConvert(): void;
   onCollapseOthers(): void;
 }) {
   const newNode = { label: 'New node', icon: <Icons.NewNode size={14} />, onSelect: onNode, disabled: busy };
-  const newChat = { label: 'New chat', icon: <Icons.Plus size={14} />, onSelect: () => onChat(), disabled: busy };
+  const newChat = { label: 'New chat', icon: <Icons.NewChat size={14} />, onSelect: () => onChat(), disabled: busy };
   const newTerminal = {
     label: 'New terminal',
     icon: <Icons.Terminal size={14} />,
     onSelect: () => onChat('terminal'),
     disabled: busy,
   };
-  const archive = { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: onArchive, disabled: busy };
   const button = (item: MenuItem) => (
     <Button
       variant="ghost"
@@ -447,28 +408,16 @@ function RowActions({
     );
   }
   if (row.kind === 'session') {
-    return (
-      <>
-        {button(newNode)}
-        {row.terminal && button(newChat)}
-        <Menu
-          label={`More actions for ${row.label}`}
-          items={[...(row.terminal ? [] : [newChat]), newTerminal, archive]}
-        />
-      </>
-    );
+    return <Menu label={`More actions for ${row.label}`} items={[newNode, newChat, newTerminal]} />;
   }
   const more: MenuItem[] = [
     newTerminal,
-    row.terminal
-      ? { label: 'Turn back into a node', icon: <Icons.Node size={14} />, onSelect: onConvert, disabled: busy }
-      : { label: 'Turn into terminal', icon: <Icons.Terminal size={14} />, onSelect: onConvert, disabled: busy },
     { label: 'Rename', icon: <Icons.Edit size={14} />, onSelect: onRename },
-    { label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch },
+    ...(onAddBranch ? [{ label: 'Add branch', icon: <Icons.Branch size={14} />, onSelect: onAddBranch }] : []),
     ...(row.depth === 0
       ? [{ label: 'Collapse others', icon: <Icons.Collapse size={14} />, onSelect: onCollapseOthers }]
       : []),
-    archive,
+    { label: 'Archive', icon: <Icons.Archive size={14} />, onSelect: onArchive, disabled: busy },
   ];
   return (
     <>
@@ -500,6 +449,7 @@ function SessionActions({ row, busy, onAction }: { row: Row; busy: boolean; onAc
       {!row.terminal && button('branch', `Branch ${row.label}`, <Icons.Fork size={14} />)}
       {!row.terminal && button('aside', `Ask aside from ${row.label}`, <Icons.Aside size={14} />)}
       {row.branch === 'temp' && button('keep', `Keep ${row.label}`, <Icons.Keep size={14} />)}
+      {button('archive', `Archive ${row.label}`, <Icons.Archive size={14} />)}
     </>
   );
 }
@@ -655,6 +605,28 @@ function RenameField({
       }}
     />
   );
+}
+
+/**
+ * Opens the rows above a newly picked chat or terminal once it is in the tree, so its row shows (one started from a
+ * collapsed node, or opened from the inbox). Once per pick: collapsing its parent afterwards sticks, until something else is picked.
+ */
+function useReveal(
+  tree: TreeData | undefined,
+  selectedId: string | undefined,
+  setCollapsed: (update: (all: Set<string>) => Set<string>) => void,
+) {
+  const revealed = useRef<string>(undefined);
+  useEffect(() => {
+    // Picking a node clears the pick, so coming back to the same chat reveals it again.
+    if (!selectedId) revealed.current = undefined;
+    if (!tree || !selectedId || revealed.current === selectedId) return;
+    const key = `session:${selectedId}`;
+    if (!toRows(tree, new Set()).some((r) => r.key === key)) return;
+    revealed.current = selectedId;
+    const above = ancestorKeys(tree, key);
+    if (above.length) setCollapsed((all) => new Set([...all].filter((k) => !above.includes(k))));
+  }, [tree, selectedId, setCollapsed]);
 }
 
 /** Which nodes are collapsed, remembered per browser. */

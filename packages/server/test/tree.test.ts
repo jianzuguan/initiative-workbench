@@ -8,7 +8,6 @@ const node = (id: string, parentId: string | null = null, more: Partial<Node> = 
   name: id,
   order: 0,
   cwd: null,
-  terminalId: null,
   createdAt: 't',
   archivedAt: null,
   ...more,
@@ -67,31 +66,6 @@ describe('buildTree', () => {
     expect(a?.counts).toMatchObject({ working: 1, needs_input: 1, done: 1, idle: 0 });
     expect(a?.children[0]?.counts).toMatchObject({ needs_input: 1, working: 0 });
     expect(a?.children[1]?.counts).toMatchObject({ working: 1, done: 1, needs_input: 0 });
-  });
-
-  it('draws a node turned into a terminal as one entry, in the node place, counting its terminal', () => {
-    const tree = buildTree({
-      nodes: [node('a', null, { terminalId: 't' }), node('inner', 'a')],
-      workItems: [workItem('w', 'a')],
-      sessions: [session('chat', 'a', 'working'), session('t', 'a', 'idle', { kind: 'terminal' })],
-    });
-    expect(shape(tree.nodes)).toEqual([['a', ['inner', 'chat']]]);
-    expect(tree.nodes[0]).toMatchObject({ kind: 'node', session: { id: 't' }, workItems: [{ id: 'w' }] });
-    expect(tree.nodes[0]?.counts).toMatchObject({ idle: 1, working: 1 });
-    expect(tree.unsorted.sessions).toEqual([]);
-  });
-
-  it('draws the node plain once its terminal is archived, and keeps a terminal whose place was archived', () => {
-    const nodes = [node('gone', null, { archivedAt: 't' }), node('a', 'gone', { terminalId: 't' })];
-    const live = session('t', 'a', 'idle', { kind: 'terminal' });
-    expect(shape(buildTree({ nodes, workItems: [], sessions: [live] }).unsorted.sessions)).toEqual(['t']);
-    const plain = buildTree({
-      nodes: [node('a', null, { terminalId: 't' })],
-      workItems: [],
-      sessions: [{ ...live, archivedAt: 't' }],
-    });
-    expect(shape(plain.nodes)).toEqual(['a']);
-    expect(plain.nodes[0]).not.toHaveProperty('session');
   });
 
   it('puts git branches on their node, in order', () => {

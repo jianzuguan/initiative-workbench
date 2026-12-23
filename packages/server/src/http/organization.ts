@@ -6,7 +6,6 @@ import {
   CreateWorkItemRequest,
   CreateWorktreeRequest,
   MoveRequest,
-  type Session,
   UpdateNodeRequest,
 } from '@iw/shared';
 import { type Context, Hono } from 'hono';
@@ -14,16 +13,7 @@ import type { z } from 'zod';
 import type { Db } from '../db/open.ts';
 import { buildTree } from '../organization/tree.ts';
 import { moveNode } from '../store/move.ts';
-import {
-  childNodes,
-  createNode,
-  findParent,
-  getNode,
-  isArchived,
-  listNodes,
-  nodeTerminal,
-  updateNode,
-} from '../store/nodes.ts';
+import { childNodes, createNode, findParent, getNode, isArchived, listNodes, updateNode } from '../store/nodes.ts';
 import {
   createRepo,
   createWorktree,
@@ -34,7 +24,7 @@ import {
   listRepos,
 } from '../store/repos.ts';
 import { linkWorktree, listSessionWorktrees, unlinkWorktree } from '../store/session-worktrees.ts';
-import { getSession, listSessions, nextOrder, updateSession } from '../store/sessions.ts';
+import { getSession, listSessions, nextOrder } from '../store/sessions.ts';
 import { createWorkItem, deleteWorkItem, getWorkItem, listWorkItems } from '../store/work-items.ts';
 import { reopenRegisteredWorktree } from '../store/worktree-close.ts';
 
@@ -44,10 +34,6 @@ export type OrganizationDeps = {
   onTreeChanged(): void;
   /** Checks a work item's PR on GitHub now (the PR poller). */
   refreshWorkItem(id: string): Promise<unknown>;
-  /** Archives a session and ends its processes, the same as the Archive button. */
-  archiveSession(id: string): Promise<unknown>;
-  /** A session changed (a node's terminal was renamed with it). */
-  onSessionChanged(session: Session): void;
 };
 
 /** Nodes, repos, worktrees, git branches and the tree that ties them together. */
@@ -85,23 +71,13 @@ export function organizationRoutes(deps: OrganizationDeps): Hono {
     const body = await parse(c, UpdateNodeRequest);
     if (!body.ok) return body.response;
     const node = updateNode(db, c.req.param('id'), body.data);
-    if (!node) return c.json({ error: 'Not found' }, 404);
-    // A node turned into a terminal has one name, shown in the tree and over the terminal.
-    const terminal = nodeTerminal(db, node);
-    if (terminal && terminal.title !== node.name) {
-      deps.onSessionChanged(updateSession(db, terminal.id, { title: node.name }));
-    }
-    return changed(c, node);
+    return node ? changed(c, node) : c.json({ error: 'Not found' }, 404);
   });
 
   // Archives the node: it leaves the tree with everything under it; sessions below go to Unsorted.
-  // If it was turned into a terminal, that shell ends with it.
-  api.delete('/nodes/:id', async (c) => {
+  api.delete('/nodes/:id', (c) => {
     const node = updateNode(db, c.req.param('id'), { archivedAt: now() });
-    if (!node) return c.json({ error: 'Not found' }, 404);
-    const terminal = nodeTerminal(db, node);
-    if (terminal) await deps.archiveSession(terminal.id);
-    return changed(c, node);
+    return node ? changed(c, node) : c.json({ error: 'Not found' }, 404);
   });
 
   api.post('/move', async (c) => {

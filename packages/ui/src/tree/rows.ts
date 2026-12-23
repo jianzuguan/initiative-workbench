@@ -24,10 +24,8 @@ export type Row = {
   orphaned?: boolean;
   /** A session forked from the session it sits under: kept (`branch`) or a throwaway (`temp`). */
   branch?: 'branch' | 'temp';
-  /** A shell rather than a Claude chat: a terminal, or a node turned into one. */
+  /** A shell rather than a Claude chat. */
   terminal?: boolean;
-  /** The chat or terminal that clicking the row opens: a session's own id, or the terminal a node was turned into. */
-  opens?: string;
   /** Started by "research this" on an inbox item. */
   research?: boolean;
 };
@@ -43,15 +41,14 @@ export function toRows(tree: Tree, collapsed: ReadonlySet<string>): Row[] {
   const rows: Row[] = [];
   const add = (entry: TreeNode, depth: number, parentKey: string | null, orphaned = false) => {
     const { session, node } = entry;
-    const id = (node?.id ?? session?.id) as string;
+    const id = (session?.id ?? node?.id) as string;
     const key = `${entry.kind}:${id}`;
     const row: Row = { key, kind: entry.kind, id, depth, label: '', counts: entry.counts, parentKey };
-    if (session) row.opens = session.id;
-    if (session?.kind === 'terminal') row.terminal = true;
-    if (entry.kind === 'session' && session) {
+    if (session) {
       row.label = session.title;
       row.status = session.status;
       if (session.kind === 'branch' || session.kind === 'temp') row.branch = session.kind;
+      if (session.kind === 'terminal') row.terminal = true;
       if (session.kind === 'research') row.research = true;
       if (orphaned) row.orphaned = true;
     } else {
@@ -167,4 +164,25 @@ export function dropMove(
   if (target.kind !== kind || target.orphaned || target.branch || within(target)) return undefined;
   const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);
   return { kind, id: dragged.id, parentId: idOf(target.parentKey), index };
+}
+
+/** The generic node with this id, wherever it sits (under a node, a session or in Unsorted), or undefined. Pure. */
+export function findNode(tree: Tree, id: string): TreeNode['node'] {
+  const search = (entries: TreeNode[]): TreeNode['node'] => {
+    for (const entry of entries) {
+      if (entry.node?.id === id) return entry.node;
+      const found = search(entry.children);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return search([...tree.nodes, ...tree.unsorted.sessions]);
+}
+
+/** The keys of the rows above `key`, nearest first, as if nothing were collapsed; empty for a top row or an unknown key. Pure. */
+export function ancestorKeys(tree: Tree, key: string): string[] {
+  const byKey = new Map(toRows(tree, new Set()).map((r) => [r.key, r]));
+  const keys: string[] = [];
+  for (let parent = byKey.get(key)?.parentKey; parent; parent = byKey.get(parent)?.parentKey) keys.push(parent);
+  return keys;
 }

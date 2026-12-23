@@ -14,8 +14,6 @@ export const Node = z.object({
   order: z.number().int(),
   /** Working folder for the chats and terminals under it; null = the nearest ancestor's (or the default). */
   cwd: z.string().nullable(),
-  /** The terminal session this node was turned into; null for a plain node (also once that session is archived). */
-  terminalId: z.string().nullable(),
   createdAt: z.string(),
   archivedAt: z.string().nullable(),
 });
@@ -81,7 +79,7 @@ export const TreeNode = z.object({
   kind: z.enum(['node', 'session']),
   /** Set when `kind` is `node`. */
   node: Node.optional(),
-  /** Set when `kind` is `session`, and on a node turned into a terminal: the terminal it opens. */
+  /** Set when `kind` is `session`. */
   session: Session.optional(),
   counts: StatusCounts,
   workItems: z.array(WorkItem),

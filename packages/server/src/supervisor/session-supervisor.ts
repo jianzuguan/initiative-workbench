@@ -7,7 +7,8 @@ import { nextStatus } from './status.ts';
 import { terminalTurns } from './terminal-turns.ts';
 
 export type SupervisorListener = {
-  onEvents(events: StoredEvent[]): void;
+  /** Newly stored events of one session, with that session as it stands. */
+  onEvents(events: StoredEvent[], session: Session): void;
   onSession(session: Session): void;
   /** The text Claude is typing in a session right now; `''` clears it. Live only, never stored. */
   onDraft?(sessionId: string, text: string): void;
@@ -214,7 +215,7 @@ export class SessionSupervisor {
       ...(raw === undefined ? {} : { raw: { engine: this.engine.id, json: raw } }),
       bodies,
     });
-    if (stored.length) this.listener.onEvents(stored);
+    if (stored.length) this.listener.onEvents(stored, this.session);
     // The finished text (or the end of the turn) replaces whatever was being typed.
     const ends = (b: EngineEventBody) =>
       (b.type === 'text' && !b.fromSubagent) || b.type === 'final' || (b.type === 'status' && b.status === 'stopped');

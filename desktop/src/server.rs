@@ -6,6 +6,7 @@ use url::Url;
 
 /// `desktop.json` in the app's config folder: `{ "server": "http://laptop:4317" }`, or
 /// `{ "start": ["/usr/bin/node", ".../background-cli.ts", "start"] }` (written by `pnpm workbench start`).
+/// On Windows, `pnpm workbench start` in WSL2 writes both: `"server"` on 127.0.0.1 and a `wsl.exe` start command.
 #[derive(Deserialize, Default)]
 struct DesktopConfig {
     server: Option<String>,
@@ -57,13 +58,25 @@ fn parse<T: for<'de> Deserialize<'de> + Default>(text: Option<&str>, name: &str)
 }
 
 /// The command that starts this machine's server in the background when the window finds none,
-/// as Orca's app starts its daemon. None when the window opens another machine's server.
+/// as Orca's app starts its daemon. None when the window opens another machine's server; a server on
+/// a loopback address is this machine's (on Windows, one in WSL2, which forwards localhost).
 pub fn start_command(desktop_json: Option<&str>) -> Option<Vec<String>> {
     let desktop: DesktopConfig = parse(desktop_json, "desktop.json").ok()?;
-    if desktop.server.is_some() {
-        return None;
+    if let Some(server) = desktop.server {
+        if !origin(&server).is_some_and(|u| is_loopback(&u)) {
+            return None;
+        }
     }
     desktop.start.filter(|c| c.first().is_some_and(|p| !p.is_empty()))
+}
+
+fn is_loopback(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Domain(name)) => name == "localhost",
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    }
 }
 
 /// Only an http(s) address, cut to its origin (scheme, host, port).
@@ -149,6 +162,18 @@ mod tests {
         );
         assert_eq!(start(r#"{"start": ["wsl.exe"]}"#), Some(vec!["wsl.exe".into()]));
         assert_eq!(start(r#"{"server": "http://box", "start": ["node"]}"#), None);
+        assert_eq!(start(r#"{"server": "http://10.0.0.2:4317", "start": ["node"]}"#), None);
+        assert_eq!(start(r#"{"server": "not a url", "start": ["node"]}"#), None);
+        // A server on this machine (on Windows, in WSL2) is started too.
+        let wsl = Some(vec!["wsl.exe".to_string(), "-d".into(), "Ubuntu".into()]);
+        let with = |server: &str| {
+            start(&format!(
+                r#"{{"server": "{server}", "start": ["wsl.exe", "-d", "Ubuntu"]}}"#
+            ))
+        };
+        assert_eq!(with("http://127.0.0.1:4399"), wsl);
+        assert_eq!(with("http://localhost:4317"), wsl);
+        assert_eq!(with("http://[::1]:4317"), wsl);
         assert_eq!(start(r#"{"start": []}"#), None);
         assert_eq!(start(r#"{"start": [""]}"#), None);
         assert_eq!(start("{}"), None);

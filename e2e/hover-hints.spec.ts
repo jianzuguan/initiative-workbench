@@ -23,8 +23,8 @@ test('icon buttons, tree icons and the status dot show a hint on hover', async (
   await expect(page.getByRole('tooltip')).toHaveText('Idle');
 
   // A row's hover actions, and its "more actions" menu button.
-  await page.getByRole('button', { name: 'New node in loose' }).hover();
-  await expect(page.getByRole('tooltip')).toHaveText('New node in loose');
+  await page.getByRole('button', { name: 'Archive loose' }).hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Archive loose');
   await page.getByRole('button', { name: 'More actions for loose' }).hover();
   await expect(page.getByRole('tooltip')).toHaveText('More actions for loose');
   await page.screenshot({ path: join(shots, 'hover-hints.png') });

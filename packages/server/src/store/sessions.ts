@@ -1,7 +1,7 @@
 import type { Session, SessionKind, SessionStatus, SessionView } from '@iw/shared';
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
-import { nodes, sessions } from '../db/schema.ts';
+import { sessions } from '../db/schema.ts';
 
 type Row = typeof sessions.$inferSelect;
 
@@ -12,21 +12,12 @@ const toSession = ({ terminalMark: _, ...row }: Row): Session => ({
   view: row.view as SessionView,
 });
 
-/**
- * The live sessions directly under `parentId` (null: Unsorted), which share one order. A terminal that a node was
- * turned into is not among them: it is drawn as that node.
- */
+/** The live sessions directly under `parentId` (null: Unsorted), which share one order. */
 export function siblingSessions(db: Db, parentId: string | null): { id: string; order: number }[] {
   return db
     .select({ id: sessions.id, order: sessions.order })
     .from(sessions)
-    .where(
-      and(
-        parentId ? eq(sessions.parentId, parentId) : isNull(sessions.parentId),
-        isNull(sessions.archivedAt),
-        notInArray(sessions.id, db.select({ id: nodes.terminalId }).from(nodes).where(isNotNull(nodes.terminalId))),
-      ),
-    )
+    .where(and(parentId ? eq(sessions.parentId, parentId) : isNull(sessions.parentId), isNull(sessions.archivedAt)))
     .all();
 }
 
@@ -51,7 +42,7 @@ export const nextOrder = (rows: { order: number }[]) => Math.max(-1, ...rows.map
 export function createSession(
   db: Db,
   values: { id: string; engine: string; title: string; cwd: string } & Partial<
-    Pick<Session, 'parentId' | 'order' | 'workItemId' | 'kind' | 'engineSessionId'>
+    Pick<Session, 'parentId' | 'order' | 'workItemId' | 'kind' | 'engineSessionId' | 'forkedFromSeq'>
   >,
 ): Session {
   const row = db
@@ -77,17 +68,7 @@ export function updateSession(
   values: Partial<
     Pick<
       Session,
-      | 'title'
-      | 'status'
-      | 'engine'
-      | 'engineSessionId'
-      | 'closedAt'
-      | 'order'
-      | 'kind'
-      | 'archivedAt'
-      | 'parentId'
-      | 'workItemId'
-      | 'view'
+      'status' | 'engine' | 'engineSessionId' | 'order' | 'kind' | 'archivedAt' | 'parentId' | 'workItemId' | 'view'
     >
   > & { terminalMark?: string | null },
 ): Session {

@@ -54,8 +54,6 @@ function moveSession(db: Db, { id, parentId, index }: MoveRequest): MoveResult {
   if (problem) return problem;
   const siblings = siblingSessions(db, target);
   db.update(sessions).set({ parentId: target }).where(eq(sessions.id, id)).run();
-  // A node's own terminal, left in Unsorted by an archived place, becomes a terminal of its own once it is moved.
-  db.update(nodes).set({ terminalId: null }).where(eq(nodes.terminalId, id)).run();
   apply(reorder(siblings, id, index), (o) => db.update(sessions).set({ order: o.order }).where(eq(sessions.id, o.id)));
   dropStrayWorkItems(db);
   return { ok: true };

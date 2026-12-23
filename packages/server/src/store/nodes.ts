@@ -4,7 +4,7 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
 import { nodes } from '../db/schema.ts';
 import { hasValues } from './has-values.ts';
-import { createSession, getSession } from './sessions.ts';
+import { getSession } from './sessions.ts';
 
 export function createNode(db: Db, values: Pick<Node, 'id' | 'parentId' | 'name' | 'order' | 'cwd'>): Node {
   return db.insert(nodes).values(values).returning().get();
@@ -21,29 +21,10 @@ export function listNodes(db: Db): Node[] {
 export function updateNode(
   db: Db,
   id: string,
-  values: Partial<Pick<Node, 'name' | 'cwd' | 'terminalId' | 'parentId' | 'order' | 'archivedAt'>>,
+  values: Partial<Pick<Node, 'name' | 'cwd' | 'parentId' | 'order' | 'archivedAt'>>,
 ): Node | undefined {
   if (!hasValues(values)) return getNode(db, id);
   return db.update(nodes).set(values).where(eq(nodes.id, id)).returning().get();
-}
-
-/** The live terminal a node was turned into, if it was. */
-export function nodeTerminal(db: Db, node: Node): Session | undefined {
-  const session = node.terminalId ? getSession(db, node.terminalId) : undefined;
-  return session?.archivedAt ? undefined : session;
-}
-
-/**
- * Turns a node into a terminal: a new terminal session, which the tree draws as the node itself. The node's row stays,
- * so its name, place, folder, git branches and children are untouched.
- */
-export function turnIntoTerminal(db: Db, node: Node, terminal: { id: string; cwd: string }): Session {
-  return db.transaction(() => {
-    const values = { ...terminal, engine: 'shell', kind: 'terminal' as const, title: node.name, parentId: node.id };
-    const session = createSession(db, values);
-    updateNode(db, node.id, { terminalId: session.id });
-    return session;
-  });
 }
 
 /** The live nodes directly under `parentId` (null: the top level). */

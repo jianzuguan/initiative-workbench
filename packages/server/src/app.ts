@@ -70,13 +70,11 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
   );
   const hub = new Hub((sessionId, afterSeq) => listEvents(deps.db, sessionId, afterSeq), terminals);
   const registry = new SupervisorRegistry(deps.db, deps.engine, {
-    onEvents: (events) => {
+    onEvents: (events, session) => {
       hub.broadcastEvents(events);
-      const sessionId = events[0]?.sessionId;
-      if (!sessionId) return;
-      const research = getSession(deps.db, sessionId)?.kind === 'research';
+      const research = session.kind === 'research';
       const changes = withoutResearchReview(events.flatMap(inboxChanges), research);
-      const changed = applyInboxChanges(deps.db, sessionId, changes, new Date().toISOString());
+      const changed = applyInboxChanges(deps.db, session.id, changes, new Date().toISOString());
       // A research session's progress shows on the card of the item it is researching.
       const reported = research && events.some((e) => e.body.type === 'final' || e.body.type === 'status');
       if (changed || reported) hub.broadcastInbox();
@@ -87,17 +85,6 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
 
   const prPoller = new PrPoller(deps.db, deps.gh ?? runGh, () => hub.broadcastTree());
   prPoller.start(deps.config.prPollMinutes);
-
-  // What the Archive button does: out of the tree, processes and terminals stopped.
-  const archive = async (sessionId: string) => {
-    const changed = archiveSession(deps.db, sessionId, new Date().toISOString());
-    await Promise.all(changed.map((s) => registry.retire(s.id)));
-    for (const s of changed) {
-      terminals.kill(s.id);
-      hub.broadcastSession(s);
-    }
-    return changed;
-  };
 
   const app = new Hono();
   const token = deps.token;
@@ -132,7 +119,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       defaultCwd: join(deps.paths.initiatives, 'unsorted'),
       nodesRoot: deps.paths.initiatives,
       home: deps.home ?? homedir(),
-      fork: (engineSessionId) => deps.engine.fork(engineSessionId),
+      fork: (engineSessionId, options) => deps.engine.fork(engineSessionId, options),
       killTerminal: (sessionId) => terminals.kill(sessionId),
       git: deps.git ?? runGit,
       onSessionCreated: (session) => {
@@ -147,8 +134,6 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       onTreeChanged: () => hub.broadcastTree(),
       refreshWorkItem: (id) => prPoller.refresh(id),
-      archiveSession: archive,
-      onSessionChanged: (session) => hub.broadcastSession(session),
     }),
   );
   app.route(
@@ -178,7 +163,16 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       db: deps.db,
       git: deps.git ?? runGit,
       worktreesRoot: deps.paths.worktrees,
-      archive,
+      // The same as the Archive button: out of the tree, processes and terminals stopped.
+      archive: async (sessionId) => {
+        const changed = archiveSession(deps.db, sessionId, new Date().toISOString());
+        await Promise.all(changed.map((s) => registry.retire(s.id)));
+        for (const s of changed) {
+          terminals.kill(s.id);
+          hub.broadcastSession(s);
+        }
+        return changed;
+      },
       onTreeChanged: () => hub.broadcastTree(),
     }),
   );
@@ -226,7 +220,11 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
       await registry.stopAll();
       for (const client of wss.clients) client.terminate();
       wss.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      // close() waits for every open connection, including ones a browser opened ahead of time and
+      // sent nothing on, which Node keeps until its request timeout. Everything is stopped by now.
+      server.closeAllConnections();
+      await closed;
     },
   };
 }

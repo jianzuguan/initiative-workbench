@@ -19,7 +19,7 @@ One entry in the **Tree**: a **Generic node**, a **Chat** or a **Terminal**. Eve
 _Avoid_: Item, entry, row (a row is only how a node is drawn)
 
 **Generic node**:
-A **Node** that is only a name holding other nodes and **Branches**, like a folder. A top-level one has its own working folder, which the nodes inside it share. Created straight away with a **Placeholder name**. It can be turned into a **Terminal** and back, keeping its name, place and children.
+A **Node** that is only a name holding other nodes and **Branches**, like a folder. A top-level one has its own working folder, which the nodes inside it share. Created straight away with a **Placeholder name**.
 _Avoid_: Initiative, direction, group, feature, folder (all of these are now generic nodes)
 
 **Chat**:
@@ -27,7 +27,7 @@ A **Node** that is one conversation with a Claude Code agent. At the top level i
 _Avoid_: Session (in the UI), conversation, agent, thread
 
 **Terminal**:
-A **Node** that is a shell running on the server. At the top level it sits in **Unsorted**, unless it was turned from a **Generic node**, which stays where it was.
+A **Node** that is a shell running on the server. At the top level it sits in **Unsorted**.
 _Avoid_: Console, shell node
 
 **Chat view** / **Terminal view**:
@@ -39,7 +39,7 @@ The name a **Generic node** gets when it is created, such as "New node", kept un
 _Avoid_: Default name, temporary title
 
 **Fork**:
-A **Chat** copied from another chat at its latest turn, shown nested under it. A fork is either kept or an **Aside**.
+A **Chat** copied from another chat at its latest turn, or at an earlier finished turn with **Fork from here**, shown nested under it. A fork is either kept or an **Aside**.
 _Avoid_: Branch (that word is kept for git), clone
 
 **Aside**:

@@ -25,16 +25,12 @@ export type RowDrag = {
   onDrop(position: DropPosition): void;
 };
 
-/**
- * Top half: before; bottom half: after. When nesting here is allowed, the middle half means inside, and so do the
- * edges when the dragged row can't land beside this one.
- */
-function positionAt(event: DragEvent<HTMLElement>, accepts: RowDrag['accepts']): DropPosition {
+/** Top quarter: before; bottom quarter: after; the middle: inside, when nesting here is allowed (else halves). */
+function positionAt(event: DragEvent<HTMLElement>, canNest: boolean): DropPosition {
   const box = event.currentTarget.getBoundingClientRect();
   const y = (event.clientY - box.top) / (box.height || 1);
-  const beside = y < 0.5 ? 'before' : 'after';
-  const middle = y > 0.25 && y < 0.75;
-  return accepts('inside') && (middle || !accepts(beside)) ? 'inside' : beside;
+  if (canNest && y > 0.25 && y < 0.75) return 'inside';
+  return y < 0.5 ? 'before' : 'after';
 }
 
 const marker: Record<DropPosition, string> = {
@@ -56,7 +52,7 @@ type RowProps = {
   onSelect?(): void;
   /** Always visible on the right, e.g. status counts. */
   trailing?: ReactNode;
-  /** Shown on hover or focus, e.g. add buttons. */
+  /** Shown on hover or focus, and while a menu among them is open, e.g. add buttons. */
   actions?: ReactNode;
   muted?: boolean;
   drag?: RowDrag;
@@ -88,7 +84,7 @@ export function TreeRow({
     },
     onDragEnd: () => drag.onEnd(),
     onDragOver: (e: DragEvent<HTMLElement>) => {
-      const position = positionAt(e, drag.accepts);
+      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
       if (!drag.accepts(position)) {
         setOver(undefined);
         return;
@@ -100,7 +96,7 @@ export function TreeRow({
     onDrop: (e: DragEvent<HTMLElement>) => {
       e.preventDefault();
       setOver(undefined);
-      const position = positionAt(e, drag.accepts);
+      const position = positionAt(e, expanded !== undefined && drag.accepts('inside'));
       if (drag.accepts(position)) drag.onDrop(position);
     },
   };
@@ -155,7 +151,9 @@ export function TreeRow({
         <span className="truncate">{label}</span>
       </button>
       {actions && (
-        <span className="hidden flex-none items-center gap-0.5 group-focus-within:flex group-hover:flex">
+        // Also shown while a menu opened from them is open: the menu hangs from its button, so hiding the button when
+        // the pointer moves into the menu would send the menu to the window's top left corner.
+        <span className="hidden flex-none items-center gap-0.5 group-focus-within:flex group-hover:flex has-[[aria-haspopup=menu][aria-expanded=true]]:flex">
           {actions}
         </span>
       )}

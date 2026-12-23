@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "603e55cb-515a-4a4e-830e-86d051629c9e",
+  "id": "9e2e8bd0-e777-45ab-9646-79512b993377",
   "prevId": "874b2c19-cf20-4056-a8f1-257a855c8b2e",
   "tables": {
     "events": {
@@ -286,6 +286,13 @@
             "dedupe_key"
           ],
           "isUnique": true
+        },
+        "inbox_items_session": {
+          "name": "inbox_items_session",
+          "columns": [
+            "session_id"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -359,13 +366,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "terminal_id": {
-          "name": "terminal_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "text",
@@ -391,21 +391,7 @@
           "isUnique": false
         }
       },
-      "foreignKeys": {
-        "nodes_terminal_id_sessions_id_fk": {
-          "name": "nodes_terminal_id_sessions_id_fk",
-          "tableFrom": "nodes",
-          "tableTo": "sessions",
-          "columnsFrom": [
-            "terminal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -579,7 +565,15 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "session_worktrees_worktree": {
+          "name": "session_worktrees_worktree",
+          "columns": [
+            "worktree_id"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {
         "session_worktrees_session_id_sessions_id_fk": {
           "name": "session_worktrees_session_id_sessions_id_fk",
@@ -673,13 +667,6 @@
           "autoincrement": false,
           "default": "(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))"
         },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "work_item_id": {
           "name": "work_item_id",
           "type": "text",
@@ -706,6 +693,13 @@
         "parent_id": {
           "name": "parent_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "forked_from_seq": {
+          "name": "forked_from_seq",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

@@ -24,6 +24,11 @@ export type CreateSessionRequest = z.infer<typeof CreateSessionRequest>;
 export const BranchSessionRequest = z.object({
   title: z.string().trim().min(1).optional(),
   temporary: z.boolean().default(false),
+  /**
+   * Fork at an earlier turn: the seq of that turn's `final` event. The fork keeps the conversation up to
+   * the end of that turn, like Claude Code's "Fork session from here". Omitted: fork at the latest point.
+   */
+  atSeq: z.number().int().positive().optional(),
 });
 export type BranchSessionRequest = z.input<typeof BranchSessionRequest>;
 
