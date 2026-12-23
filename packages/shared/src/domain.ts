@@ -16,9 +16,10 @@ export const Session = z.object({
   cwd: z.string(),
   status: SessionStatus,
   createdAt: z.string(),
-  closedAt: z.string().nullable(),
   /** The node or session it sits under in the tree; null = Unsorted. */
   parentId: z.string().nullable(),
+  /** A fork's history up to this seq is its parent's (read through, not copied); null for other sessions. */
+  forkedFromSeq: z.number().int().nullable(),
   /** The git branch it works on, if it was started on one. */
   workItemId: z.string().nullable(),
   order: z.number().int(),

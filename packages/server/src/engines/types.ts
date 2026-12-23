@@ -81,9 +81,11 @@ export interface EngineAdapter {
    */
   /**
    * Copies a conversation into a new one without starting a process; returns the new engine id,
-   * which `start` can then resume. Used to branch a session at its current point.
+   * which `start` can then resume. Used to branch a session: at its current point, or up to and
+   * including `upToMessageId` (an engine message id, as in a `text` event's `messageId`).
+   * `title` names the copy in the engine's own session list.
    */
-  fork(engineSessionId: string): Promise<string>;
+  fork(engineSessionId: string, options?: ForkOptions): Promise<string>;
   /**
    * A one-off answer to a small text job (such as polishing a transcript): no tools, no settings
    * files, nothing saved as a session. Resolves to the reply's text.
@@ -102,3 +104,5 @@ export interface EngineAdapter {
     onDraft?: (text: string) => void,
   ): Promise<EngineSession>;
 }
+
+export type ForkOptions = { upToMessageId?: string; title?: string };

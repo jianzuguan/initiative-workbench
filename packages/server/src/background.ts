@@ -123,11 +123,12 @@ export async function stop(launch: Launch): Promise<StopResult> {
 }
 
 /**
- * Records how to start the server in `desktop.json`, so the desktop window can start it when it
- * finds none. Leaves a file that already says how, or that points the window at another machine.
+ * Writes `entry` (the window's `start` command, and for a Windows window its `server`) to
+ * `<configDir>/desktop.json`, keeping the file's other keys. Does nothing when the file already names a
+ * start command or a server, so a window someone pointed elsewhere stays that way, or is unreadable.
  */
-export function rememberStartCommand(paths: Paths, command: string[]): boolean {
-  const file = join(paths.config, 'desktop.json');
+export function rememberStartCommand(configDir: string, entry: { start: string[]; server?: string }): boolean {
+  const file = join(configDir, 'desktop.json');
   let desktop: Record<string, unknown> = {};
   try {
     desktop = JSON.parse(readFileSync(file, 'utf8'));
@@ -135,9 +136,55 @@ export function rememberStartCommand(paths: Paths, command: string[]): boolean {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return false;
   }
   if (desktop.start !== undefined || desktop.server !== undefined) return false;
-  mkdirSync(paths.config, { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ ...desktop, start: command }, null, 2)}\n`);
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ ...desktop, ...entry }, null, 2)}\n`);
   return true;
+}
+
+/** The WSL distro this process runs in (`WSL_DISTRO_NAME`, which WSL sets), or undefined outside WSL. */
+export function wslDistro(env: NodeJS.ProcessEnv): string | undefined {
+  return env.WSL_DISTRO_NAME || undefined;
+}
+
+/**
+ * What the Windows desktop window needs to start this server inside WSL2: `wsl.exe` runs the start
+ * command in the distro, with the PATH (and any `XDG_*` folders) of the shell that ran
+ * `pnpm workbench start`, since `wsl.exe --exec` starts with a bare environment. WSL stops a distro soon
+ * after its last Windows-side process ends, which would stop the server, so once the server is up the
+ * same `wsl.exe` stays as a keep-alive (`sleep infinity`). `flock` lets only one keep-alive run, however
+ * often the window starts the server. The window opens the server at 127.0.0.1, which WSL2 forwards.
+ */
+export function windowsDesktopEntry(input: {
+  distro: string;
+  node: string;
+  cli: string;
+  port: number;
+  env: NodeJS.ProcessEnv;
+}): { server: string; start: string[] } {
+  const keep = Object.entries(input.env)
+    .filter(([name, value]) => (name === 'PATH' || name.startsWith('XDG_')) && value)
+    .map(([name, value]) => `${name}=${value}`);
+  const script = '"$0" "$1" start && exec flock -n "$2" sleep infinity';
+  const lock = '/tmp/initiative-workbench-wsl-keepalive.lock';
+  return {
+    server: `http://127.0.0.1:${input.port}`,
+    start: [
+      'wsl.exe',
+      '-d',
+      input.distro,
+      '--cd',
+      '~',
+      '--exec',
+      '/usr/bin/env',
+      ...keep,
+      'sh',
+      '-c',
+      script,
+      input.node,
+      input.cli,
+      lock,
+    ],
+  };
 }
 
 function alive(pid: number): boolean {

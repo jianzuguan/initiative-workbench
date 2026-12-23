@@ -165,3 +165,24 @@ export function dropMove(
   const index = under(target.parentKey).findIndex((r) => r.key === target.key) + (position === 'after' ? 1 : 0);
   return { kind, id: dragged.id, parentId: idOf(target.parentKey), index };
 }
+
+/** The generic node with this id, wherever it sits (under a node, a session or in Unsorted), or undefined. Pure. */
+export function findNode(tree: Tree, id: string): TreeNode['node'] {
+  const search = (entries: TreeNode[]): TreeNode['node'] => {
+    for (const entry of entries) {
+      if (entry.node?.id === id) return entry.node;
+      const found = search(entry.children);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  return search([...tree.nodes, ...tree.unsorted.sessions]);
+}
+
+/** The keys of the rows above `key`, nearest first, as if nothing were collapsed; empty for a top row or an unknown key. Pure. */
+export function ancestorKeys(tree: Tree, key: string): string[] {
+  const byKey = new Map(toRows(tree, new Set()).map((r) => [r.key, r]));
+  const keys: string[] = [];
+  for (let parent = byKey.get(key)?.parentKey; parent; parent = byKey.get(parent)?.parentKey) keys.push(parent);
+  return keys;
+}

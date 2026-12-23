@@ -5,7 +5,18 @@ import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type Launch, localUrl, logFile, probe, rememberStartCommand, start, status, stop } from '../src/background.ts';
+import {
+  type Launch,
+  localUrl,
+  logFile,
+  probe,
+  rememberStartCommand,
+  start,
+  status,
+  stop,
+  windowsDesktopEntry,
+  wslDistro,
+} from '../src/background.ts';
 import { Config } from '../src/config.ts';
 import { resolvePaths } from '../src/paths.ts';
 
@@ -167,20 +178,88 @@ describe('rememberStartCommand', () => {
   it('writes the command once, keeps what the file says, and leaves a window pointed elsewhere', async () => {
     const { paths } = await setup();
     const file = join(paths.config, 'desktop.json');
-    expect(rememberStartCommand(paths, ['node', 'a'])).toBe(true);
-    expect(rememberStartCommand(paths, ['node', 'b'])).toBe(false);
+    expect(rememberStartCommand(paths.config, { start: ['node', 'a'] })).toBe(true);
+    expect(rememberStartCommand(paths.config, { start: ['node', 'b'] })).toBe(false);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ start: ['node', 'a'] });
 
     writeFileSync(file, '{"server": "http://laptop:4317"}');
-    expect(rememberStartCommand(paths, ['node', 'a'])).toBe(false);
+    expect(rememberStartCommand(paths.config, { start: ['node', 'a'] })).toBe(false);
     writeFileSync(file, '{"other": 1}');
-    expect(rememberStartCommand(paths, ['node', 'a'])).toBe(true);
+    expect(rememberStartCommand(paths.config, { start: ['node', 'a'] })).toBe(true);
     expect(readFileSync(file, 'utf8')).toBe('{\n  "other": 1,\n  "start": [\n    "node",\n    "a"\n  ]\n}\n');
     writeFileSync(file, '{ broken');
-    expect(rememberStartCommand(paths, ['node', 'a'])).toBe(false);
+    expect(rememberStartCommand(paths.config, { start: ['node', 'a'] })).toBe(false);
     expect(readFileSync(file, 'utf8')).toBe('{ broken');
 
     const fresh = resolvePaths({}, mkdtempSync(join(tmpdir(), 'iw-background-')));
-    expect(rememberStartCommand(fresh, ['node'])).toBe(true);
+    expect(rememberStartCommand(fresh.config, { start: ['node'] })).toBe(true);
+  });
+});
+
+describe('the Windows window and a server in WSL2', () => {
+  it('writes the server and the start command together, once', async () => {
+    const { paths } = await setup();
+    const entry = { server: 'http://127.0.0.1:4317', start: ['wsl.exe', '-d', 'Ubuntu'] };
+    expect(rememberStartCommand(paths.config, entry)).toBe(true);
+    expect(JSON.parse(readFileSync(join(paths.config, 'desktop.json'), 'utf8'))).toEqual(entry);
+    expect(rememberStartCommand(paths.config, { start: ['other'] })).toBe(false);
+  });
+
+  it('knows it is in WSL from WSL_DISTRO_NAME', () => {
+    expect(wslDistro({ WSL_DISTRO_NAME: 'Ubuntu-24.04' })).toBe('Ubuntu-24.04');
+    expect(wslDistro({ WSL_DISTRO_NAME: '' })).toBeUndefined();
+    expect(wslDistro({})).toBeUndefined();
+  });
+
+  it("starts the server through wsl.exe with this shell's PATH, then keeps the distro up", () => {
+    const entry = windowsDesktopEntry({
+      distro: 'Ubuntu',
+      node: '/home/zo/.nvm/versions/node/v24/bin/node',
+      cli: '/home/zo/iw/packages/server/src/background-cli.ts',
+      port: 4399,
+      env: {
+        PATH: '/usr/bin:/mnt/c/Program Files/x',
+        XDG_DATA_HOME: '/data',
+        XDG_EMPTY: '',
+        HOME: '/home/zo',
+        IW_SERVER_TOKEN: 'secret',
+      },
+    });
+    expect(entry).toEqual({
+      server: 'http://127.0.0.1:4399',
+      start: [
+        'wsl.exe',
+        '-d',
+        'Ubuntu',
+        '--cd',
+        '~',
+        '--exec',
+        '/usr/bin/env',
+        'PATH=/usr/bin:/mnt/c/Program Files/x',
+        'XDG_DATA_HOME=/data',
+        'sh',
+        '-c',
+        '"$0" "$1" start && exec flock -n "$2" sleep infinity',
+        '/home/zo/.nvm/versions/node/v24/bin/node',
+        '/home/zo/iw/packages/server/src/background-cli.ts',
+        '/tmp/initiative-workbench-wsl-keepalive.lock',
+      ],
+    });
+  });
+
+  it('runs: the script starts the server, then holds the lock so only one keep-alive stays', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'iw-wsl-'));
+    const fake = join(dir, 'fake-cli.sh');
+    writeFileSync(fake, 'echo "$1" >> "$(dirname "$0")/ran"\n');
+    const { start: command } = windowsDesktopEntry({ distro: 'x', node: 'sh', cli: fake, port: 1, env: {} });
+    const lock = join(dir, 'lock');
+    const script = command.slice(command.indexOf('-c') + 1, command.indexOf('-c') + 2)[0] as string;
+    // Swap `sleep infinity` for a short sleep so the test ends; a second run finds the lock taken.
+    const short = script.replace('sleep infinity', 'sleep 2');
+    const first = spawn('sh', ['-c', short, 'sh', fake, lock]);
+    const second = spawnSync('sh', ['-c', `sleep 0.5; ${short}`, 'sh', fake, lock], { timeout: 10_000 });
+    expect(second.status).toBe(1);
+    first.kill();
+    expect(readFileSync(join(dir, 'ran'), 'utf8')).toBe('start\nstart\n');
   });
 });
