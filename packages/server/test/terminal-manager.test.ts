@@ -46,6 +46,23 @@ describe('TerminalManager', () => {
     expect(spawned).toEqual([{ cwd: '/proj', cols: 80, rows: 24 }]);
   });
 
+  it('counts the shells that are running', () => {
+    const { manager, ptys } = setup([
+      { id: 'a', kind: 'terminal', cwd: '/', archivedAt: null },
+      { id: 'b', kind: 'terminal', cwd: '/', archivedAt: null },
+      { id: 'c', kind: 'terminal', cwd: '/', archivedAt: null },
+    ]);
+    expect(manager.running()).toBe(0);
+    manager.attach('a');
+    manager.attach('b');
+    manager.resize('c', 80, 24); // known, but its shell has not started
+    expect(manager.running()).toBe(2);
+    ptys[0]?.exit(0);
+    expect(manager.running()).toBe(1);
+    manager.kill('b');
+    expect(manager.running()).toBe(0);
+  });
+
   it('starts the shell at the size the screen reported before attaching', () => {
     const { manager, spawned } = setup();
     manager.resize('t', 132, 43);

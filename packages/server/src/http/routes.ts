@@ -31,7 +31,9 @@ import { SessionBusy, type SupervisorRegistry } from '../supervisor/session-supe
 export type RouteDeps = {
   db: Db;
   registry: SupervisorRegistry;
-  health: Health;
+  health: Omit<Health, 'activity'>;
+  /** How many terminal programs are running (`TerminalManager.running`). */
+  runningTerminals(): number;
   /** Working directory for sessions under no node with a folder. */
   defaultCwd: string;
   /** Where top-level nodes get their working folders (`paths.initiatives`). */
@@ -55,7 +57,11 @@ export function apiRoutes(deps: RouteDeps): Hono {
   /** Sessions being forked right now: a message sent meanwhile would be in one copy but not the other. */
   const forking = new Set<string>();
 
-  api.get('/health', (c) => c.json(deps.health));
+  api.get('/health', (c) => {
+    const chats = listSessions(deps.db).filter((s) => !s.archivedAt && TURN_IN_FLIGHT.has(s.status)).length;
+    const health: Health = { ...deps.health, activity: { chats, terminals: deps.runningTerminals() } };
+    return c.json(health);
+  });
 
   api.get('/sessions', (c) => c.json(listSessions(deps.db)));
 

@@ -37,6 +37,7 @@ function setup(
     onSessionCreated: (session) => created.push(session),
     fork,
     killTerminal: (id) => killed.push(id),
+    runningTerminals: () => 2,
     git,
   });
   const post = (path: string, body: string) =>
@@ -65,7 +66,19 @@ describe('API routes', () => {
       engine: 'fake',
       authMode: 'oauth',
       pid: 1,
+      activity: { chats: 0, terminals: 2 },
     });
+  });
+
+  it('counts in health the chats whose turn is in progress', async () => {
+    const { app, db, post } = setup();
+    const statuses = ['working', 'needs_input', 'idle', 'working'] as const;
+    for (const [i, status] of statuses.entries()) {
+      const session = await createSession(post);
+      // The last one is archived, so it no longer counts.
+      updateSession(db, session.id, { status, ...(i === 3 ? { archivedAt: '2026-01-01T00:00:00Z' } : {}) });
+    }
+    expect(await (await app.request('/health')).json()).toMatchObject({ activity: { chats: 2, terminals: 2 } });
   });
 
   it('creates a session, announces it, and lists it', async () => {
@@ -160,6 +173,7 @@ describe('API routes', () => {
       onSessionCreated: () => {},
       fork: async (id) => `${id}-fork`,
       killTerminal: () => {},
+      runningTerminals: () => 0,
       git: async () => '',
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});

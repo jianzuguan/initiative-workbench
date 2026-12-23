@@ -20,6 +20,7 @@ function fakeTools(dir: string, { cargo = true, builds = true } = {}) {
     'pnpm',
     `echo "$@" > "${dir}/pnpm-args"\n${builds ? `mkdir -p ${bundle} && echo new > ${bundle}/Info.plist` : ''}`,
   );
+  write('node', `echo "$@" > "${dir}/node-args"`);
   if (cargo) write('cargo', 'exit 0');
   return bin;
 }
@@ -48,6 +49,8 @@ describe('install-mac-app.sh', () => {
     expect(readFileSync(join(dir, 'pnpm-args'), 'utf8').trim()).toBe('build:desktop --here --bundles app');
     expect(readFileSync(join(dir, 'Applications', app, 'Contents', 'Info.plist'), 'utf8')).toBe('new\n');
     expect(existsSync(join(old, 'stale'))).toBe(false);
+    // Starting the server writes desktop.json, which tells the app how to start it and shut it down.
+    expect(readFileSync(join(dir, 'node-args'), 'utf8')).toMatch(/\/background-cli\.ts start\n$/);
     expect(result.stdout).toContain(`Installed ${join(dir, 'Applications', app)}`);
   });
 

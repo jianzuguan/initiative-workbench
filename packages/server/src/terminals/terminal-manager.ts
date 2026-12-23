@@ -100,6 +100,11 @@ export class TerminalManager {
     pty.kill();
   }
 
+  /** How many programs are running, shells and chats' terminal views alike. */
+  running(): number {
+    return [...this.terminals.values()].filter((t) => t.pty).length;
+  }
+
   killAll(): void {
     for (const id of [...this.terminals.keys()]) this.kill(id);
   }
