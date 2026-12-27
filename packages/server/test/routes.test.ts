@@ -10,6 +10,7 @@ import type { ForkOptions } from '../src/engines/types.ts';
 import type { RunGit } from '../src/git/worktrees.ts';
 import { apiRoutes } from '../src/http/routes.ts';
 import { appendEvents, listEvents } from '../src/store/events.ts';
+import { updateNode } from '../src/store/nodes.ts';
 import { getSession, updateSession } from '../src/store/sessions.ts';
 import { setTerminalStartFolder } from '../src/store/settings.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
@@ -192,7 +193,7 @@ describe('branching routes', () => {
     expect(branch).toMatchObject({
       title: 'one (branch)',
       kind: 'branch',
-      parentId: parent.id,
+      forkedFromId: parent.id,
       engineSessionId: 'e1-fork',
       engine: 'fake',
     });
@@ -247,7 +248,7 @@ describe('branching routes', () => {
     const again = await s.post(`/sessions/${fork.id}/branch`, JSON.stringify({ atSeq: firstEnd }));
     expect(again.status).toBe(201);
     const grandchild = (await again.json()) as Session;
-    expect(grandchild).toMatchObject({ parentId: fork.id, forkedFromSeq: firstEnd });
+    expect(grandchild).toMatchObject({ forkedFromId: fork.id, forkedFromSeq: firstEnd });
     expect(grandchild.engineSessionId).toContain(`fake-${parent.id}-fork-`);
     // The fork's own turn is forked from the fork's conversation.
     const ownEnd = ends(fork.id).at(-1) as number;
@@ -314,7 +315,8 @@ describe('branching routes', () => {
     }
     const other = await ready(s, { engine: 'claude-sdk' });
     expect(await error(other.id)).toEqual([409, 'This session ran on another engine (claude-sdk)']);
-    const archived = await ready(s, { archivedAt: 'then' });
+    const archived = await ready(s);
+    updateNode(s.db, archived.id, { archivedAt: 'then' });
     expect(await error(archived.id)).toEqual([409, 'This session is archived']);
     expect(s.created.filter((c) => c.kind === 'branch' || c.kind === 'temp')).toEqual([]);
   });
@@ -360,73 +362,36 @@ describe('branching routes', () => {
     expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
   });
 
-  it('archives a session with its branches, stops them, and refuses new messages', async () => {
+  it('refuses new messages once archived', async () => {
     const s = setup();
-    const retired: string[] = [];
-    vi.spyOn(SupervisorRegistry.prototype, 'retire').mockImplementation(async (id) => {
-      retired.push(id);
-    });
-    const parent = await ready(s);
-    const branch = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{}'));
-    const archived = await json<Session[]>(s.post(`/sessions/${parent.id}/archive`, ''));
-    expect(archived.map((a) => [a.id, typeof a.archivedAt])).toEqual([
-      [parent.id, 'string'],
-      [branch.id, 'string'],
-    ]);
-    expect(s.created.slice(-2).map((c) => [c.id, typeof c.archivedAt])).toEqual([
-      [parent.id, 'string'],
-      [branch.id, 'string'],
-    ]);
-    expect(retired).toEqual([parent.id, branch.id]);
-    const refused = await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}');
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({ error: 'This session is archived' });
-    vi.restoreAllMocks();
-    const missing = await s.post('/sessions/nope/archive', '');
-    expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
-  });
-
-  it('restores a session with its branches, but not a branch whose parent is archived', async () => {
-    const s = setup();
-    const parent = await ready(s);
-    const branch = await json<Session>(s.post(`/sessions/${parent.id}/branch`, '{}'));
-    await s.post(`/sessions/${parent.id}/archive`, '');
-    const blocked = await s.post(`/sessions/${branch.id}/unarchive`, '');
-    expect(blocked.status).toBe(409);
-    expect(await blocked.json()).toEqual({ error: 'Restore the session it sits under first' });
-    const restored = await json<Session[]>(s.post(`/sessions/${parent.id}/unarchive`, ''));
-    expect(restored.map((r) => [r.id, r.archivedAt])).toEqual([
-      [parent.id, null],
-      [branch.id, null],
-    ]);
-    expect(s.created.slice(-2).map((c) => c.archivedAt)).toEqual([null, null]);
-    const missing = await s.post('/sessions/nope/unarchive', '');
-    expect([missing.status, await missing.json()]).toEqual([404, { error: 'Not found' }]);
-    expect((await s.post(`/sessions/${branch.id}/messages`, '{"text":"hi"}')).status).toBe(202);
+    const chat = await ready(s);
+    updateNode(s.db, chat.id, { archivedAt: 'then' });
+    const refused = await s.post(`/sessions/${chat.id}/messages`, '{"text":"hi"}');
+    expect([refused.status, await refused.json()]).toEqual([409, { error: 'This session is archived' }]);
   });
 });
 
 describe('terminal sessions', () => {
   it('creates a terminal: a shell session, not an engine one', async () => {
     const s = setup();
-    const response = await s.post('/sessions', '{"title":"shell","kind":"terminal"}');
+    const response = await s.post('/sessions', '{"title":"shell","view":"terminal"}');
     expect(response.status).toBe(201);
-    expect(await response.json()).toMatchObject({ kind: 'terminal', engine: 'shell', status: 'idle' });
+    expect(await response.json()).toMatchObject({ view: 'terminal', engine: 'shell', status: 'idle' });
     expect(await (await s.post('/sessions', '{"title":"claude"}')).json()).toMatchObject({
-      kind: 'main',
+      view: 'chat',
       engine: 'fake',
     });
-    expect((await s.post('/sessions', '{"title":"x","kind":"branch"}')).status).toBe(400);
+    expect((await s.post('/sessions', '{"title":"x","view":"sideways"}')).status).toBe(400);
   });
 
   it('starts a terminal at home, or the folder from Settings, never in the initiative folder', async () => {
     const s = setup();
-    const first = (await (await s.post('/sessions', '{"title":"a","kind":"terminal"}')).json()) as Session;
+    const first = (await (await s.post('/sessions', '{"title":"a","view":"terminal"}')).json()) as Session;
     expect(first.cwd).toBe('/tmp/iw-home');
     // A folder that isn't there (Settings checks on save; it may be deleted since) is not created.
     const gone = join(tmpdir(), `iw-gone-${randomUUID()}`);
     setTerminalStartFolder(s.db, gone);
-    const second = (await (await s.post('/sessions', '{"title":"b","kind":"terminal"}')).json()) as Session;
+    const second = (await (await s.post('/sessions', '{"title":"b","view":"terminal"}')).json()) as Session;
     expect(second.cwd).toBe(gone);
     expect(existsSync(gone)).toBe(false);
     const claude = (await (await s.post('/sessions', '{"title":"c"}')).json()) as Session;
@@ -435,23 +400,25 @@ describe('terminal sessions', () => {
 
   it('refuses messages and branching for a terminal', async () => {
     const s = setup();
-    const terminal = (await (await s.post('/sessions', '{"title":"shell","kind":"terminal"}')).json()) as Session;
+    const terminal = (await (await s.post('/sessions', '{"title":"shell","view":"terminal"}')).json()) as Session;
     updateSession(s.db, terminal.id, { engineSessionId: 'x' });
     const message = await s.post(`/sessions/${terminal.id}/messages`, '{"text":"ls"}');
     expect([message.status, await message.json()]).toEqual([
-      400,
-      { error: 'This is a terminal: type into it instead' },
+      409,
+      { error: 'This is a terminal: type into it, or turn it into a chat' },
     ]);
     const branch = await s.post(`/sessions/${terminal.id}/branch`, '{}');
-    expect([branch.status, await branch.json()]).toEqual([409, { error: 'A terminal cannot be branched' }]);
+    expect([branch.status, await branch.json()]).toEqual([
+      409,
+      { error: 'Turn the terminal into a chat before branching' },
+    ]);
   });
 
-  it('ends the shell when a session is stopped or archived', async () => {
+  it('ends the shell when a terminal is stopped', async () => {
     const s = setup();
-    const terminal = (await (await s.post('/sessions', '{"title":"shell","kind":"terminal"}')).json()) as Session;
+    const terminal = (await (await s.post('/sessions', '{"title":"shell","view":"terminal"}')).json()) as Session;
     await s.post(`/sessions/${terminal.id}/stop`, '');
-    await s.post(`/sessions/${terminal.id}/archive`, '');
-    expect(s.killed).toEqual([terminal.id, terminal.id]);
+    expect(s.killed).toEqual([terminal.id]);
   });
 });
 
@@ -474,7 +441,7 @@ describe('session git', () => {
   });
 });
 
-describe('chat view routes', () => {
+describe('turning a chat into a terminal and back', () => {
   const view = (s: ReturnType<typeof setup>, id: string, body: string) => s.post(`/sessions/${id}/view`, body);
   const answer = async (response: Response | Promise<Response>) => {
     const r = await response;
@@ -498,12 +465,12 @@ describe('chat view routes', () => {
     await view(s, chat.id, '{"view":"terminal"}');
     expect(await answer(s.post(`/sessions/${chat.id}/messages`, '{"text":"hi"}'))).toEqual([
       409,
-      { error: 'This chat is in its terminal view: type into it, or switch back to the chat' },
+      { error: 'This is a terminal: type into it, or turn it into a chat' },
     ]);
     updateSession(s.db, chat.id, { engineSessionId: 'c', engine: 'fake' });
     expect(await answer(s.post(`/sessions/${chat.id}/branch`, '{}'))).toEqual([
       409,
-      { error: 'Switch back to the chat view before branching' },
+      { error: 'Turn the terminal into a chat before branching' },
     ]);
   });
 
@@ -515,12 +482,13 @@ describe('chat view routes', () => {
     expect(sideways[0]).toBe(400);
     expect(String((sideways[1] as { error: string }).error)).toContain('view');
     expect((await view(s, chat.id, 'not json')).status).toBe(400);
-    const shell = (await (await s.post('/sessions', '{"title":"sh","kind":"terminal"}')).json()) as Session;
-    expect(await answer(view(s, shell.id, '{"view":"terminal"}'))).toEqual([
-      400,
-      { error: 'A terminal has no chat view' },
+    const shell = (await (await s.post('/sessions', '{"title":"sh","view":"terminal"}')).json()) as Session;
+    expect(await answer(view(s, shell.id, '{"view":"chat"}'))).toEqual([
+      409,
+      { error: 'Claude Code has not been used in this terminal yet: run claude in it first' },
     ]);
-    updateSession(s.db, chat.id, { archivedAt: 'then' });
+    expect(s.killed).toEqual([]);
+    updateNode(s.db, chat.id, { archivedAt: 'then' });
     expect(await answer(view(s, chat.id, '{"view":"terminal"}'))).toEqual([409, { error: 'This session is archived' }]);
   });
 
@@ -532,7 +500,7 @@ describe('chat view routes', () => {
     await waitFor(async () => (await status()) === 'working');
     expect(await answer(view(s, chat.id, '{"view":"terminal"}'))).toEqual([
       409,
-      { error: 'Wait for the turn to end, or stop it, before switching to the terminal' },
+      { error: 'Wait for the turn to end, or stop it, before turning the chat into a terminal' },
     ]);
     const [code, back] = await answer(view(s, chat.id, '{"view":"chat"}'));
     expect([code, (back as Session).view]).toEqual([200, 'chat']);

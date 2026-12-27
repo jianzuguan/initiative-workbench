@@ -3,16 +3,16 @@ import { Session } from './domain.ts';
 import { SessionStatus } from './events.ts';
 
 /**
- * A generic node of the tree: a name and children. Chats and terminals (sessions) and git branches (work items)
- * sit under nodes; nodes sit under nodes or sessions. See docs/GLOSSARY.md.
+ * One entry of the tree: a name, child nodes, git branches (work items), and at most one chat or terminal (the session
+ * with the same id). See docs/GLOSSARY.md.
  */
 export const Node = z.object({
   id: z.string(),
-  /** The node or session this one sits under; null at the top. */
+  /** The node this one sits under; null at the top. */
   parentId: z.string().nullable(),
   name: z.string(),
   order: z.number().int(),
-  /** Working folder for the chats and terminals under it; null = the nearest ancestor's (or the default). */
+  /** Working folder for the chats under it; null = the nearest ancestor's (or the default). */
   cwd: z.string().nullable(),
   createdAt: z.string(),
   archivedAt: z.string().nullable(),
@@ -71,16 +71,11 @@ export type WorkItem = z.infer<typeof WorkItem>;
 export const StatusCounts = z.record(SessionStatus, z.number().int().nonnegative());
 export type StatusCounts = z.infer<typeof StatusCounts>;
 
-/**
- * One entry of `GET /api/tree`: a node or a session, its roll-up counts, the git branches tracked on it (nodes only),
- * and its children. Children: nodes first, then sessions, each in their own order.
- */
+/** One entry of `GET /api/tree`: a node, what it holds, its roll-up counts (its own included), git branches and children. */
 export const TreeNode = z.object({
-  kind: z.enum(['node', 'session']),
-  /** Set when `kind` is `node`. */
-  node: Node.optional(),
-  /** Set when `kind` is `session`. */
-  session: Session.optional(),
+  node: Node,
+  /** The chat or terminal it holds, if any. */
+  session: Session.nullable(),
   counts: StatusCounts,
   workItems: z.array(WorkItem),
   get children() {
@@ -89,18 +84,15 @@ export const TreeNode = z.object({
 });
 export type TreeNode = z.infer<typeof TreeNode>;
 
-/** `GET /api/tree`. `unsorted` holds sessions under no node, and those whose node was archived. */
-export const Tree = z.object({
-  nodes: z.array(TreeNode),
-  unsorted: z.object({ counts: StatusCounts, sessions: z.array(TreeNode) }),
-});
+/** `GET /api/tree`: the top-level nodes. */
+export const Tree = z.object({ nodes: z.array(TreeNode) });
 export type Tree = z.infer<typeof Tree>;
 
 const Name = z.string().trim().min(1).max(200);
 
 export const CreateNodeRequest = z.object({
   name: Name,
-  /** A node or session to put it under; omit for the top level. */
+  /** The node to put it under; omit for the top level. */
   parentId: z.string().optional(),
 });
 export type CreateNodeRequest = z.infer<typeof CreateNodeRequest>;
@@ -113,11 +105,10 @@ export const UpdateNodeRequest = z.object({
 export type UpdateNodeRequest = z.infer<typeof UpdateNodeRequest>;
 
 /**
- * `POST /api/move`: put a node or session under `parentId` (a node, a session, or null for the top level / Unsorted)
- * at `index` among its siblings of the same kind. Omit `parentId` to only reorder. Nothing moves inside itself.
+ * `POST /api/move`: put a node under `parentId` (null for the top level) at `index` among its siblings. Omit `parentId`
+ * to only reorder. Nothing moves inside itself.
  */
 export const MoveRequest = z.object({
-  kind: z.enum(['node', 'session']),
   id: z.string(),
   parentId: z.string().nullable().optional(),
   index: z.number().int().nonnegative(),

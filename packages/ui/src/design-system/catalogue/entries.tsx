@@ -86,7 +86,7 @@ function ViewSwitchDemo() {
   const [view, setView] = useState<'chat' | 'terminal'>('chat');
   return (
     <ViewSwitch
-      label="Chat view"
+      label="Chat or terminal"
       value={view}
       onChange={setView}
       options={[
@@ -151,14 +151,7 @@ export const entries: Entry[] = [
           onSelect={noop}
         />
         <TreeRow depth={2} icon={<StatusDot status="working" />} label="Benchmark models" onSelect={noop} />
-        <TreeRow
-          depth={0}
-          icon={<Icons.Unsorted size={14} />}
-          label="Unsorted"
-          expanded={false}
-          onToggle={noop}
-          muted
-        />
+        <TreeRow depth={0} icon={<Icons.Terminal size={14} />} iconHint="Terminal" label="Dev server" onSelect={noop} />
       </Tree>
     ),
   },

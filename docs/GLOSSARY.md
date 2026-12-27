@@ -15,11 +15,30 @@ Every **Node** the workbench knows about, nested inside one another.
 _Avoid_: Hierarchy, outline
 
 **Node**:
-One entry in the **Tree**: a **Generic node**, a **Chat** or a **Terminal**. Every node can have child nodes of any kind.
-_Avoid_: Item, entry, row (a row is only how a node is drawn)
+One entry in the **Tree**: a name, child nodes, and at most one **Chat** or **Terminal**. Everything in the tree is a node, and any node can sit under any other. A top-level one gets its own working folder with its first chat, which the nodes inside it share.
+_Avoid_: Item, entry, row (a row is only how a node is drawn), initiative, direction, group, feature, folder
 
-**Generic node**:
-A **Node** that is only a name holding other nodes and **Branches**, like a folder. A top-level one has its own working folder, which the nodes inside it share. Created straight away with a **Placeholder name**.
+**Empty node**:
+A **Node** holding neither a **Chat** nor a **Terminal** yet. It may have child nodes and **Branches**; picking it offers to start one in it.
+_Avoid_: Generic node, folder
+
+**Chat**:
+One conversation with a Claude Code agent, held by a **Node**.
+_Avoid_: Session (in the UI), conversation, agent, thread
+
+**Terminal**:
+A shell running on the server, held by a **Node**. Claude Code may be running in it.
+_Avoid_: Console, shell node
+
+**Claude session id**:
+Claude Code's own id for a conversation, stored on the **Node** whose **Chat** or **Terminal** it runs in. It is what lets a node turn from one into the other.
+_Avoid_: Engine session id (the code's name for it), conversation id
+
+**Turn into a terminal / a chat**:
+Changing what a **Node** holds, with the switch in its title bar, on the same Claude session id: the terminal opens Claude Code on the conversation, the chat brings in what was typed there. The node keeps its name, place and children.
+_Avoid_: Chat view, terminal view, mode
+
+**Placeholder name**.
 _Avoid_: Initiative, direction, group, feature, folder (all of these are now generic nodes)
 
 **Chat**:
@@ -35,23 +54,19 @@ The two ways to show a **Chat**, switched in its title bar: the workbench's own 
 _Avoid_: Mode, UI mode, CLI mode, Terminal (that is a node)
 
 **Placeholder name**:
-The name a **Generic node** gets when it is created, such as "New node", kept until it is renamed.
+The name a **Node** gets when it is created, such as "New node", kept until it is renamed.
 _Avoid_: Default name, temporary title
 
 **Fork**:
-A **Chat** copied from another chat at its latest turn, or at an earlier finished turn with **Fork from here**, shown nested under it. A fork is either kept or an **Aside**.
+A **Chat** copied from another chat at its latest turn, or at an earlier finished turn with **Fork from here**. It starts nested under that chat and can be moved like any node. A fork is either kept or an **Aside**.
 _Avoid_: Branch (that word is kept for git), clone
 
 **Aside**:
 A throwaway **Fork** for a quick side question, archived unless it is kept.
 _Avoid_: Temp session, side chat
 
-**Unsorted**:
-Where a **Chat** or **Terminal** sits when it is under no other **Node**, or the node above it was archived. It is not a node and can't be renamed or moved.
-_Avoid_: Inbox (that is something else), uncategorised
-
 **Archive**:
-Taking a **Node** or **Chat** out of the **Tree** while keeping its record.
+Taking a **Node** and everything under it out of the **Tree**, and stopping what runs there, while keeping the record.
 _Avoid_: Delete, remove, close
 
 ### Code
@@ -65,7 +80,7 @@ A separate git working folder of a **Repo**, on one **Branch**.
 _Avoid_: Workspace, checkout, clone
 
 **Branch**:
-A git branch of a **Repo**, tracked on a **Generic node** with its **Pull request**.
+A git branch of a **Repo**, tracked on a **Node** with its **Pull request**.
 _Avoid_: Work item (the code's name for it), fork
 
 **Pull request**:

@@ -11,52 +11,52 @@ import {
 
 const now = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
-export const sessions = sqliteTable(
-  'sessions',
-  {
-    id: text('id').primaryKey(),
-    engine: text('engine').notNull(),
-    engineSessionId: text('engine_session_id'),
-    title: text('title').notNull(),
-    cwd: text('cwd').notNull(),
-    status: text('status').notNull(),
-    createdAt: text('created_at').notNull().default(now),
-    workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
-    order: integer('order').notNull().default(0),
-    /** main = started on its own; branch / temp = forked from the session it sits under (temp: a throwaway side question). */
-    kind: text('kind').notNull().default('main'),
-    /** The node or session this one sits under; null = Unsorted. No foreign key: it can name either table. */
-    parentId: text('parent_id'),
-    /** A fork's history up to this seq is read from its parent rather than copied (store/events.ts). */
-    forkedFromSeq: integer('forked_from_seq'),
-    archivedAt: text('archived_at'),
-    /** A chat shown as `chat` (the workbench's own view) or `terminal` (the engine's own CLI on the same conversation). */
-    view: text('view').notNull().default('chat'),
-    /**
-     * While the terminal view is open: the id of the last transcript message the chat already had
-     * ('' for none), so switching back brings in only what was typed in the terminal. Null otherwise.
-     */
-    terminalMark: text('terminal_mark'),
-  },
-  (t) => [index('sessions_parent').on(t.parentId)],
-);
-
-/** A generic node of the tree: a name and children (nodes, chats, terminals, branches). */
+/**
+ * One entry of the tree: a name and children, and at most one chat or terminal (the `sessions` row with the same id).
+ * Everything in the tree is a node; nothing else has a place in it.
+ */
 export const nodes = sqliteTable(
   'nodes',
   {
     id: text('id').primaryKey(),
-    /** The node or session this one sits under; null at the top. No foreign key: it can name either table. */
+    /** The node this one sits under; null at the top. */
     parentId: text('parent_id'),
     name: text('name').notNull(),
     order: integer('order').notNull().default(0),
-    /** The working folder for chats and terminals under it; null = the nearest ancestor's. */
+    /** The working folder for chats under it; null = the nearest ancestor's. */
     cwd: text('cwd'),
     createdAt: text('created_at').notNull().default(now),
     archivedAt: text('archived_at'),
   },
   (t) => [index('nodes_parent').on(t.parentId)],
 );
+
+/** The chat or terminal a node holds. Its id is the node's id, so a node has one at most and none exists without a node. */
+export const sessions = sqliteTable('sessions', {
+  id: text('id')
+    .primaryKey()
+    .references(() => nodes.id),
+  engine: text('engine').notNull(),
+  /** The Claude Code session id: the chat's conversation, or the last one Claude Code ran in the terminal. */
+  engineSessionId: text('engine_session_id'),
+  cwd: text('cwd').notNull(),
+  status: text('status').notNull(),
+  createdAt: text('created_at').notNull().default(now),
+  workItemId: text('work_item_id').references((): AnySQLiteColumn => workItems.id),
+  /** main = started on its own; branch / temp = forked from another chat (temp: a throwaway side question); research. */
+  kind: text('kind').notNull().default('main'),
+  /** The chat a fork was made from, wherever either of them sits in the tree now. */
+  forkedFromId: text('forked_from_id'),
+  /** A fork's history up to this seq is read from that chat rather than copied (store/events.ts). */
+  forkedFromSeq: integer('forked_from_seq'),
+  /** What the node holds: a `chat`, or a `terminal` (a shell, perhaps with Claude Code running in it). */
+  view: text('view').notNull().default('chat'),
+  /**
+   * While it is a terminal with a conversation: the id of the last transcript message the chat already had
+   * ('' for none), so turning it into a chat brings in only what was typed in the terminal. Null otherwise.
+   */
+  terminalMark: text('terminal_mark'),
+});
 
 /** A main checkout the app knows about. */
 export const repos = sqliteTable('repos', {

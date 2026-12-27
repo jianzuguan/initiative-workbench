@@ -3,11 +3,11 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/open.ts';
 import { events } from '../src/db/schema.ts';
-import { archiveSession, createBranch, keepBranch, restoreSession, turnOwner } from '../src/store/branch.ts';
+import { createBranch, keepBranch, turnOwner } from '../src/store/branch.ts';
 import { answerEvents, appendEvents, listEvents } from '../src/store/events.ts';
 import { moveNode } from '../src/store/move.ts';
-import { createNode } from '../src/store/nodes.ts';
-import { createSession, getSession, sessionSubtree, siblingSessions } from '../src/store/sessions.ts';
+import { createNode, getNode } from '../src/store/nodes.ts';
+import { createSession, getSession } from '../src/store/sessions.ts';
 
 function setup() {
   const db = openDb(':memory:');
@@ -30,18 +30,18 @@ function setup() {
 
 describe('createBranch', () => {
   it('makes a child under the parent, in its folder, with the forked engine id', () => {
-    const { branch } = setup();
+    const { db, branch } = setup();
     expect(branch('b')).toMatchObject({
       id: 'b',
       engine: 'claude-sdk',
       engineSessionId: 'e-b',
       cwd: '/work',
       kind: 'branch',
-      parentId: 'p',
+      forkedFromId: 'p',
       status: 'idle',
       archivedAt: null,
-      order: 0,
     });
+    expect(getNode(db, 'b')).toMatchObject({ name: 'b', parentId: 'p', order: 0 });
   });
 
   it('reads the parent’s history up to the fork point instead of copying it', () => {
@@ -111,93 +111,23 @@ describe('createBranch', () => {
     expect(listEvents(db, 'old').map((e) => e.body)).toEqual([{ type: 'user_message', text: 'copied' }]);
   });
 
-  it('numbers branches after their siblings and marks temporary ones', () => {
-    const { branch } = setup();
-    expect(branch('b1').order).toBe(0);
-    expect(branch('b2', undefined, true)).toMatchObject({ order: 1, kind: 'temp' });
+  it('puts branches after what is already under the parent and marks temporary ones', () => {
+    const { db, branch } = setup();
+    createNode(db, { id: 'n', parentId: 'p', name: 'n' });
+    branch('b1');
+    expect(getNode(db, 'b1')?.order).toBe(1);
+    expect(branch('b2', undefined, true).kind).toBe('temp');
+    expect(getNode(db, 'b2')?.order).toBe(2);
+    expect(keepBranch(db, 'b2').kind).toBe('branch');
   });
 
-  it('keeps branches and archived sessions out of their place’s ordering', () => {
+  it('keeps its history when moved away from the chat it was forked from', () => {
     const { db, branch } = setup();
     branch('b');
-    createSession(db, { id: 'gone', engine: 'x', title: 'x', cwd: '/', parentId: 'f' });
-    archiveSession(db, 'gone', 't');
-    expect(siblingSessions(db, 'f').map((s) => s.id)).toEqual(['p']);
-  });
-});
-
-describe('subtrees', () => {
-  it('lists a session and every branch below it, parents first', () => {
-    const { db, parent, branch } = setup();
-    const b = branch('b');
-    branch('c', b);
-    branch('d');
-    expect(sessionSubtree(db, parent.id).map((s) => s.id)).toEqual(['p', 'b', 'd', 'c']);
-    expect(sessionSubtree(db, 'b').map((s) => s.id)).toEqual(['b', 'c']);
-    expect(sessionSubtree(db, 'nope')).toEqual([]);
-  });
-
-  it('archives and restores a session with its branches only', () => {
-    const { db, branch } = setup();
-    const b = branch('b');
-    branch('c', b);
-    branch('d');
-    expect(archiveSession(db, 'b', 'then').map((s) => [s.id, s.archivedAt])).toEqual([
-      ['b', 'then'],
-      ['c', 'then'],
-    ]);
-    expect(getSession(db, 'd')?.archivedAt).toBeNull();
-    expect(getSession(db, 'p')?.archivedAt).toBeNull();
-    expect(restoreSession(db, 'b').map((s) => [s.id, s.archivedAt, s.order])).toEqual([
-      ['b', null, 0],
-      ['c', null, 0],
-    ]);
-    expect(archiveSession(db, 'nope', 'x')).toEqual([]);
-    expect(restoreSession(db, 'nope')).toEqual([]);
-    expect(restoreSession(db, 'b')).toEqual([]);
-  });
-
-  it('restores only what one archive took, leaving branches archived on their own before', () => {
-    const { db, branch } = setup();
-    branch('aside', undefined, true);
-    branch('kept');
-    archiveSession(db, 'aside', 'first');
-    expect(archiveSession(db, 'p', 'second').map((s) => s.id)).toEqual(['p', 'kept']);
-    expect(getSession(db, 'aside')?.archivedAt).toBe('first');
-    expect(restoreSession(db, 'p').map((s) => s.id)).toEqual(['p', 'kept']);
-    expect(getSession(db, 'aside')?.archivedAt).toBe('first');
-  });
-
-  it('puts a restored session last in its place, since its slot may be taken', () => {
-    const { db } = setup();
-    const place = { parentId: 'f' };
-    createSession(db, { id: 'q', engine: 'x', title: 'q', cwd: '/', order: 1, ...place });
-    archiveSession(db, 'p', 't');
-    createSession(db, { id: 'r', engine: 'x', title: 'r', cwd: '/', order: 2, ...place });
-    expect(restoreSession(db, 'p')[0]?.order).toBe(3);
-  });
-
-  it('keeps a temporary branch', () => {
-    const { db, branch } = setup();
-    branch('t', undefined, true);
-    expect(keepBranch(db, 't').kind).toBe('branch');
-  });
-
-  it('moves forks with their parent and refuses to move a fork on its own', () => {
-    const { db, branch } = setup();
-    const b = branch('b');
-    branch('c', b);
-    expect(moveNode(db, { kind: 'session', id: 'b', parentId: 'i', index: 0 })).toEqual({
-      ok: false,
-      status: 400,
-      error: 'A fork stays under the session it came from',
-    });
-    expect(moveNode(db, { kind: 'session', id: 'p', parentId: 'i', index: 0 })).toEqual({ ok: true });
-    for (const id of ['p', 'b', 'c']) {
-      expect(getSession(db, id)?.workItemId).toBeNull();
-    }
-    expect(getSession(db, 'p')?.parentId).toBe('i');
-    expect(getSession(db, 'c')?.parentId).toBe('b');
+    expect(moveNode(db, { id: 'b', parentId: 'i', index: 0 })).toEqual({ ok: true });
+    expect(getNode(db, 'b')?.parentId).toBe('i');
+    expect(listEvents(db, 'b').map((e) => e.body.type)).toEqual(['user_message', 'final']);
+    expect(turnOwner(db, getSession(db, 'b') as Session, 2).id).toBe('p');
   });
 });
 
@@ -219,7 +149,7 @@ describe('turnOwner', () => {
 
   it('tells a fork made before read-through by the rows it copied unchanged', () => {
     const { db } = setup();
-    createSession(db, { id: 'old', engine: 'claude-sdk', title: 'old', cwd: '/w', parentId: 'p', kind: 'temp' });
+    createSession(db, { id: 'old', engine: 'claude-sdk', title: 'old', cwd: '/w', forkedFromId: 'p', kind: 'temp' });
     // What the old copy did: the parent's rows with their seqs and times.
     for (const row of db.select().from(events).where(eq(events.sessionId, 'p')).all()) {
       db.insert(events)
@@ -245,7 +175,7 @@ describe('turnOwner', () => {
       engine: 'x',
       title: 'x',
       cwd: '/',
-      parentId: 'gone',
+      forkedFromId: 'gone',
       kind: 'branch',
       forkedFromSeq: 5,
     });

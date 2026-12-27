@@ -17,7 +17,7 @@ export type TerminalPort = {
 /**
  * Fans stored events out to subscribed UI clients.
  * Subscribing replays everything after `afterSeq` and joins the live stream in the same tick,
- * so a reconnecting client sees no gaps and no duplicates. For a terminal session, subscribing
+ * so a reconnecting client sees no gaps and no duplicates. For a terminal, subscribing
  * also starts its shell and replays its recent output.
  */
 export class Hub {

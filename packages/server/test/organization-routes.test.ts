@@ -10,8 +10,8 @@ import { sessions, worktrees } from '../src/db/schema.ts';
 import { createFakeEngine } from '../src/engines/fake.ts';
 import { organizationRoutes } from '../src/http/organization.ts';
 import { apiRoutes } from '../src/http/routes.ts';
-import { slugify } from '../src/store/nodes.ts';
-import { createSession, getSession } from '../src/store/sessions.ts';
+import { getNode } from '../src/store/nodes.ts';
+import { getSession } from '../src/store/sessions.ts';
 import { SupervisorRegistry } from '../src/supervisor/session-supervisor.ts';
 
 let app: Hono;
@@ -19,11 +19,15 @@ let db: ReturnType<typeof openDb>;
 let treeChanges: number;
 let root: string;
 let refreshed: string[];
+let retired: string[][];
+let changed: [string, string][];
 
 beforeEach(() => {
   db = openDb(':memory:');
   treeChanges = 0;
   refreshed = [];
+  retired = [];
+  changed = [];
   root = mkdtempSync(join(tmpdir(), 'iw-org-'));
   const registry = new SupervisorRegistry(db, createFakeEngine(), { onEvents: () => {}, onSession: () => {} });
   app = new Hono();
@@ -50,6 +54,8 @@ beforeEach(() => {
       refreshWorkItem: async (id) => {
         refreshed.push(id);
       },
+      retire: async (ids) => retired.push(ids),
+      onSessionChanged: (session) => changed.push([session.id, session.title]),
     }),
   );
 });
@@ -73,10 +79,8 @@ const error = (message: string, status: number) => ({ status, json: { error: mes
 const move = (body: object) => call('POST', '/move', body);
 /** The tree as names, e.g. ['a', ['b', 's']]. */
 const shape = (entries: TreeNode[]): unknown[] =>
-  entries.map((e) => {
-    const name = e.kind === 'node' ? e.node?.name : e.session?.title;
-    return e.children.length ? [name, shape(e.children)] : name;
-  });
+  entries.map((e) => (e.children.length ? [e.node.name, shape(e.children)] : e.node.name));
+const parentOf = (id: string) => getNode(db, id)?.parentId;
 
 describe('nodes', () => {
   it('makes a node with no folder yet, and notifies the tree', async () => {
@@ -92,7 +96,7 @@ describe('nodes', () => {
     const inner = await newNode('inner', a.id);
     expect((await newSession(inner.id)).cwd).toBe(join(root, 'voice-pipeline'));
     expect((await call<Node[]>('GET', '/tree')).status).toBe(200);
-    expect((await tree()).nodes[0]?.node?.cwd).toBe(join(root, 'voice-pipeline'));
+    expect((await tree()).nodes[0]?.node.cwd).toBe(join(root, 'voice-pipeline'));
     expect((await newSession(a.id)).cwd).toBe(join(root, 'voice-pipeline'));
     const again = await newNode('Voice pipeline');
     expect((await newSession(again.id)).cwd).toBe(join(root, 'voice-pipeline-2'));
@@ -100,19 +104,22 @@ describe('nodes', () => {
     expect((await newSession((await newNode('!!!')).id)).cwd).toBe(join(root, 'node'));
   });
 
-  it('nests nodes in nodes and in sessions; nested nodes use their ancestor folder', async () => {
+  it('nests nodes in nodes, chats and terminals; nested nodes use their ancestor folder', async () => {
     const a = await newNode('a');
     const b = await newNode('b', a.id);
     const c = await newNode('c', a.id);
     expect(b).toMatchObject({ parentId: a.id, cwd: null, order: 0 });
     expect(c.order).toBe(1);
     const s = await newSession(b.id);
-    expect(s).toMatchObject({ parentId: b.id, cwd: join(root, 'a') });
+    expect(s.cwd).toBe(join(root, 'a'));
     const underChat = await newNode('under chat', s.id);
     expect(underChat.parentId).toBe(s.id);
-    const t = await newSession(underChat.id, { kind: 'terminal' });
-    expect(t).toMatchObject({ engine: 'shell', kind: 'terminal', cwd: '/tmp/iw-home' });
-    expect(shape((await tree()).nodes)).toEqual([['a', [['b', [['s', [['under chat', ['s']]]]]], 'c']]]);
+    const t = await newSession(underChat.id, { title: 't', view: 'terminal' });
+    expect(t).toMatchObject({ engine: 'shell', view: 'terminal', cwd: '/tmp/iw-home' });
+    await newNode('under terminal', t.id);
+    expect(shape((await tree()).nodes)).toEqual([
+      ['a', [['b', [['s', [['under chat', [['t', ['under terminal']]]]]]]], 'c']],
+    ]);
   });
 
   it('runs a chat under a node with its own folder there, and under a chat in that chat folder', async () => {
@@ -129,18 +136,51 @@ describe('nodes', () => {
     expect((await newSession()).cwd).toBe(join(root, 'unsorted'));
   });
 
-  it('renames, clears a folder, and archives on delete so it leaves the tree', async () => {
+  it('starts a chat or a terminal in an existing node, keeping its place and children, one per node', async () => {
+    const a = await newNode('a');
+    const b = await newNode('b', a.id);
+    await newNode('c', b.id);
+    const chat = await call<Session>('POST', '/sessions', { nodeId: b.id });
+    expect(chat).toMatchObject({ status: 201, json: { id: b.id, title: 'b', view: 'chat', cwd: join(root, 'a') } });
+    const full = error('That node already holds a chat or a terminal', 409);
+    expect(await call('POST', '/sessions', { nodeId: b.id, view: 'terminal' })).toEqual(full);
+    const terminal = await call<Session>('POST', '/sessions', { nodeId: a.id, view: 'terminal' });
+    expect(terminal.json).toMatchObject({ id: a.id, view: 'terminal', engine: 'shell', cwd: '/tmp/iw-home' });
+    expect(terminal.json.hasConversation).toBe(false);
+    expect(shape((await tree()).nodes)).toEqual([['a', [['b', ['c']]]]]);
+    expect(await call('POST', '/sessions', { nodeId: 'nope' })).toEqual(error('Unknown node', 400));
+  });
+
+  it('renames a node and tells clients about the chat in it, and clears a folder', async () => {
     const a = await newNode('a');
     expect((await call<Node>('PATCH', `/nodes/${a.id}`, { name: 'b' })).json.name).toBe('b');
+    expect(changed).toEqual([]);
+    const s = await newSession(a.id);
+    await call('PATCH', `/nodes/${s.id}`, { name: 'renamed' });
+    expect(changed).toEqual([[s.id, 'renamed']]);
     expect((await call<Node>('PATCH', `/nodes/${a.id}`, { cwd: null })).json.cwd).toBeNull();
-    expect(await call('PATCH', `/nodes/${a.id}`, {})).toMatchObject({ status: 200, json: { id: a.id } });
+    expect(await call('PATCH', `/nodes/${s.id}`, {})).toMatchObject({ status: 200, json: { id: s.id } });
+    expect(changed).toHaveLength(1);
+    expect(await call('PATCH', '/nodes/nope', { name: 'x' })).toEqual(error('Not found', 404));
+    expect((await call('POST', '/nodes', { name: '' })).status).toBe(400);
+  });
+
+  it('archives a node with everything under it, stops what runs there, and restores it', async () => {
+    const a = await newNode('a');
+    const s = await newSession(a.id);
+    const b = await newNode('b', s.id);
     const before = treeChanges;
     expect((await call<Node>('DELETE', `/nodes/${a.id}`)).json.archivedAt).not.toBeNull();
+    expect(retired).toEqual([[a.id, s.id, b.id]]);
     expect(treeChanges).toBe(before + 1);
     expect((await tree()).nodes).toEqual([]);
-    expect(await call('PATCH', '/nodes/nope', { name: 'x' })).toEqual(error('Not found', 404));
+    expect(await call('POST', `/nodes/${b.id}/unarchive`)).toEqual(error('Restore the node it sits under first', 409));
+    expect((await call<Node>('POST', `/nodes/${a.id}/unarchive`)).json.archivedAt).toBeNull();
+    expect(changed).toEqual([[s.id, 's']]);
+    expect(treeChanges).toBe(before + 2);
+    expect(shape((await tree()).nodes)).toEqual([['a', [['s', ['b']]]]]);
     expect(await call('DELETE', '/nodes/nope')).toEqual(error('Not found', 404));
-    expect((await call('POST', '/nodes', { name: '' })).status).toBe(400);
+    expect(await call('POST', '/nodes/nope/unarchive')).toEqual(error('Not found', 404));
   });
 
   it('refuses to put anything under an unknown or archived place', async () => {
@@ -150,24 +190,25 @@ describe('nodes', () => {
     const before = treeChanges;
     expect(await call('POST', '/nodes', { name: 'x', parentId: 'nope' })).toEqual(error('Unknown parent', 400));
     expect(await call('POST', '/nodes', { name: 'x', parentId: b.id })).toEqual(error('That place is archived', 400));
-    expect(await call('POST', '/sessions', { title: 's', parentId: 'nope' })).toEqual(error('Unknown parent', 400));
+    expect(await call('POST', '/sessions', { title: 's', parentId: 'nope' })).toEqual(error('Unknown node', 400));
     expect(await call('POST', '/sessions', { title: 's', parentId: b.id })).toEqual(
       error('That place is archived', 400),
     );
     expect(treeChanges).toBe(before);
   });
 
-  it('keeps sessions with no parent in Unsorted, appending after their siblings', async () => {
-    const first = await newSession();
-    const second = await newSession();
-    expect([first.order, second.order]).toEqual([0, 1]);
-    expect((await tree()).unsorted.sessions.map((e) => e.session?.id)).toEqual([first.id, second.id]);
+  it('puts a chat with no parent at the top level, after what is there', async () => {
+    await newNode('a');
+    await newSession();
+    await newNode('b');
+    expect(shape((await tree()).nodes)).toEqual(['a', 's', 'b']);
   });
 
   it('starts a terminal at home even under a node, still places it there, and gives the node no folder', async () => {
     const a = await newNode('a');
-    const t = await newSession(a.id, { kind: 'terminal' });
-    expect(t).toMatchObject({ parentId: a.id, cwd: '/tmp/iw-home' });
+    const t = await newSession(a.id, { view: 'terminal' });
+    expect(t.cwd).toBe('/tmp/iw-home');
+    expect(parentOf(t.id)).toBe(a.id);
     expect((await call<Node>('PATCH', `/nodes/${a.id}`, {})).json.cwd).toBeNull();
     expect((await newSession(a.id)).cwd).toBe(join(root, 'a'));
   });
@@ -178,7 +219,7 @@ describe('move', () => {
     const a = await newNode('a');
     const b = await newNode('b');
     const before = treeChanges;
-    expect(await move({ kind: 'node', id: b.id, index: 0 })).toEqual({ status: 200, json: { moved: true } });
+    expect(await move({ id: b.id, index: 0 })).toEqual({ status: 200, json: { moved: true } });
     expect(treeChanges).toBe(before + 1);
     expect(shape((await tree()).nodes)).toEqual(['b', 'a']);
     expect(a.parentId).toBeNull();
@@ -188,37 +229,35 @@ describe('move', () => {
     const a = await newNode('a');
     const b = await newNode('b');
     const s = await newSession(a.id);
-    await move({ kind: 'node', id: b.id, parentId: a.id, index: 0 });
+    await move({ id: b.id, parentId: a.id, index: 0 });
     expect(shape((await tree()).nodes)).toEqual([['a', ['b', 's']]]);
-    await move({ kind: 'node', id: b.id, parentId: s.id, index: 0 });
+    await move({ id: b.id, parentId: s.id, index: 0 });
     expect(shape((await tree()).nodes)).toEqual([['a', [['s', ['b']]]]]);
-    await move({ kind: 'node', id: b.id, parentId: null, index: 0 });
+    await move({ id: b.id, parentId: null, index: 0 });
     expect(shape((await tree()).nodes)).toEqual(['b', ['a', ['s']]]);
   });
 
-  it('keeps a node or session where it is when no parent is given', async () => {
+  it('keeps its parent when none is given', async () => {
     const a = await newNode('a');
-    const b = await newNode('b', a.id);
+    await newNode('b', a.id);
     const s = await newSession(a.id);
-    await move({ kind: 'node', id: b.id, index: 0 });
-    await move({ kind: 'session', id: s.id, index: 0 });
-    expect(shape((await tree()).nodes)).toEqual([['a', ['b', 's']]]);
+    await move({ id: s.id, index: 0 });
+    expect(shape((await tree()).nodes)).toEqual([['a', ['s', 'b']]]);
   });
 
-  it('moves an Unsorted session into a node, under another session, and back', async () => {
+  it('moves a top-level chat into a node, under another chat, and back', async () => {
     const a = await newNode('a');
     const s = await newSession();
-    const other = await newSession(a.id);
-    await move({ kind: 'session', id: s.id, parentId: a.id, index: 0 });
-    expect(getSession(db, s.id)?.parentId).toBe(a.id);
-    expect(getSession(db, other.id)?.order).toBe(1);
-    await move({ kind: 'session', id: s.id, parentId: other.id, index: 0 });
-    expect(getSession(db, s.id)?.parentId).toBe(other.id);
-    await move({ kind: 'session', id: s.id, parentId: null, index: 0 });
-    expect((await tree()).unsorted.sessions.map((e) => e.session?.id)).toEqual([s.id]);
+    const other = await newSession(a.id, { title: 'other' });
+    await move({ id: s.id, parentId: a.id, index: 0 });
+    expect(shape((await tree()).nodes)).toEqual([['a', ['s', 'other']]]);
+    await move({ id: s.id, parentId: other.id, index: 0 });
+    expect(shape((await tree()).nodes)).toEqual([['a', [['other', ['s']]]]]);
+    await move({ id: s.id, parentId: null, index: 0 });
+    expect(shape((await tree()).nodes)).toEqual(['s', ['a', ['other']]]);
   });
 
-  it('refuses a move inside itself, to an unknown or archived place, and of a fork, explaining why', async () => {
+  it('refuses a move inside itself, to an unknown or archived place, explaining why', async () => {
     const a = await newNode('a');
     const b = await newNode('b', a.id);
     const s = await newSession(b.id);
@@ -226,23 +265,15 @@ describe('move', () => {
     await call('DELETE', `/nodes/${gone.id}`);
     const before = treeChanges;
     const inside = error('Nothing can move inside itself', 400);
-    expect(await move({ kind: 'node', id: a.id, parentId: a.id, index: 0 })).toEqual(inside);
-    expect(await move({ kind: 'node', id: a.id, parentId: b.id, index: 0 })).toEqual(inside);
-    expect(await move({ kind: 'node', id: a.id, parentId: s.id, index: 0 })).toEqual(inside);
-    expect(await move({ kind: 'session', id: s.id, parentId: s.id, index: 0 })).toEqual(inside);
-    expect(await move({ kind: 'node', id: a.id, parentId: 'nope', index: 0 })).toEqual(error('Unknown parent', 400));
-    expect(await move({ kind: 'session', id: s.id, parentId: gone.id, index: 0 })).toEqual(
-      error('That place is archived', 400),
-    );
-    expect(await move({ kind: 'node', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
-    expect(await move({ kind: 'session', id: 'nope', index: 0 })).toEqual(error('Not found', 404));
-    const fork = createSession(db, { id: 'f', engine: 'fake', title: 'f', cwd: '/', parentId: s.id, kind: 'temp' });
-    expect(await move({ kind: 'session', id: fork.id, parentId: a.id, index: 0 })).toEqual(
-      error('A fork stays under the session it came from', 400),
-    );
-    expect(await move({ kind: 'session', id: fork.id, index: 0 })).toEqual({ status: 200, json: { moved: true } });
-    expect(treeChanges).toBe(before + 1);
-    expect((await move({ kind: 'feature', id: a.id, index: 0 })).status).toBe(400);
+    expect(await move({ id: a.id, parentId: a.id, index: 0 })).toEqual(inside);
+    expect(await move({ id: a.id, parentId: b.id, index: 0 })).toEqual(inside);
+    expect(await move({ id: a.id, parentId: s.id, index: 0 })).toEqual(inside);
+    expect(await move({ id: s.id, parentId: s.id, index: 0 })).toEqual(inside);
+    expect(await move({ id: a.id, parentId: 'nope', index: 0 })).toEqual(error('Unknown parent', 400));
+    expect(await move({ id: s.id, parentId: gone.id, index: 0 })).toEqual(error('That place is archived', 400));
+    expect(await move({ id: 'nope', index: 0 })).toEqual(error('Not found', 404));
+    expect(treeChanges).toBe(before);
+    expect((await move({ id: a.id })).status).toBe(400);
   });
 
   it('lets go of the git branch when a session moves away from its node', async () => {
@@ -255,12 +286,12 @@ describe('move', () => {
     const s = await newSession(g.id);
     const kept = await newSession(f.id);
     db.update(sessions).set({ workItemId: item.id }).run();
-    await move({ kind: 'session', id: s.id, parentId: f.id, index: 0 });
+    await move({ id: s.id, parentId: f.id, index: 0 });
     expect(getSession(db, s.id)?.workItemId).toBe(item.id);
-    await move({ kind: 'session', id: s.id, parentId: a.id, index: 0 });
+    await move({ id: s.id, parentId: a.id, index: 0 });
     expect(getSession(db, s.id)?.workItemId).toBeNull();
     expect(getSession(db, kept.id)?.workItemId).toBe(item.id);
-    await move({ kind: 'node', id: g.id, parentId: a.id, index: 0 });
+    await move({ id: g.id, parentId: a.id, index: 0 });
     expect(getSession(db, kept.id)?.workItemId).toBe(item.id);
   });
 });
@@ -323,16 +354,6 @@ describe('worktree refusals', () => {
     expect(again.json).toMatchObject({ id: first.id, branch: 'c', label: 'C', removedAt: null, createdByApp: false });
     expect((await call('POST', `/sessions/${s.id}/worktrees/${first.id}`)).status).toBe(200);
     expect((await call('POST', '/work-items', onClosed)).status).toBe(201);
-  });
-});
-
-describe('slugify', () => {
-  it('turns a name into a short kebab-case slug', () => {
-    expect(slugify('My Big Idea!')).toBe('my-big-idea');
-    expect(slugify('--a  b--')).toBe('a-b');
-    expect(slugify('Café')).toBe('cafe');
-    expect(slugify('!!!')).toBe('node');
-    expect(slugify(`${'a'.repeat(59)} b`)).toBe('a'.repeat(59));
   });
 });
 
@@ -426,6 +447,8 @@ describe('work items', () => {
     const s = (await call<Session>('POST', '/sessions', { title: 's', parentId: f.id })).json;
     db.update(sessions).set({ workItemId: base.id }).where(eq(sessions.id, s.id)).run();
     refreshed = [];
+    retired = [];
+    changed = [];
     expect(await call('POST', `/work-items/${base.id}/refresh`)).toMatchObject({ status: 200, json: { id: base.id } });
     expect(refreshed).toEqual([base.id]);
     expect((await call('POST', '/work-items/nope/refresh')).status).toBe(404);

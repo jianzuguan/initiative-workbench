@@ -42,7 +42,7 @@ The default engine (`claude-sdk`) runs real Claude Code sessions through the Cla
 
 - **Already use Claude Code on this machine?** Nothing to do. The workbench uses the same login (`~/.claude`), the way `claude` in a terminal does.
 - **Otherwise**, press **Sign in to Claude** in the strip under the top bar. The server runs Claude Code's own `claude auth login`; on the server's own machine a browser tab opens and the sign-in finishes by itself. From another machine, open the link in the strip, sign in, and paste the code claude.ai shows into the strip. Claude Code keeps the login and refreshes it; the workbench never sees it.
-- Signing in with `claude auth login` (or `/login` inside `claude`) in any terminal, including a workbench terminal node, works too.
+- Signing in with `claude auth login` (or `/login` inside `claude`) in any terminal, including a workbench terminal, works too.
 
 You don't need to install Claude Code separately: the Agent SDK brings its own copy, and the workbench runs that one.
 
@@ -157,9 +157,15 @@ The command remembers the PATH (and any `XDG_*` folders) of the shell you ran it
 
 Tested: the Linux window, the build of both installers on GitHub's runners, and the WSL start command's script. Not yet tried by hand: opening the macOS and Windows apps, the WSL start from a real Windows machine, and the microphone (voice input) inside the window, which depends on the system web view's permissions.
 
-## Terminal nodes
+## Terminals
 
-The terminal button (in the tree header, or on an initiative, group or feature) opens a shell in that place's folder. It runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.
+A terminal opens in the folder chosen in Settings (your home folder by default) and runs your `$SHELL` with the server's environment. Its recent output (256 KB) is kept in memory only, so a page reload redraws the screen but a server restart doesn't.
+
+Run `claude` in it and, from your first message on, the **Chat** switch in its title bar turns the terminal into a chat on that conversation. The switch back opens a terminal and runs `claude --resume` for you. In bash, zsh and fish this works by itself: the workbench's startup files (`~/.local/state/initiative-workbench/shell`) load your own first, then define a `claude` function that adds two hooks reporting the session id. Your files aren't changed. A `claude` function of your own is left alone, and then (or in another shell) the terminal stays a plain one. It runs the `claude` on your PATH, or the copy that comes with the workbench if you have none.
+
+## Database updates
+
+When a new version changes the database, the server first copies it to `workbench.db.before-<change>` beside it (`~/.local/share/initiative-workbench/`). To go back, stop the server, check out the older version, delete `workbench.db`, `workbench.db-wal` and `workbench.db-shm`, and rename the copy to `workbench.db`. What was added since is lost. Delete the copies when you no longer want them.
 
 ## Background service
 

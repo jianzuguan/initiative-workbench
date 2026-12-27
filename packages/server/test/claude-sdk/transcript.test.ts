@@ -74,7 +74,7 @@ describe('fromTranscript', () => {
   });
 });
 
-describe('claude-sdk terminal view', () => {
+describe('claude-sdk in a terminal', () => {
   it('reads a conversation from its folder with the sessions’ config dir', async () => {
     const calls: unknown[] = [];
     const engine = createClaudeSdkEngine({
@@ -91,22 +91,20 @@ describe('claude-sdk terminal view', () => {
     expect(calls).toEqual([['c1', { dir: '/work' }, '/cfg']]);
   });
 
-  it('runs the SDK’s Claude Code: resuming a conversation that exists, else starting it under its id', async () => {
+  it('names the claude to run in a terminal, and resumes a conversation that exists, else starts it under its id', async () => {
     let saved: SessionMessage[] = [];
-    const engine = createClaudeSdkEngine({
-      env: { ANTHROPIC_API_KEY: 'sk-x', HOME: '/h' },
-      authMode: 'oauth',
-      getSessionMessages: async () => saved,
-      binary: () => '/sdk/claude',
-    });
-    expect(await engine.cli({ id: 'c1', cwd: '/work' })).toEqual({
-      name: 'Claude Code',
+    const options = { env: {}, getSessionMessages: async () => saved, binary: () => '/sdk/claude' };
+    const engine = createClaudeSdkEngine({ ...options, authMode: 'oauth' });
+    // In oauth mode a stray API key would win over the subscription, as for the sessions.
+    expect(engine.cli).toEqual({
+      installed: 'claude',
       file: '/sdk/claude',
-      args: ['--session-id', 'c1'],
-      // In oauth mode a stray API key would win over the subscription, as for the sessions.
-      env: { HOME: '/h' },
+      args: [],
+      unsetEnv: ['ANTHROPIC_API_KEY'],
     });
+    expect(createClaudeSdkEngine({ ...options, authMode: 'api-key' }).cli.unsetEnv).toEqual([]);
+    expect(await engine.cliArgs({ id: 'c1', cwd: '/work' })).toEqual(['--session-id', 'c1']);
     saved = [message('user', 'u1', 'hi')];
-    expect((await engine.cli({ id: 'c1', cwd: '/work' })).args).toEqual(['--resume', 'c1']);
+    expect(await engine.cliArgs({ id: 'c1', cwd: '/work' })).toEqual(['--resume', 'c1']);
   });
 });
