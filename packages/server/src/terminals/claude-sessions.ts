@@ -8,8 +8,8 @@ import type { Conversation } from '../engines/types.ts';
  * prints would be added to the conversation.
  */
 export const REPORT_COMMAND =
-  '[ -z "$IW_CLAUDE_SESSION_FILE" ] || { t="$IW_CLAUDE_SESSION_FILE.$$.tmp"; ' +
-  '{ printf "%s\\n" "$CLAUDE_PROJECT_DIR"; cat; } > "$t" && mv "$t" "$IW_CLAUDE_SESSION_FILE"; }';
+  'if [ -z "$IW_CLAUDE_SESSION_FILE" ]; then cat > /dev/null; else t="$IW_CLAUDE_SESSION_FILE.$$.tmp"; ' +
+  '{ printf "%s\\n" "$CLAUDE_PROJECT_DIR"; cat; } > "$t" && mv "$t" "$IW_CLAUDE_SESSION_FILE"; fi';
 
 /**
  * The conversation a report names, or undefined when there is nothing to follow yet: a conversation just started (or
