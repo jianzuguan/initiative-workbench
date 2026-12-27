@@ -87,14 +87,9 @@ describe('organization contract', () => {
     expect(ok(CreateWorktreeRequest, { repoId: 'r', path: 'w/', branch: 'b' })).toBe(false);
   });
 
-  it('moves only nodes and sessions', () => {
-    for (const kind of ['node', 'session']) {
-      expect(MoveRequest.parse({ kind, id: 'x', index: 0 }).kind).toBe(kind);
-    }
-    for (const kind of ['initiative', 'group', 'feature', 'direction']) {
-      expect(ok(MoveRequest, { kind, id: 'x', index: 0 })).toBe(false);
-    }
-    expect(ok(MoveRequest, { kind: 'session', id: 'x', index: -1 })).toBe(false);
+  it('moves a node to a place that exists', () => {
+    expect(ok(MoveRequest, { id: 'x', index: 0 })).toBe(true);
+    expect(ok(MoveRequest, { id: 'x', index: -1 })).toBe(false);
   });
 
   it('puts a branch on a node', () => {
