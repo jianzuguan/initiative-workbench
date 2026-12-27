@@ -19,7 +19,8 @@ function handEngine() {
     fork: async (id) => `${id}-fork`,
     complete: async () => '',
     history: async () => [],
-    cli: async () => ({ name: 'cli', file: 'cli', args: [], env: {} }),
+    cli: { file: 'cli', args: [], unsetEnv: [] },
+    cliArgs: async () => [],
     async start(spec, onBatch, onDraft) {
       batches.push(onBatch);
       calls.starts += 1;

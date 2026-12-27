@@ -181,7 +181,8 @@ describe('SupervisorRegistry and recording', () => {
       fork: async (id) => `${id}-fork`,
       complete: async () => '',
       history: async () => [],
-      cli: async () => ({ name: 'cli', file: 'cli', args: [], env: {} }),
+      cli: { file: 'cli', args: [], unsetEnv: [] },
+      cliArgs: async () => [],
       async start(spec, emit) {
         specs.push(spec);
         onBatch = emit;

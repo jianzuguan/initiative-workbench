@@ -7,43 +7,26 @@ const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
 /**
  * Builds the nested tree with roll-up counts. Pure: callers pass every row.
- * Anything can sit under a node or a session (`parentId`). Under each: its live nodes, then its live sessions, each
- * in their own order. Archived nodes and sessions are left out with everything under them, except that a session
- * whose place was archived (or is missing) goes to Unsorted, so no session is ever unreachable. Sessions under no
- * parent are Unsorted too. A node's counts are its descendants' sessions; a session's include itself.
+ * Every entry is a node, with the chat or terminal it holds, if any. Archived nodes are left out with everything
+ * under them. A node's counts are its own session's and its descendants'.
  */
 export function buildTree(input: TreeInput): Tree {
   const nodes = input.nodes.filter((n) => !n.archivedAt).sort(byOrder);
-  const sessions = input.sessions.filter((s) => !s.archivedAt).sort(byOrder);
-  const shown = new Set<string>();
-
-  const childrenOf = (id: string): TreeNode[] => [
-    ...nodes.filter((n) => n.parentId === id).map(nodeEntry),
-    ...sessions.filter((s) => s.parentId === id).map(sessionEntry),
-  ];
-  function nodeEntry(node: Node): TreeNode {
-    shown.add(node.id);
-    const children = childrenOf(node.id);
+  const sessions = new Map(input.sessions.map((s) => [s.id, s]));
+  const under = (parentId: string | null): TreeNode[] => nodes.filter((n) => n.parentId === parentId).map(entry);
+  function entry(node: Node): TreeNode {
+    const session = sessions.get(node.id) ?? null;
+    const children = under(node.id);
     return {
-      kind: 'node',
       node,
-      counts: rollup([], counts(children)),
+      session,
+      counts: rollup(
+        session ? [session.status] : [],
+        children.map((c): StatusCounts => c.counts),
+      ),
       workItems: input.workItems.filter((w) => w.nodeId === node.id).sort(byOrder),
       children,
     };
   }
-  function sessionEntry(session: Session): TreeNode {
-    shown.add(session.id);
-    const children = childrenOf(session.id);
-    return { kind: 'session', session, counts: rollup([session.status], counts(children)), workItems: [], children };
-  }
-
-  const top = nodes.filter((n) => n.parentId === null).map(nodeEntry);
-  // The rest: sessions not reached from the top, each heading its own subtree in Unsorted.
-  const unreached = sessions.filter((s) => !shown.has(s.id));
-  const unreachedIds = new Set(unreached.map((s) => s.id));
-  const unsorted = unreached.filter((s) => !s.parentId || !unreachedIds.has(s.parentId)).map(sessionEntry);
-  return { nodes: top, unsorted: { counts: rollup([], counts(unsorted)), sessions: unsorted } };
+  return { nodes: under(null) };
 }
-
-const counts = (entries: TreeNode[]): StatusCounts[] => entries.map((e) => e.counts);

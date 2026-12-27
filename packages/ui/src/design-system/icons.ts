@@ -21,7 +21,6 @@ export {
   GitMerge as Merged,
   GitPullRequest as PullRequest,
   Inbox,
-  Inbox as Unsorted,
   KeyRound as SignIn,
   Lightbulb as Idea,
   LogOut as SignOut,

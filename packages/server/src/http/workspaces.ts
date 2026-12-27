@@ -26,8 +26,8 @@ export type WorkspaceDeps = {
   git: RunGit;
   /** Where app-created worktrees go (`paths.worktrees`). */
   worktreesRoot: string;
-  /** Archives a session and its branches and stops their processes, like the Archive button. */
-  archive(sessionId: string): Promise<Session[]>;
+  /** Archives the nodes holding these sessions, keeping other nodes under them, and stops their processes. */
+  archive(sessionIds: string[]): Promise<Session[]>;
   onTreeChanged(): void;
   exists?: (path: string) => boolean;
   now?: () => Date;
@@ -117,7 +117,7 @@ export function workspaceRoutes(deps: WorkspaceDeps): Hono {
       return c.json({ error: `Not closed: ${check.problems.join(' and ')}`, problems: check.problems }, 409);
     }
     // Sessions stop first, so nothing is writing in the folder while it is deleted.
-    const archived = (await Promise.all(check.sessions.map((s) => deps.archive(s.id)))).flat();
+    const archived = await deps.archive(check.sessions.map((s) => s.id));
     const repoPath = getRepo(deps.db, worktree.repoId)?.path ?? worktree.path;
     if (check.deletesFolder && !exists(worktree.path)) {
       // Deleted by hand: git still lists it until pruned, which would block a new worktree there.

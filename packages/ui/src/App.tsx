@@ -38,10 +38,8 @@ export function App() {
 }
 
 function Shell() {
-  // What the main panel shows: a chat or terminal, or a generic node's start buttons.
-  const [selection, setSelection] = useState<{ kind: 'session' | 'node'; id: string }>();
-  const selectedId = selection?.kind === 'session' ? selection.id : undefined;
-  const setSelectedId = (id: string) => setSelection({ kind: 'session', id });
+  // The node the main panel shows: its chat or terminal, or buttons to start one.
+  const [selectedId, setSelectedId] = useState<string>();
   // Bumped to move the keyboard into the prompt box.
   const [focusRequest, setFocusRequest] = useState(0);
   const { connected } = useLive();
@@ -62,41 +60,29 @@ function Shell() {
       }
     >
       <Workbench
-        tree={
-          <TreePanel
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            selectedNodeId={selection?.kind === 'node' ? selection.id : undefined}
-            onSelectNode={(id) => setSelection({ kind: 'node', id })}
-          />
-        }
+        tree={<TreePanel selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel onOpen={setSelectedId} />}
         conversation={<ConversationPanel sessionId={selectedId} onSelect={setSelectedId} />}
         composer={<Composer sessionId={selectedId} focusRequest={focusRequest} />}
         cover={
-          selection?.kind === 'node' ? (
+          selectedId && sessions.data && !selected ? (
             <NodeStartPanel
-              key={selection.id}
-              nodeId={selection.id}
+              key={selectedId}
+              nodeId={selectedId}
               onStarted={(id, placement) => {
                 setSelectedId(id);
                 // A new chat takes the keyboard in its prompt box; a terminal focuses its own screen.
-                if (placement.kind !== 'terminal') setFocusRequest((n) => n + 1);
+                if (placement.view !== 'terminal') setFocusRequest((n) => n + 1);
               }}
             />
           ) : undefined
         }
         main={
-          selected?.kind === 'terminal' ? (
-            <TerminalPane key={selected.id} sessionId={selected.id} title={selected.title} />
-          ) : selected?.view === 'terminal' ? (
-            // A chat in its terminal view: Claude Code itself, on the same conversation.
+          selected?.view === 'terminal' ? (
             <TerminalPane
-              key={`${selected.id}:cli`}
+              key={selected.id}
               sessionId={selected.id}
-              title="Conversation"
-              label={`Claude Code ${selected.title}`}
-              testId="panel-chat-terminal"
+              title={selected.title}
               actions={<ChatViewSwitch session={selected} />}
             />
           ) : undefined
