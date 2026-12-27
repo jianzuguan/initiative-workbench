@@ -1,7 +1,7 @@
 import type { SessionStatus } from '@iw/shared';
 
 /**
- * Design tokens. Values live in theme.css (shadcn/ui's neutral dark palette) as CSS variables,
+ * Design tokens. Values live in theme.css (shadcn/ui's neutral palette, light and dark) as CSS variables,
  * and Tailwind turns them into classes (bg-card, text-muted-foreground, …). This object lists them
  * so the catalogue can render every swatch; change a colour in theme.css, not here.
  */

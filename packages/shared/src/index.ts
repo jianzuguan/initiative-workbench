@@ -7,5 +7,6 @@ export * from './inbox.ts';
 export * from './organization.ts';
 export * from './settings.ts';
 export * from './templates.ts';
+export * from './theme.ts';
 export * from './voice.ts';
 export * from './ws.ts';
