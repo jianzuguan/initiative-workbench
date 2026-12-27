@@ -28,11 +28,20 @@ export function TerminalScreen({ source, onInput, onResize, label }: Props) {
     if (!element) return;
     const css = getComputedStyle(element);
     const color = (name: string) => css.getPropertyValue(name).trim() || undefined;
+    const theme = () => ({
+      background: color('--background'),
+      foreground: color('--foreground'),
+      cursor: color('--foreground'),
+      cursorAccent: color('--background'),
+      selectionBackground: css.colorScheme === 'dark' ? '#ffffff4d' : '#0000002e',
+    });
     const terminal = new Terminal({
       cursorBlink: true,
       fontSize: 13,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-      theme: { background: color('--background'), foreground: color('--foreground'), cursor: color('--foreground') },
+      theme: theme(),
+      // Programs pick their colours for a dark screen; this keeps yellow or white text readable on a light one.
+      minimumContrastRatio: 4.5,
     });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
@@ -48,11 +57,17 @@ export function TerminalScreen({ source, onInput, onResize, label }: Props) {
     handlers.current.onResize(terminal.cols, terminal.rows);
     const observer = new ResizeObserver(fitNow);
     observer.observe(element);
+    // The theme is a class and inline colours on <html>; the screen is a canvas-like widget that must be told.
+    const themeObserver = new MutationObserver(() => {
+      terminal.options.theme = theme();
+    });
+    themeObserver.observe(document.documentElement, { attributeFilter: ['class', 'style'] });
     const unsubscribe = source.subscribe({ write: (data) => terminal.write(data), reset: () => terminal.reset() });
     terminal.focus();
     return () => {
       unsubscribe();
       observer.disconnect();
+      themeObserver.disconnect();
       typing.dispose();
       terminal.dispose();
     };

@@ -301,6 +301,9 @@ test('each indent level has its own rainbow colour, repeating after six', async 
     expect(response.ok()).toBe(true);
     parentId = ((await response.json()) as { id: string }).id;
   }
+  // "System" follows the emulated computer, so one setting covers both modes.
+  const settings = await request.patch('/api/settings', { data: { themeMode: 'system' } });
+  expect(settings.ok()).toBe(true);
   await page.goto('/');
 
   // No columns at the top level, then one more for each level down.
@@ -309,9 +312,18 @@ test('each indent level has its own rainbow colour, repeating after six', async 
   const guides = row(page, 'Level 8').getByTestId('indent-guide');
   await expect(guides).toHaveCount(7);
 
-  const colours = await guides.evaluateAll((all) => all.map((guide) => getComputedStyle(guide).borderLeftColor));
-  expect(new Set(colours.slice(0, 6)).size).toBe(6);
-  expect(colours[6]).toBe(colours[0]);
+  const coloursIn = async (colorScheme: 'light' | 'dark', background: string) => {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.getByTestId('theme-root')).toHaveCSS('background-color', background);
+    return guides.evaluateAll((all) => all.map((guide) => getComputedStyle(guide).borderLeftColor));
+  };
+  const light = await coloursIn('light', 'oklch(1 0 0)');
+  await page.screenshot({ path: `${shots}/rainbow-indentation-light.png` });
+  const colours = await coloursIn('dark', 'oklch(0.145 0 0)');
+  for (const seven of [light, colours]) {
+    expect(new Set(seven.slice(0, 6)).size).toBe(6);
+    expect(seven[6]).toBe(seven[0]);
+  }
 
   // A level is the same colour on every row, and in the name field of a new node.
   await expect(row(page, 'Level 3').getByTestId('indent-guide').first()).toHaveCSS(

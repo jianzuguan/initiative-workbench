@@ -30,6 +30,8 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 
 **Know where each agent is working.** Under the message box, every chat shows its Claude session id, its folder and the git branch it's on.
 
+**Light, dark, and your own colours.** Follow your computer's mode or pick one, and make a theme for each in Settings. Theme files made for Orca paste right in.
+
 **Clean up after yourself.** Closing a workspace removes only the worktrees the app created, refuses to delete uncommitted or unpushed work unless you insist, and archives its chats.
 
 ## Your machine, your subscription
