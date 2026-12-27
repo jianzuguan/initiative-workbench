@@ -2,10 +2,10 @@ import type { EngineEventBody } from '@iw/shared';
 import type { TranscriptEntry } from '../engines/types.ts';
 
 /**
- * What a chat's terminal view added to the conversation, as chat events. Pure.
+ * What was typed in a terminal's Claude Code added to the conversation, as chat events. Pure.
  *
- * `mark` is the id of the last transcript entry the chat already had when the terminal view
- * opened ('' for none), so only entries after it are new. If the mark is gone (the conversation
+ * `mark` is the id of the last transcript entry the chat already had when it became a
+ * terminal ('' for none), so only entries after it are new. If the mark is gone (the conversation
  * was rewound in the terminal), every entry counts as new.
  *
  * A saved transcript has prompts and answers but no "turn ended" markers, so each turn typed in

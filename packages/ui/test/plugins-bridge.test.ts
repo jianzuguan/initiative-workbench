@@ -1,29 +1,18 @@
 import type { InboxItem, Node, Session, Tree, TreeNode } from '@iw/shared';
 import { describe, expect, it } from 'vitest';
-import { pluginDocument, pluginInbox, pluginNodes, selectionFor } from '../src/plugins/bridge.ts';
+import { pluginDocument, pluginInbox, pluginNodes } from '../src/plugins/bridge.ts';
 
 const counts = {} as TreeNode['counts'];
-const node = (id: string, children: TreeNode[] = [], session?: Session): TreeNode => ({
-  kind: 'node',
+const node = (id: string, children: TreeNode[] = [], view: Session['view'] | null = null): TreeNode => ({
   node: { id, name: `n-${id}` } as Node,
-  ...(session ? { session } : {}),
-  counts,
-  workItems: [],
-  children,
-});
-const session = (id: string, kind: Session['kind'] = 'main'): Session =>
-  ({ id, title: `t-${id}`, kind, status: 'working' }) as Session;
-const chat = (id: string, children: TreeNode[] = [], kind?: Session['kind']): TreeNode => ({
-  kind: 'session',
-  session: session(id, kind),
+  session: view && ({ id, title: `n-${id}`, view, status: 'working' } as Session),
   counts,
   workItems: [],
   children,
 });
 
 const tree: Tree = {
-  nodes: [node('a', [node('b'), chat('c', [chat('fork', [], 'branch')])])],
-  unsorted: { counts, sessions: [chat('shell', [], 'terminal')] },
+  nodes: [node('a', [node('b'), node('c', [node('fork', [], 'chat')], 'chat')]), node('shell', [], 'terminal')],
 };
 
 describe('pluginNodes', () => {
@@ -31,22 +20,10 @@ describe('pluginNodes', () => {
     expect(pluginNodes(tree)).toEqual([
       { id: 'a', parentId: null, kind: 'node', title: 'n-a', status: null },
       { id: 'b', parentId: 'a', kind: 'node', title: 'n-b', status: null },
-      { id: 'c', parentId: 'a', kind: 'chat', title: 't-c', status: 'working' },
-      { id: 'fork', parentId: 'c', kind: 'chat', title: 't-fork', status: 'working' },
-      { id: 'shell', parentId: null, kind: 'terminal', title: 't-shell', status: 'working' },
+      { id: 'c', parentId: 'a', kind: 'chat', title: 'n-c', status: 'working' },
+      { id: 'fork', parentId: 'c', kind: 'chat', title: 'n-fork', status: 'working' },
+      { id: 'shell', parentId: null, kind: 'terminal', title: 'n-shell', status: 'working' },
     ]);
-  });
-});
-
-describe('selectionFor', () => {
-  it('opens a node, a nested chat, and one in Unsorted', () => {
-    expect(selectionFor(tree, 'b')).toEqual({ kind: 'node', id: 'b' });
-    expect(selectionFor(tree, 'fork')).toEqual({ kind: 'session', id: 'fork' });
-    expect(selectionFor(tree, 'shell')).toEqual({ kind: 'session', id: 'shell' });
-  });
-
-  it('opens nothing for an id that is not in the tree', () => {
-    expect(selectionFor(tree, 'gone')).toBeUndefined();
   });
 });
 

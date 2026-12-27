@@ -26,7 +26,7 @@ You start one agent on a bug, another on a refactor, a third researching an idea
 
 **Shells next to agents.** A terminal can sit anywhere in the tree, so the manual work sits beside the agent work. New terminals open in a folder you choose in Settings (your home folder by default).
 
-**Drop into Claude Code whenever you like.** Flip any chat from its chat view to Claude Code itself in a terminal, on the same conversation, slash commands included. Flip back and the turns you typed there show up in the chat.
+**Drop into Claude Code whenever you like.** Turn any chat into a terminal with Claude Code open on the same conversation, slash commands included. Turn it back and the turns you typed there show up in the chat. Started `claude` in a terminal yourself? That can become a chat too.
 
 **Know where each agent is working.** Under the message box, every chat shows its Claude session id, its folder and the git branch it's on.
 

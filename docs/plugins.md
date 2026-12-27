@@ -59,9 +59,9 @@ After you edit a plugin, click away from the workbench window and back: it loads
 
 | Call                     | What it does                                                                                                         |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `await workbench.nodes()` | The tree as a flat list, parents first: `{ id, parentId, kind, title, status }`. `kind` is `node`, `chat` or `terminal`; `status` is `null` for a `node`, else `idle`, `working`, `needs_input`, `ready_for_review`, `done`, `failed` or `stopped`. |
+| `await workbench.nodes()` | The tree as a flat list, parents first: `{ id, parentId, kind, title, status }`. `kind` is what the node holds: `chat`, `terminal`, or `node` when it holds nothing yet; `status` is `null` for one holding nothing, else `idle`, `working`, `needs_input`, `ready_for_review`, `done`, `failed` or `stopped`. |
 | `await workbench.inbox()` | What is waiting for you, most urgent first: `{ id, nodeId, type, summary, createdAt }`. `type` is `question`, `permission`, `error` or `review`. |
-| `await workbench.open(id)` | Opens that node, chat or terminal in the main panel. Fails if it isn't in the tree.                                  |
+| `await workbench.open(id)` | Opens that node in the main panel. Fails if it isn't in the tree.                                  |
 | `workbench.onChange(fn)`  | Calls `fn` whenever the tree or inbox changes. Returns a function that stops it.                                      |
 
 ### Colours

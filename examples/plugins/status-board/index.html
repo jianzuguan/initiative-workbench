@@ -35,7 +35,7 @@
     const button = document.createElement('button');
     button.textContent = node.title;
     const place = document.createElement('small');
-    place.textContent = parentTitle ?? 'Unsorted';
+    place.textContent = parentTitle ?? 'Top level';
     button.append(place);
     button.onclick = () => workbench.open(node.id);
     return button;

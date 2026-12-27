@@ -11,7 +11,6 @@ import { AppFrame, Button, ConnectionStatus, Icons } from './design-system/index
 import { IdeasButton } from './ideas/IdeasDialog.tsx';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
-import type { Selection } from './plugins/bridge.ts';
 import { PluginPanel } from './plugins/PluginPanel.tsx';
 import { ServersButton } from './servers/ServersButton.tsx';
 import { SettingsButton } from './settings/SettingsButton.tsx';
@@ -40,10 +39,10 @@ export function App() {
 }
 
 function Shell() {
-  // What the main panel shows: a chat or terminal, a generic node's start buttons, or a plugin's panel.
-  const [selection, setSelection] = useState<Selection | { kind: 'plugin'; id: string }>();
-  const selectedId = selection?.kind === 'session' ? selection.id : undefined;
-  const setSelectedId = (id: string) => setSelection({ kind: 'session', id });
+  // What the main panel shows: a node (its chat or terminal, or buttons to start one) or a plugin's panel.
+  const [selection, setSelection] = useState<{ kind: 'node' | 'plugin'; id: string }>();
+  const selectedId = selection?.kind === 'node' ? selection.id : undefined;
+  const setSelectedId = (id: string) => setSelection({ kind: 'node', id });
   // Bumped to move the keyboard into the prompt box.
   const [focusRequest, setFocusRequest] = useState(0);
   const { connected } = useLive();
@@ -79,46 +78,34 @@ function Shell() {
       }
     >
       <Workbench
-        tree={
-          <TreePanel
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            selectedNodeId={selection?.kind === 'node' ? selection.id : undefined}
-            onSelectNode={(id) => setSelection({ kind: 'node', id })}
-          />
-        }
+        tree={<TreePanel selectedId={selectedId} onSelect={setSelectedId} />}
         inbox={<InboxPanel onOpen={setSelectedId} />}
         conversation={<ConversationPanel sessionId={selectedId} onSelect={setSelectedId} />}
         composer={<Composer sessionId={selectedId} focusRequest={focusRequest} />}
         cover={
-          selection?.kind === 'node' ? (
+          selectedId && sessions.data && !selected ? (
             <NodeStartPanel
-              key={selection.id}
-              nodeId={selection.id}
+              key={selectedId}
+              nodeId={selectedId}
               onStarted={(id, placement) => {
                 setSelectedId(id);
                 // A new chat takes the keyboard in its prompt box; a terminal focuses its own screen.
-                if (placement.kind !== 'terminal') setFocusRequest((n) => n + 1);
+                if (placement.view !== 'terminal') setFocusRequest((n) => n + 1);
               }}
             />
           ) : shownPlugin ? (
-            <PluginPanel key={shownPlugin.id} plugin={shownPlugin} onOpen={setSelection} />
+            <PluginPanel key={shownPlugin.id} plugin={shownPlugin} onOpen={setSelectedId} />
           ) : undefined
         }
         side={enabled
           .filter((p) => p.place === 'side')
-          .map((plugin) => ({ id: plugin.id, panel: <PluginPanel plugin={plugin} onOpen={setSelection} /> }))}
+          .map((plugin) => ({ id: plugin.id, panel: <PluginPanel plugin={plugin} onOpen={setSelectedId} /> }))}
         main={
-          selected?.kind === 'terminal' ? (
-            <TerminalPane key={selected.id} sessionId={selected.id} title={selected.title} />
-          ) : selected?.view === 'terminal' ? (
-            // A chat in its terminal view: Claude Code itself, on the same conversation.
+          selected?.view === 'terminal' ? (
             <TerminalPane
-              key={`${selected.id}:cli`}
+              key={selected.id}
               sessionId={selected.id}
-              title="Conversation"
-              label={`Claude Code ${selected.title}`}
-              testId="panel-chat-terminal"
+              title={selected.title}
               actions={<ChatViewSwitch session={selected} />}
             />
           ) : undefined

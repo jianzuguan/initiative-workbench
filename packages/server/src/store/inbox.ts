@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { InboxItem, InboxItemType, InboxPayload } from '@iw/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/open.ts';
-import { inboxItems, sessions } from '../db/schema.ts';
+import { inboxItems, nodes } from '../db/schema.ts';
 import { researchState } from '../inbox/research.ts';
 import type { InboxChange } from '../inbox/rules.ts';
 import { answerEvents } from './events.ts';
@@ -86,8 +86,8 @@ export function listInbox(db: Db, now: string): InboxItem[] {
   return db
     .select({ item: inboxItems })
     .from(inboxItems)
-    .innerJoin(sessions, eq(sessions.id, inboxItems.sessionId))
-    .where(and(inArray(inboxItems.state, LIVE), isNull(sessions.archivedAt)))
+    .innerJoin(nodes, eq(nodes.id, inboxItems.sessionId))
+    .where(and(inArray(inboxItems.state, LIVE), isNull(nodes.archivedAt)))
     .orderBy(asc(inboxItems.createdAt))
     .all()
     .map(({ item }) => {

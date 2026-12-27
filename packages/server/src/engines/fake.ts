@@ -14,7 +14,7 @@ export const DRAFT_STEPS = 6;
 
 /**
  * `transcripts`: the folder the fake command line (`fake-cli.ts`) saves its conversations in, so a
- * terminal view has something to resume and to bring back into the chat. Turns sent from the chat
+ * terminal has something to resume and to bring back into the chat. Turns sent from the chat
  * are not saved there: the workbench already has them.
  */
 export function createFakeEngine(options: { delayMs?: number; transcripts?: string } = {}): EngineAdapter {
@@ -68,14 +68,13 @@ export function createFakeEngine(options: { delayMs?: number; transcripts?: stri
           };
         });
     },
-    async cli({ id }) {
-      if (!transcripts) throw new Error('The fake engine has no transcripts folder');
-      return {
-        name: 'Fake Claude Code',
-        file: process.execPath,
-        args: [join(import.meta.dirname, 'fake-cli.ts'), transcripts, id],
-        env: process.env,
-      };
+    cli: {
+      file: process.execPath,
+      args: [join(import.meta.dirname, 'fake-cli.ts'), transcripts ?? ''],
+      unsetEnv: [],
+    },
+    async cliArgs({ id }) {
+      return ['--resume', id];
     },
     async start(spec, onBatch, onDraft) {
       let turn = 0;

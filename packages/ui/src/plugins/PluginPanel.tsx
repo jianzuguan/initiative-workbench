@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { api } from '../api/http.ts';
 import { EmptyState, Panel, readTheme, SandboxedPage, watchTheme } from '../design-system/index.ts';
-import { pluginDocument, pluginInbox, pluginNodes, type Selection, selectionFor } from './bridge.ts';
+import { findNode } from '../tree/rows.ts';
+import { pluginDocument, pluginInbox, pluginNodes } from './bridge.ts';
 import runtime from './runtime.js?raw';
 
 /** A plugin's panel. Its page is read again when the window regains focus, so an edited plugin reloads by itself. */
-export function PluginPanel({ plugin, onOpen }: { plugin: Plugin; onOpen(selection: Selection): void }) {
+export function PluginPanel({ plugin, onOpen }: { plugin: Plugin; onOpen(nodeId: string): void }) {
   const page = useQuery({ queryKey: ['plugin-page', plugin.id], queryFn: () => api.pluginPage(plugin.id) });
   return (
     <Panel title={plugin.name} testId={`plugin-${plugin.id}`}>
@@ -20,7 +21,7 @@ export function PluginPanel({ plugin, onOpen }: { plugin: Plugin; onOpen(selecti
   );
 }
 
-function PluginFrame({ name, html, onOpen }: { name: string; html: string; onOpen(selection: Selection): void }) {
+function PluginFrame({ name, html, onOpen }: { name: string; html: string; onOpen(nodeId: string): void }) {
   const queryClient = useQueryClient();
   const frame = useRef<HTMLIFrameElement>(null);
   const tree = useQuery({ queryKey: ['tree'], queryFn: api.tree });
@@ -37,9 +38,8 @@ function PluginFrame({ name, html, onOpen }: { name: string; html: string; onOpe
     const answer = async (request: PluginRequest) => {
       if (request.method === 'nodes') return pluginNodes(await currentTree());
       if (request.method === 'inbox') return pluginInbox(await currentInbox());
-      const selection = selectionFor(await currentTree(), request.nodeId);
-      if (!selection) throw new Error('No such node');
-      latest.current(selection);
+      if (!findNode(await currentTree(), request.nodeId)) throw new Error('No such node');
+      latest.current(request.nodeId);
     };
     const onMessage = async (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return;

@@ -44,16 +44,17 @@ export type PluginPage = z.infer<typeof PluginPage>;
 export const PluginNode = z.object({
   id: z.string(),
   parentId: z.string().nullable(),
+  /** What it holds; `node` when it holds neither yet. */
   kind: z.enum(['node', 'chat', 'terminal']),
   title: z.string(),
-  /** null for a generic node, which has no status of its own. */
+  /** null for a node holding nothing, which has no status of its own. */
   status: SessionStatus.nullable(),
 });
 export type PluginNode = z.infer<typeof PluginNode>;
 
 export const PluginInboxItem = z.object({
   id: z.string(),
-  /** The chat it is about; pass it to `workbench.open`. */
+  /** The node whose chat it is about; pass it to `workbench.open`. */
   nodeId: z.string(),
   type: InboxItemType,
   summary: z.string(),

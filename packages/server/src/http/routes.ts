@@ -14,17 +14,11 @@ import type { ForkOptions } from '../engines/types.ts';
 import { currentBranch } from '../git/branch.ts';
 import type { RunGit } from '../git/worktrees.ts';
 import { terminalStartFolder } from '../settings/start-folder.ts';
-import {
-  archiveSession,
-  createBranch,
-  keepBranch,
-  restoreSession,
-  turnEndMessage,
-  turnOwner,
-} from '../store/branch.ts';
+import { createBranch, keepBranch, turnEndMessage, turnOwner } from '../store/branch.ts';
 import { listEvents } from '../store/events.ts';
-import { findParent, folderFor, isArchived } from '../store/nodes.ts';
-import { createSession, getSession, listSessions, nextOrder, siblingSessions } from '../store/sessions.ts';
+import { folderFor } from '../store/folders.ts';
+import { getNode, isArchived } from '../store/nodes.ts';
+import { createSession, getSession, holdSession, listSessions } from '../store/sessions.ts';
 import { getTerminalStartFolder } from '../store/settings.ts';
 import { SessionBusy, type SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
@@ -42,7 +36,7 @@ export type RouteDeps = {
   onSessionCreated(session: Session): void;
   /** Copies an engine conversation into a new one (`EngineAdapter.fork`). */
   fork(engineSessionId: string, options: ForkOptions): Promise<string>;
-  /** Ends a terminal session's shell (`TerminalManager.kill`). */
+  /** Ends a terminal's shell (`TerminalManager.kill`). */
   killTerminal(sessionId: string): void;
   /** Runs git, to read the branch a session's folder is on. */
   git: RunGit;
@@ -62,27 +56,29 @@ export function apiRoutes(deps: RouteDeps): Hono {
   api.post('/sessions', async (c) => {
     const parsed = CreateSessionRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-    const { title, kind = 'main', parentId = null } = parsed.data;
-    if (parentId && !findParent(deps.db, parentId)) return c.json({ error: 'Unknown parent' }, 400);
-    if (isArchived(deps.db, parentId)) return c.json({ error: 'That place is archived' }, 400);
+    const request = parsed.data;
+    // In a node that holds nothing yet, or in a new one of its own.
+    const place = 'nodeId' in request ? request.nodeId : (request.parentId ?? null);
+    if (place && !getNode(deps.db, place)) return c.json({ error: 'Unknown node' }, 400);
+    if (isArchived(deps.db, place)) return c.json({ error: 'That place is archived' }, 400);
+    if ('nodeId' in request && getSession(deps.db, request.nodeId)) {
+      return c.json({ error: 'That node already holds a chat or a terminal' }, 409);
+    }
     // A terminal starts in the folder from Settings (home by default), wherever it sits in the tree.
     // That folder is the user's own, so it is never created here: a missing one shows on the terminal.
     // Only a chat gives its top-level node a folder, so that folder takes the node's real name.
-    const terminal = kind === 'terminal';
+    const { view = 'chat' } = request;
+    const terminal = view === 'terminal';
     const cwd = terminal
       ? terminalStartFolder(getTerminalStartFolder(deps.db), deps.home)
-      : (folderFor(deps.db, parentId, deps.nodesRoot) ?? deps.defaultCwd);
+      : (folderFor(deps.db, place, deps.nodesRoot) ?? deps.defaultCwd);
     if (!terminal) mkdirSync(cwd, { recursive: true });
-    const session = createSession(deps.db, {
-      id: randomUUID(),
-      // A terminal runs a shell, not an engine; its shell starts when the UI opens it.
-      engine: terminal ? 'shell' : deps.health.engine,
-      kind,
-      title,
-      cwd,
-      parentId,
-      order: nextOrder(siblingSessions(deps.db, parentId)),
-    });
+    // A terminal runs a shell, not an engine; its shell starts when the UI opens it.
+    const values = { engine: terminal ? 'shell' : deps.health.engine, view, cwd };
+    const session =
+      'nodeId' in request
+        ? holdSession(deps.db, request.nodeId, values)
+        : createSession(deps.db, { ...values, id: randomUUID(), title: request.title, parentId: place });
     deps.onSessionCreated(session);
     return c.json(session, 201);
   });
@@ -108,11 +104,8 @@ export function apiRoutes(deps: RouteDeps): Hono {
     if (!supervisor) return c.json({ error: 'Not found' }, 404);
     if (getSession(deps.db, c.req.param('id'))?.archivedAt) return c.json({ error: 'This session is archived' }, 409);
     if (forking.has(c.req.param('id'))) return c.json({ error: 'Branching this session; send again in a moment' }, 409);
-    if (getSession(deps.db, c.req.param('id'))?.kind === 'terminal') {
-      return c.json({ error: 'This is a terminal: type into it instead' }, 400);
-    }
     if (getSession(deps.db, c.req.param('id'))?.view === 'terminal') {
-      return c.json({ error: 'This chat is in its terminal view: type into it, or switch back to the chat' }, 409);
+      return c.json({ error: 'This is a terminal: type into it, or turn it into a chat' }, 409);
     }
     const parsed = SendMessageRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
@@ -137,8 +130,8 @@ export function apiRoutes(deps: RouteDeps): Hono {
     return c.json({ stopped: true });
   });
 
-  // Switches a chat between the workbench's chat and Claude Code itself in a terminal, on the same
-  // conversation. Back in the chat, whatever was typed in the terminal joins the chat's history.
+  // Turns a chat into a terminal, with Claude Code opened on the same conversation, or a terminal
+  // Claude Code was used in into a chat, with what was typed there in its history.
   api.post('/sessions/:id/view', async (c) => {
     const id = c.req.param('id');
     const session = getSession(deps.db, id);
@@ -147,11 +140,13 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const parsed = SetSessionViewRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     if (session.archivedAt) return c.json({ error: 'This session is archived' }, 409);
-    if (session.kind === 'terminal') return c.json({ error: 'A terminal has no chat view' }, 400);
     if (forking.has(id)) return c.json({ error: 'Branching this session; switch again in a moment' }, 409);
     // The supervisor knows whether a turn is running, so it decides whether the terminal may take over.
     try {
       if (parsed.data.view === 'terminal') return c.json(await supervisor.openTerminal());
+      if (!session.hasConversation) {
+        return c.json({ error: 'Claude Code has not been used in this terminal yet: run claude in it first' }, 409);
+      }
       // End Claude Code first, so the transcript is read once nothing is writing it.
       deps.killTerminal(id);
       return c.json(await supervisor.closeTerminal());
@@ -169,8 +164,7 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const parsed = BranchSessionRequest.safeParse(await c.req.json().catch(() => ({})));
     if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
     if (parent.archivedAt) return c.json({ error: 'This session is archived' }, 409);
-    if (parent.kind === 'terminal') return c.json({ error: 'A terminal cannot be branched' }, 409);
-    if (parent.view === 'terminal') return c.json({ error: 'Switch back to the chat view before branching' }, 409);
+    if (parent.view === 'terminal') return c.json({ error: 'Turn the terminal into a chat before branching' }, 409);
     if (TURN_IN_FLIGHT.has(parent.status)) {
       return c.json({ error: 'Wait for the turn to end, or stop it, before branching' }, 409);
     }
@@ -210,27 +204,6 @@ export function apiRoutes(deps: RouteDeps): Hono {
     const kept = keepBranch(deps.db, session.id);
     deps.onSessionCreated(kept);
     return c.json(kept);
-  });
-
-  // Takes a session and its branches out of the tree and stops their processes. Nothing is deleted.
-  api.post('/sessions/:id/archive', async (c) => {
-    const id = c.req.param('id');
-    if (!getSession(deps.db, id)) return c.json({ error: 'Not found' }, 404);
-    const changed = archiveSession(deps.db, id, new Date().toISOString());
-    await Promise.all(changed.map((s) => deps.registry.retire(s.id)));
-    for (const s of changed) deps.killTerminal(s.id);
-    for (const s of changed) deps.onSessionCreated(s);
-    return c.json(changed);
-  });
-
-  api.post('/sessions/:id/unarchive', (c) => {
-    const session = getSession(deps.db, c.req.param('id'));
-    if (!session) return c.json({ error: 'Not found' }, 404);
-    const parent = session.parentId ? getSession(deps.db, session.parentId) : undefined;
-    if (parent?.archivedAt) return c.json({ error: 'Restore the session it sits under first' }, 409);
-    const changed = restoreSession(deps.db, session.id);
-    for (const s of changed) deps.onSessionCreated(s);
-    return c.json(changed);
   });
 
   return api;
