@@ -56,12 +56,15 @@ function PluginFrame({ name, html, onOpen }: { name: string; html: string; onOpe
     return () => window.removeEventListener('message', onMessage);
   }, [queryClient]);
 
-  useEffect(() => watchTheme((theme) => send(frame.current, { type: 'theme', theme })), []);
+  // Sent again once loaded, in case the theme changed in between: a page that is still loading hears nothing.
+  const sendTheme = (theme: Record<string, string>) => send(frame.current, { type: 'theme', theme });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it only reads the ref.
+  useEffect(() => watchTheme(sendTheme), []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: new data is what a change is.
   useEffect(() => send(frame.current, { type: 'change' }), [tree.data, inbox.data]);
 
-  return <SandboxedPage ref={frame} title={name} page={page} />;
+  return <SandboxedPage ref={frame} title={name} page={page} onLoad={() => sendTheme(readTheme())} />;
 }
 
 /** A sandboxed page has no origin to name, so '*' is the only target; it goes to that one frame. */

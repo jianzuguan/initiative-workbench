@@ -87,11 +87,13 @@ test('a side plugin stays beside the chat after a reload, sees the inbox, and fo
   await side.getByRole('button', { name: 'Open a missing node' }).click();
   await expect(side.getByRole('button', { name: 'No such node' })).toBeVisible();
 
-  await page
-    .getByRole('document')
-    .first()
-    .evaluate((html) => html.style.setProperty('--foreground', 'rgb(1, 2, 3)'));
-  await expect(side.getByText('review')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  // The plugin's page changes with the mode, and starts in it after a reload.
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Light' }).click();
+  await expect(side.getByText('review')).toHaveCSS('color', 'oklch(0.145 0 0)');
+  await page.reload();
+  await expect(side.getByText('review')).toHaveCSS('color', 'oklch(0.145 0 0)');
+  await page.screenshot({ path: join(shots, 'plugins-light.png') });
 });
 
 test('a broken plugin says what to fix and cannot be switched on', async ({ page, server }) => {

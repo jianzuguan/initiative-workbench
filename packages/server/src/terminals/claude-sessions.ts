@@ -5,7 +5,8 @@ import type { Conversation } from '../engines/types.ts';
 /**
  * What Claude Code's hooks run in a terminal: writes its project folder, then the hook's JSON, to the file the
  * terminal was given. Renamed into place, so a reader never sees half of it. Prints nothing: what a prompt hook
- * prints would be added to the conversation.
+ * prints would be added to the conversation. With no file to write it still reads the JSON: leaving early would break
+ * the pipe Claude Code is writing to.
  */
 export const REPORT_COMMAND =
   'if [ -z "$IW_CLAUDE_SESSION_FILE" ]; then cat > /dev/null; else t="$IW_CLAUDE_SESSION_FILE.$$.tmp"; ' +

@@ -9,6 +9,7 @@ import type {
   CreatePromptTemplateRequest,
   CreateRepoRequest,
   CreateSessionRequest,
+  CreateThemeRequest,
   CreateVocabularyTermRequest,
   CreateWorkItemRequest,
   Health,
@@ -35,6 +36,7 @@ import type {
   UpdateNodeRequest,
   UpdatePromptTemplateRequest,
   UpdateSettingsRequest,
+  UpdateThemeRequest,
   VocabularyTerm,
   WorkItem,
   Worktree,
@@ -110,6 +112,11 @@ export const api = {
   pluginPage: (id: string) => request<PluginPage>(`/plugins/${id}/page`),
   setPluginEnabled: (id: string, enabled: boolean) =>
     request<Plugin>(`/plugins/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
+  createTheme: (body: CreateThemeRequest) =>
+    request<Settings>('/themes', { method: 'POST', body: JSON.stringify(body) }),
+  updateTheme: (id: string, body: UpdateThemeRequest) =>
+    request<Settings>(`/themes/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) }),
+  removeTheme: (id: string) => request<Settings>(`/themes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   templates: () => request<PromptTemplate[]>('/templates'),
   createTemplate: (body: CreatePromptTemplateRequest) =>
     request<PromptTemplate>('/templates', { method: 'POST', body: JSON.stringify(body) }),

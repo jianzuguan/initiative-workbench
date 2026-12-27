@@ -3,6 +3,7 @@ import {
   AppFrame,
   Button,
   ClaudeSignInBanner,
+  ColorField,
   ConnectionStatus,
   Dialog,
   EmptyState,
@@ -44,6 +45,7 @@ import {
   TextArea,
   TextInput,
   ThemeRoot,
+  ThemeRow,
   ToolCall,
   Tooltip,
   Transcript,
@@ -530,7 +532,7 @@ export const entries: Entry[] = [
   {
     name: 'ThemeRoot',
     description:
-      'Wraps the app: loads theme.css (Tailwind 4 + shadcn/ui neutral dark palette) and sets background and type.',
+      'Wraps the app: loads theme.css (Tailwind 4 + shadcn/ui neutral palette, light and dark) and sets background and type.',
     render: () => (
       <ThemeRoot>
         <EmptyState>A nested ThemeRoot. The whole catalogue (and the app) is rendered inside one.</EmptyState>
@@ -691,6 +693,33 @@ export const entries: Entry[] = [
       <Panel title="Status board">
         <SandboxedPage title="Example page" page="<p style='color: gray'>Drawn by a plugin.</p>" />
       </Panel>
+    ),
+  },
+  {
+    name: 'ColorField',
+    description: 'One colour of a theme: a picker, its hex code, and "Automatic" to work it out from the others.',
+    render: () => (
+      <>
+        <ColorField label="Background" value="#1b1430" automatic="#0a0a0a" onChange={() => {}} />
+        <ColorField label="Main buttons" value="#ff7ad9" automatic="#fafafa" onChange={() => {}} onClear={() => {}} />
+        <ColorField label="Borders" value={undefined} automatic="#3b344f" onChange={() => {}} onClear={() => {}} />
+      </>
+    ),
+  },
+  {
+    name: 'ThemeRow',
+    description: 'One custom theme in Settings: a strip of its colours, its name, its mode and actions.',
+    render: () => (
+      <ThemeRow
+        title="Midnight"
+        detail="Dark"
+        colors={['#1b1430', '#251e39', '#ff7ad9', '#e8e0ff']}
+        actions={
+          <Button size="xs" variant="ghost" aria-label="Edit Midnight">
+            <Icons.Edit size={12} />
+          </Button>
+        }
+      />
     ),
   },
   {
