@@ -142,11 +142,17 @@ describe('the hooks', () => {
     expect(hooks.UserPromptSubmit).toEqual([{ hooks: [{ type: 'command', command: REPORT_COMMAND }] }]);
     const file = join(s.home, 'n1');
     const input = JSON.stringify({ session_id: 'c1', hook_event_name: 'UserPromptSubmit', prompt: '$HOME `x`' });
-    const run = (env: object) =>
-      execFileSync('sh', ['-c', REPORT_COMMAND], { input, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+    const run = (env: object, sent = input) =>
+      execFileSync('sh', ['-c', REPORT_COMMAND], {
+        input: sent,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, ...env },
+      });
     expect(run({ IW_CLAUDE_SESSION_FILE: file, CLAUDE_PROJECT_DIR: '/my proj' })).toBe('');
     expect(parseReport(readFileSync(file, 'utf8'))).toEqual({ id: 'c1', cwd: '/my proj' });
     expect(run({ CLAUDE_PROJECT_DIR: '/p' })).toBe('');
+    // More than a pipe holds: a command that left without reading it would break the pipe (EPIPE).
+    expect(run({ CLAUDE_PROJECT_DIR: '/p' }, 'x'.repeat(200_000))).toBe('');
   });
 });
 
