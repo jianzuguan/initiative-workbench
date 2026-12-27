@@ -5,11 +5,12 @@ import type { Conversation } from '../engines/types.ts';
 /**
  * What Claude Code's hooks run in a terminal: writes its project folder, then the hook's JSON, to the file the
  * terminal was given. Renamed into place, so a reader never sees half of it. Prints nothing: what a prompt hook
- * prints would be added to the conversation.
+ * prints would be added to the conversation. With no file to write it still reads the JSON: leaving early would break
+ * the pipe Claude Code is writing to.
  */
 export const REPORT_COMMAND =
-  '[ -z "$IW_CLAUDE_SESSION_FILE" ] || { t="$IW_CLAUDE_SESSION_FILE.$$.tmp"; ' +
-  '{ printf "%s\\n" "$CLAUDE_PROJECT_DIR"; cat; } > "$t" && mv "$t" "$IW_CLAUDE_SESSION_FILE"; }';
+  'if [ -z "$IW_CLAUDE_SESSION_FILE" ]; then cat > /dev/null; else t="$IW_CLAUDE_SESSION_FILE.$$.tmp"; ' +
+  '{ printf "%s\\n" "$CLAUDE_PROJECT_DIR"; cat; } > "$t" && mv "$t" "$IW_CLAUDE_SESSION_FILE"; fi';
 
 /**
  * The conversation a report names, or undefined when there is nothing to follow yet: a conversation just started (or
