@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { APIResponse, Page } from '@playwright/test';
 import { createSession, expect, shots, test } from './fixtures.ts';
 
 const row = (page: Page, name: string | RegExp) =>
@@ -292,4 +292,35 @@ test('archiving a node asks first when others sit under it, and takes them along
   // Nothing under it: archived at once.
   await archive('Lone');
   await expect(page.getByRole('treeitem')).toHaveCount(0);
+});
+
+test('each indent level has its own rainbow colour, repeating after six', async ({ page, request }) => {
+  let parentId: string | undefined;
+  for (let level = 1; level <= 8; level++) {
+    const response: APIResponse = await request.post('/api/nodes', { data: { name: `Level ${level}`, parentId } });
+    expect(response.ok()).toBe(true);
+    parentId = ((await response.json()) as { id: string }).id;
+  }
+  await page.goto('/');
+
+  // No columns at the top level, then one more for each level down.
+  await expect(row(page, 'Level 1').getByTestId('indent-guide')).toHaveCount(0);
+  await expect(row(page, 'Level 3').getByTestId('indent-guide')).toHaveCount(2);
+  const guides = row(page, 'Level 8').getByTestId('indent-guide');
+  await expect(guides).toHaveCount(7);
+
+  const colours = await guides.evaluateAll((all) => all.map((guide) => getComputedStyle(guide).borderLeftColor));
+  expect(new Set(colours.slice(0, 6)).size).toBe(6);
+  expect(colours[6]).toBe(colours[0]);
+
+  // A level is the same colour on every row, and in the name field of a new node.
+  await expect(row(page, 'Level 3').getByTestId('indent-guide').first()).toHaveCSS(
+    'border-left-color',
+    colours[0] ?? '',
+  );
+  await row(page, 'Level 3').hover();
+  await page.getByRole('button', { name: 'New node in Level 3', exact: true }).click();
+  const field = page.getByRole('treeitem').filter({ has: page.getByLabel('Name for New node') });
+  await expect(field.getByTestId('indent-guide')).toHaveCount(3);
+  await page.screenshot({ path: `${shots}/rainbow-indentation.png` });
 });

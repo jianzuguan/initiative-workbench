@@ -31,6 +31,12 @@
   --color-status-attention: var(--status-attention);
   --color-status-success: var(--status-success);
   --color-status-failed: var(--status-failed);
+  --color-indent-1: var(--indent-1);
+  --color-indent-2: var(--indent-2);
+  --color-indent-3: var(--indent-3);
+  --color-indent-4: var(--indent-4);
+  --color-indent-5: var(--indent-5);
+  --color-indent-6: var(--indent-6);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -63,6 +69,13 @@
   --status-attention: oklch(0.879 0.169 91.605);
   --status-success: oklch(0.845 0.143 164.978);
   --status-failed: oklch(0.704 0.191 22.216);
+  /* Ours: the tree's rainbow indentation, one colour per level (Tailwind's 400s: red, orange, yellow, green, blue, violet). */
+  --indent-1: oklch(0.704 0.191 22.216);
+  --indent-2: oklch(0.75 0.183 55.934);
+  --indent-3: oklch(0.852 0.199 91.936);
+  --indent-4: oklch(0.792 0.209 151.711);
+  --indent-5: oklch(0.707 0.165 254.624);
+  --indent-6: oklch(0.702 0.183 293.541);
 }
 
 @layer base {

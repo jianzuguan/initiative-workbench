@@ -116,7 +116,8 @@ function DialogDemo() {
 export const entries: Entry[] = [
   {
     name: 'Tree',
-    description: 'The tree panel. Rows are flat; depth sets the indent. Hover a row for its actions.',
+    description:
+      'The tree panel. Rows are flat; depth sets the indent, with one rainbow colour per level. Hover a row for its actions.',
     render: () => (
       <Tree label="Example tree">
         <TreeRow
