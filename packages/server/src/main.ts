@@ -4,7 +4,8 @@ import { checkAuth, loadConfig, loadEnv } from './config.ts';
 import { openDb } from './db/open.ts';
 import { pickEngine } from './engines/pick.ts';
 import { resolvePaths } from './paths.ts';
-import { createPtySpawner } from './terminals/pty.ts';
+import { createPtySpawner, userShell } from './terminals/pty.ts';
+import { installShellIntegration } from './terminals/shell-integration.ts';
 
 const paths = resolvePaths();
 const config = loadConfig(paths);
@@ -20,12 +21,20 @@ if (problems.length) {
 const { IW_SERVER_TOKEN: token, ...childEnv } = env;
 const db = openDb(paths.database);
 const engine = pickEngine(config, childEnv, paths);
+const shell = installShellIntegration({
+  shell: userShell(childEnv),
+  folder: paths.shell,
+  reports: paths.claudeSessions,
+  cli: engine.cli,
+  zdotdir: childEnv.ZDOTDIR,
+});
 const { server, close } = createApp({
   config,
   paths,
   db,
   engine,
-  spawnPty: createPtySpawner(childEnv),
+  spawnPty: createPtySpawner(childEnv, shell),
+  shell,
   token,
   uiDist: join(import.meta.dirname, '../../ui/dist'),
 });

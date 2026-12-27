@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
 
 type Props<T extends string> = {
-  /** What is being switched, for screen readers ("Chat view"). */
+  /** What is being switched, for screen readers ("Chat or terminal"). */
   label: string;
   value: T;
   options: Option<NoInfer<T>>[];

@@ -12,8 +12,7 @@ const node = (id: string, parentId: string | null = null, more: Partial<Node> = 
   archivedAt: null,
   ...more,
 });
-const session = (id: string, parentId: string | null, status: SessionStatus = 'idle', more: Partial<Session> = {}) =>
-  ({ id, parentId, status, order: 0, archivedAt: null, kind: 'main', ...more }) as Session;
+const session = (id: string, status: SessionStatus = 'idle') => ({ id, status }) as Session;
 const workItem = (id: string, nodeId: string, order = 0): WorkItem => ({
   id,
   nodeId,
@@ -30,37 +29,25 @@ const workItem = (id: string, nodeId: string, order = 0): WorkItem => ({
 
 /** The tree as ids, e.g. ['a', ['b', 's1']], to compare shapes at a glance. */
 const shape = (entries: TreeNode[]): unknown[] =>
-  entries.map((e) => {
-    const id = e.kind === 'node' ? e.node?.id : e.session?.id;
-    return e.children.length ? [id, shape(e.children)] : id;
-  });
+  entries.map((e) => (e.children.length ? [e.node.id, shape(e.children)] : e.node.id));
 
 describe('buildTree', () => {
-  it('nests nodes in nodes, nodes first, then sessions, each in their order', () => {
+  it('nests nodes in their order, whatever they hold', () => {
     const tree = buildTree({
       nodes: [node('b', 'a', { order: 1 }), node('a'), node('c', 'a', { order: 0 }), node('top2', null, { order: 1 })],
       workItems: [],
-      sessions: [session('s2', 'a', 'idle', { order: 1 }), session('s1', 'a', 'idle', { order: 0 })],
+      sessions: [session('b')],
     });
-    expect(shape(tree.nodes)).toEqual([['a', ['c', 'b', 's1', 's2']], 'top2']);
-    expect(tree.nodes[0]?.kind).toBe('node');
-    expect(tree.nodes[0]?.children[2]?.kind).toBe('session');
+    expect(shape(tree.nodes)).toEqual([['a', ['c', 'b']], 'top2']);
+    expect(tree.nodes[0]?.session).toBeNull();
+    expect(tree.nodes[0]?.children.map((c) => c.session?.id)).toEqual([undefined, 'b']);
   });
 
-  it('lets anything sit under a session, forks and nodes alike', () => {
+  it('rolls counts up: a node counts its own chat or terminal and its descendants', () => {
     const tree = buildTree({
-      nodes: [node('a'), node('under-chat', 's1')],
+      nodes: [node('a'), node('b', 'a', { order: 0 }), node('c', 'a', { order: 1 }), node('d', 'c')],
       workItems: [],
-      sessions: [session('s1', 'a'), session('fork', 's1', 'idle', { kind: 'branch' }), session('deep', 'under-chat')],
-    });
-    expect(shape(tree.nodes)).toEqual([['a', [['s1', [['under-chat', ['deep']], 'fork']]]]]);
-  });
-
-  it('rolls counts up: a session counts itself, a node its descendants', () => {
-    const tree = buildTree({
-      nodes: [node('a'), node('b', 'a')],
-      workItems: [],
-      sessions: [session('s1', 'a', 'working'), session('s2', 'b', 'needs_input'), session('s3', 's1', 'done')],
+      sessions: [session('b', 'needs_input'), session('c', 'working'), session('d', 'done')],
     });
     const [a] = tree.nodes;
     expect(a?.counts).toMatchObject({ working: 1, needs_input: 1, done: 1, idle: 0 });
@@ -78,43 +65,13 @@ describe('buildTree', () => {
     expect(tree.nodes[1]?.workItems.map((w) => w.id)).toEqual(['wb']);
   });
 
-  it('puts sessions under no parent in Unsorted, with their children and counts', () => {
+  it('leaves archived nodes out, with everything under them', () => {
     const tree = buildTree({
-      nodes: [],
+      nodes: [node('a'), node('gone', 'a', { archivedAt: 't' }), node('inner', 'gone'), node('kept', 'a')],
       workItems: [],
-      sessions: [
-        session('b', null, 'idle', { order: 1 }),
-        session('a', null, 'working', { order: 0 }),
-        session('fork', 'a', 'done'),
-      ],
-    });
-    expect(tree.nodes).toEqual([]);
-    expect(shape(tree.unsorted.sessions)).toEqual([['a', ['fork']], 'b']);
-    expect(tree.unsorted.counts).toMatchObject({ working: 1, done: 1, idle: 1 });
-  });
-
-  it('leaves archived nodes and sessions out, and moves sessions under an archived node to Unsorted', () => {
-    const tree = buildTree({
-      nodes: [node('a'), node('gone', 'a', { archivedAt: 't' }), node('inner', 'gone')],
-      workItems: [],
-      sessions: [
-        session('kept', 'a'),
-        session('archived', 'a', 'idle', { archivedAt: 't' }),
-        session('stranded', 'inner'),
-        session('under-stranded', 'stranded'),
-        session('missing-parent', 'nope'),
-      ],
+      sessions: [session('inner', 'working')],
     });
     expect(shape(tree.nodes)).toEqual([['a', ['kept']]]);
-    expect(shape(tree.unsorted.sessions)).toEqual([['stranded', ['under-stranded']], 'missing-parent']);
-  });
-
-  it('shows a fork of an archived session in Unsorted', () => {
-    const tree = buildTree({
-      nodes: [],
-      workItems: [],
-      sessions: [session('p', null, 'idle', { archivedAt: 't' }), session('fork', 'p', 'idle', { kind: 'branch' })],
-    });
-    expect(shape(tree.unsorted.sessions)).toEqual(['fork']);
+    expect(tree.nodes[0]?.counts.working).toBe(0);
   });
 });

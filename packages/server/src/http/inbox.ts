@@ -5,7 +5,8 @@ import type { Db } from '../db/open.ts';
 import { latestAnswer, researchPrompt } from '../inbox/research.ts';
 import { listEvents } from '../store/events.ts';
 import { getInboxItem, listInbox, resolveInboxItem, setResearchSession, snoozeInboxItem } from '../store/inbox.ts';
-import { createSession, getSession, nextOrder, siblingSessions } from '../store/sessions.ts';
+import { getNode } from '../store/nodes.ts';
+import { createSession, getSession } from '../store/sessions.ts';
 import type { SupervisorRegistry } from '../supervisor/session-supervisor.ts';
 
 export type InboxDeps = {
@@ -85,8 +86,7 @@ export function inboxRoutes(deps: InboxDeps): Hono {
       kind: 'research',
       title: `Research: ${item.summary}`.slice(0, 200),
       cwd: parent.cwd,
-      parentId: parent.parentId,
-      order: nextOrder(siblingSessions(deps.db, parent.parentId)),
+      parentId: getNode(deps.db, parent.id)?.parentId ?? null,
     });
     setResearchSession(deps.db, item.id, session.id);
     deps.onSessionCreated(session);
