@@ -310,3 +310,6 @@ Zo asked for the UI to take additional pieces as plugins. A plugin is a folder i
 - The theme is passed in as CSS variables and sent again when it changes, since a frame can't inherit them.
 
 Left out for now: more than one file per plugin, storage, installing from a URL, plugins that add tree rows, inbox cards or themes. Revisit when a real plugin is blocked by one of these.
+
+## 2026-12-27: Rainbow indentation in the tree
+Zo asked for it. Like the indent-rainbow editor extension, each level's indent is a faint coloured column, here with a brighter line on its left edge so it also works as a guide line. Six colours in rainbow order repeat for deeper levels, and a colour belongs to a level, not to a node, so it doesn't change when siblings are added. The columns are kept faint because the status dots use some of the same hues. Light and dark each have their own set; custom themes keep the set of the one they are based on.
