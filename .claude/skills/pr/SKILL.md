@@ -95,12 +95,15 @@ Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and pa
 | Category | What counts |
 |---|---|
 | Runtime code | code that runs in the app: `packages/*/src/**` (server, UI, shared contract), the UI's `index.html`, and the desktop window (`desktop/src/**`, `desktop/dist/**`) |
-| Support code | code that never runs in the app: `scripts/**` (verify, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
 | Tests | `test/` folders, `*.test.ts(x)`, `e2e/**` |
+| Support code | code that never runs in the app: `scripts/**` (verify, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
 | Documentation | other `.md` files (`docs/`, README) |
 | Agent instructions | `.claude/**`, `CLAUDE.md` |
 | Config, build and CI | `.github/`, `service/`, `*.json`, `*.yaml`, `*.toml`, `tsconfig*`, dotfiles |
 | Generated | `pnpm-lock.yaml`, `Cargo.lock`, `migrations/` (skim, don't review) |
+| Other | everything else, such as images |
+
+The rows are always in this order, and a category with no changes is left out.
 
 Follow the table with one line on what dominates. If runtime code is over ~400 added lines, say why it couldn't be split.
 

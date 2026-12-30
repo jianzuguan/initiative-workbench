@@ -29,7 +29,7 @@ function commas(n,   s) { s = sprintf("%d", n); while (s ~ /[0-9]{4}/) sub(/[0-9
 # GitHub renders $\color{...}{...}$ as coloured text; zero stays plain so real changes stand out.
 function colour(c, sign, n,   s) { if (!n) return "0"; s = commas(n); gsub(/,/, "{,}", s); return "$\\color{" c "}{" sign s "}$" }
 END {
-  n = split("Runtime code|Support code (scripts, tool config)|Tests|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
+  n = split("Runtime code|Tests|Support code (scripts, tool config)|Documentation|Agent instructions (skills, CLAUDE.md)|Config, build and CI|Generated (lockfile, migrations)|Other", order, "|")
   print "| Category | Files | Lines added | Lines removed |"
   print "|---|---:|---:|---:|"
   for (i = 1; i <= n; i++) {
