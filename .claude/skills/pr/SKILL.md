@@ -84,7 +84,9 @@ Use one, sometimes two. Place each visual next to the sentence it supports, and 
 
 ## Evidence
 
-For a change to the UI, show it with a diagram of the UI that marks what changed, screenshots, and the video Playwright recorded of the changed flow (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally). The `walkthrough` spec records the main flows (add a node, add a nested node, add a terminal, start a chat); include its video too. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). For the PR body, convert videos (`ffmpeg -i video.webm flow.mp4`, and a GIF to show inline), commit them under `docs/evidence/<topic>/`, and embed them from github.com pinned to that commit (`blob/<sha>/…?raw=true`). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+For a change to the UI, show it with a diagram of the UI that marks what changed, screenshots, and the video Playwright recorded of the changed flow (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally). The `walkthrough` spec records the main flows (add a node, add a nested node, add a terminal, start a chat); include its video too. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). For the PR body, convert videos (`ffmpeg -i video.webm flow.mp4`, and a GIF to show inline), commit them under `docs/evidence/<topic>/`, and embed them by branch name (below). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+
+Embed images and GIFs as `![UI diagram](https://github.com/jianzuguan/initiative-workbench/raw/<branch>/docs/evidence/<topic>/ui-diagram.png)`, and link videos the same way without the `!`. Keep every link under 140 characters, with a short folder and file name, and never use a full commit SHA, which takes up 64 of them. When a cloud session saves a PR body, its GitHub connection rewrites links over about 150 characters: the `!` is dropped and the URL is wrapped in backticks, so GitHub shows text instead of the image. After the body is posted, read it back and check that each image still starts with `![` and has no backticks around its URL.
 
 ## Size
 
@@ -93,12 +95,15 @@ Run `scripts/pr-size.sh` (base defaults to `origin/main`; fetch it first) and pa
 | Category | What counts |
 |---|---|
 | Runtime code | code that runs in the app: `packages/*/src/**` (server, UI, shared contract), the UI's `index.html`, and the desktop window (`desktop/src/**`, `desktop/dist/**`) |
-| Support code | code that never runs in the app: `scripts/**` (verify, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
 | Tests | `test/` folders, `*.test.ts(x)`, `e2e/**` |
+| Support code | code that never runs in the app: `scripts/**` (verify, PR tooling), tool configs like `vite.config.ts`, `drizzle.config.ts`, other `.ts`/`.sh` outside `src` |
 | Documentation | other `.md` files (`docs/`, README) |
 | Agent instructions | `.claude/**`, `CLAUDE.md` |
 | Config, build and CI | `.github/`, `service/`, `*.json`, `*.yaml`, `*.toml`, `tsconfig*`, dotfiles |
 | Generated | `pnpm-lock.yaml`, `Cargo.lock`, `migrations/` (skim, don't review) |
+| Other | everything else, such as images |
+
+The rows are always in this order, and a category with no changes is left out.
 
 Follow the table with one line on what dominates. If runtime code is over ~400 added lines, say why it couldn't be split.
 
