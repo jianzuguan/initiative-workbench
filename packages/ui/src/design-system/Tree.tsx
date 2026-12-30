@@ -4,7 +4,40 @@ import { ChevronDown, ChevronRight } from './icons.ts';
 import { TextInput } from './TextInput.tsx';
 import { Tooltip } from './Tooltip.tsx';
 
-/** A keyboard-and-screen-reader-friendly tree. Rows are flat; `depth` sets the indent. */
+/** Pixels each level is indented by. */
+const step = 14;
+
+/** Rainbow indentation: one colour per level, starting again after the last. */
+const indentColours = [
+  'border-indent-1/70 bg-indent-1/12',
+  'border-indent-2/70 bg-indent-2/12',
+  'border-indent-3/70 bg-indent-3/12',
+  'border-indent-4/70 bg-indent-4/12',
+  'border-indent-5/70 bg-indent-5/12',
+  'border-indent-6/70 bg-indent-6/12',
+];
+
+/**
+ * The coloured columns left of a nested row, one per level above it. Each fills that level's
+ * indent and the gap to the row above, so a level reads as one unbroken stripe.
+ */
+function IndentGuides({ depth }: { depth: number }) {
+  return Array.from({ length: depth }, (_, level) => (
+    <span
+      // biome-ignore lint/suspicious/noArrayIndexKey: the level is what the column stands for.
+      key={level}
+      aria-hidden
+      data-testid="indent-guide"
+      className={cn(
+        'pointer-events-none absolute -top-px bottom-0 border-l',
+        indentColours[level % indentColours.length],
+      )}
+      style={{ left: `${level * step + 4}px`, width: `${step}px` }}
+    />
+  ));
+}
+
+/** A keyboard-and-screen-reader-friendly tree. Rows are flat; `depth` sets the indent and its colours. */
 export function Tree({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="tree" aria-label={label} className="flex flex-col gap-px overflow-auto p-2">
@@ -111,13 +144,14 @@ export function TreeRow({
       tabIndex={-1}
       data-drop={over}
       className={cn(
-        'group flex h-7 items-center gap-1 rounded-md pr-1 text-sm hover:bg-accent/50',
+        'group relative flex h-7 items-center gap-1 rounded-md pr-1 text-sm hover:bg-accent/50',
         selected && 'bg-accent hover:bg-accent',
         over && marker[over],
       )}
-      style={{ paddingLeft: `${depth * 14 + 4}px` }}
+      style={{ paddingLeft: `${depth * step + 4}px` }}
       {...dragProps}
     >
+      <IndentGuides depth={depth} />
       {expanded === undefined ? (
         <span className="size-4 flex-none" />
       ) : (
@@ -175,9 +209,10 @@ export function TreeField({
       role="treeitem"
       aria-level={depth + 1}
       tabIndex={-1}
-      className="flex flex-col gap-1 py-0.5 pr-1"
-      style={{ paddingLeft: `${depth * 14 + 24}px` }}
+      className="relative flex flex-col gap-1 py-0.5 pr-1"
+      style={{ paddingLeft: `${depth * step + 24}px` }}
     >
+      <IndentGuides depth={depth} />
       <span className="flex items-center gap-1">
         {before}
         <TextInput aria-invalid={error ? true : undefined} {...input} />
