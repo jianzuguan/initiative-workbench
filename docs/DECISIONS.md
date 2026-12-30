@@ -301,3 +301,6 @@ Zo set the model: a chat or a terminal is always stored under a node, a node has
 - After `/clear`, or a second `claude` in the same terminal, the node follows the latest conversation, and turning it into a chat adds all of that one. Terminals still aren't mirrored live into the chat.
 
 Revisit if Claude Code gets a way to ask a running process for its session id, or if someone needs two conversations side by side in one node.
+
+## 2026-12-27: Rainbow indentation in the tree
+Zo asked for it. Like the indent-rainbow editor extension, each level's indent is a faint coloured column, here with a brighter line on its left edge so it also works as a guide line. Six colours in rainbow order repeat for deeper levels, and a colour belongs to a level, not to a node, so it doesn't change when siblings are added. The columns are kept faint because the status dots use some of the same hues. Light and dark each have their own set; custom themes keep the set of the one they are based on.

@@ -23,6 +23,12 @@ export const tokens = {
     statusAttention: 'var(--status-attention)',
     statusSuccess: 'var(--status-success)',
     statusFailed: 'var(--status-failed)',
+    indent1: 'var(--indent-1)',
+    indent2: 'var(--indent-2)',
+    indent3: 'var(--indent-3)',
+    indent4: 'var(--indent-4)',
+    indent5: 'var(--indent-5)',
+    indent6: 'var(--indent-6)',
   },
   radius: {
     sm: 'calc(var(--radius) - 4px)',
