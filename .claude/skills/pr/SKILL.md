@@ -84,14 +84,9 @@ Use one, sometimes two. Place each visual next to the sentence it supports, and 
 
 ## Evidence
 
-For a change to the UI, show it with a diagram of the UI that marks what changed, screenshots, and the video Playwright recorded of the changed flow (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally). The `walkthrough` spec records the main flows (add a node, add a nested node, add a terminal, start a chat); include its video too. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). For the PR body, convert videos (`ffmpeg -i video.webm flow.mp4`, and a GIF to show inline), commit them under `docs/evidence/<topic>/`, and show them on an evidence page (below). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
+For a change to the UI, show it with a diagram of the UI that marks what changed, screenshots, and the video Playwright recorded of the changed flow (CI's `e2e-<spec>` artifact, or `test-results/e2e/<test>/video.webm` locally). The `walkthrough` spec records the main flows (add a node, add a nested node, add a terminal, start a chat); include its video too. If no spec covers the flow yet, add one in this PR (see CLAUDE.md). For the PR body, convert videos (`ffmpeg -i video.webm flow.mp4`, and a GIF to show inline), commit them under `docs/evidence/<topic>/`, and embed them by branch name (below). Otherwise, best to worst: test or command output; the exact test that failed before and passes now, as pseudocode. Changes to `engines/claude-sdk/` should show a normalizer test over a recorded fixture.
 
-**Evidence page.** Don't put images or videos in the PR body. A cloud session's GitHub connection rewrites them when it saves the body: the `!` is dropped and the URL is wrapped in backticks, so GitHub shows text. Links to videos break the same way. Instead:
-
-1. Add `docs/evidence/<topic>/README.md`, which embeds each image and GIF by relative path, `![UI diagram](ui-diagram.png)`, with a line on what it shows, and links the videos, `[mp4](flow.mp4)`. `docs/evidence/node-model/README.md` is one to copy.
-2. Link the page from the PR body, pinned to the commit: `[Screenshots and videos](https://github.com/jianzuguan/initiative-workbench/blob/<sha>/docs/evidence/<topic>/README.md)`.
-
-Saving a body from a cloud session also breaks images that someone added by hand, so if the body has any, say so instead of editing it.
+Embed images and GIFs as `![UI diagram](https://github.com/jianzuguan/initiative-workbench/blob/<branch>/docs/evidence/<topic>/ui-diagram.png?raw=true)`, and link videos the same way without the `!`. Never put a full commit SHA in a link: a cloud session's GitHub connection can rewrite it when it saves the body, and GitHub then shows text instead of the image. After opening or editing the PR, read the body back and check that each image still starts with `![` and has no backticks around its URL.
 
 ## Size
 
