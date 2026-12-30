@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { Health } from '@iw/shared';
 import type { Config } from './config.ts';
+import type { LoginService } from './launchd.ts';
 import type { Paths } from './paths.ts';
 
 /**
@@ -25,6 +26,8 @@ export type Launch = {
   entry: string;
   /** The environment the server starts with. */
   env?: NodeJS.ProcessEnv;
+  /** The macOS login service, when it is installed: it then runs the server instead of a detached process. */
+  service?: LoginService | undefined;
   /** How long to wait for a started server to answer, or a stopped one to go. */
   timeoutMs?: number;
 };
@@ -74,11 +77,29 @@ export async function status(launch: Launch): Promise<Probe> {
 /** Starts the server detached, unless one already answers. Resolves once it answers, or has failed. */
 export async function start(launch: Launch): Promise<StartResult> {
   const url = localUrl(launch.config);
-  const log = logFile(launch.paths);
+  let log = launch.service?.log ?? logFile(launch.paths);
   const before = await probe(url, launch.token);
   if (before.state === 'running') return { kind: 'already', pid: before.pid, url, log };
   if (before.state === 'refused') return { kind: 'occupied', url, status: before.status };
 
+  let exited: () => number | null | undefined = () => undefined;
+  if (!launch.service?.start()) {
+    log = logFile(launch.paths);
+    exited = spawnDetached(launch, log);
+  }
+
+  const deadline = Date.now() + (launch.timeoutMs ?? 15_000);
+  while (Date.now() < deadline) {
+    const now = await probe(url, launch.token);
+    if (now.state === 'running') return { kind: 'started', pid: now.pid, url, log };
+    if (exited() !== undefined) break;
+    await sleep(POLL_MS);
+  }
+  return { kind: 'failed', url, log, exitCode: exited() ?? null };
+}
+
+/** Runs the server on its own; returns how to ask for its exit code (undefined while it runs). */
+function spawnDetached(launch: Launch, log: string): () => number | null | undefined {
   mkdirSync(launch.paths.state, { recursive: true });
   const out = openSync(log, 'a');
   // Its own session (setsid) and no pipes back to us: nothing that ends this process ends it.
@@ -96,27 +117,27 @@ export async function start(launch: Launch): Promise<StartResult> {
     exitCode = code;
   });
   child.unref();
-
-  const deadline = Date.now() + (launch.timeoutMs ?? 15_000);
-  while (Date.now() < deadline) {
-    const now = await probe(url, launch.token);
-    if (now.state === 'running') return { kind: 'started', pid: now.pid, url, log };
-    if (exitCode !== undefined) break;
-    await sleep(POLL_MS);
-  }
-  return { kind: 'failed', url, log, exitCode: exitCode ?? null };
+  return () => exitCode;
 }
 
-/** Stops the server that answers at this machine's address (SIGTERM: it ends its sessions' turns cleanly). */
+/**
+ * Stops the server that answers at this machine's address (SIGTERM: it ends its sessions' turns cleanly).
+ * The macOS login service is unloaded first, so launchd can't bring the server straight back. That already
+ * sends its own process SIGTERM, and a second one would cut the clean shutdown short.
+ */
 export async function stop(launch: Launch): Promise<StopResult> {
   const url = localUrl(launch.config);
   const now = await probe(url, launch.token);
-  if (now.state === 'none') return { kind: 'not-running', url };
   if (now.state === 'refused') return { kind: 'occupied', url, status: now.status };
-  process.kill(now.pid, 'SIGTERM');
-  const deadline = Date.now() + (launch.timeoutMs ?? 15_000);
+  const service = launch.service?.loaded() ? launch.service : undefined;
+  const servicePid = service?.pid();
+  service?.unload();
+  if (now.state === 'none') return { kind: 'not-running', url };
+  if (now.pid !== servicePid) process.kill(now.pid, 'SIGTERM');
+  // launchd kills a job that ignores SIGTERM after 20 seconds, so give it that long.
+  const deadline = Date.now() + (launch.timeoutMs ?? (service ? 25_000 : 15_000));
   while (Date.now() < deadline) {
-    if (!alive(now.pid)) return { kind: 'stopped', pid: now.pid, url };
+    if (!alive(now.pid) && !service?.loaded()) return { kind: 'stopped', pid: now.pid, url };
     await sleep(POLL_MS);
   }
   return { kind: 'stuck', pid: now.pid, url };

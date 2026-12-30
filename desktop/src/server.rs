@@ -70,6 +70,16 @@ pub fn start_command(desktop_json: Option<&str>) -> Option<Vec<String>> {
     desktop.start.filter(|c| c.first().is_some_and(|p| !p.is_empty()))
 }
 
+/// The command that shuts the server down: the start command with its last word, `start`, turned into
+/// `stop` (`pnpm workbench stop`). None for a start command of any other shape.
+pub fn stop_command(start: &[String]) -> Option<Vec<String>> {
+    let (last, rest) = start.split_last()?;
+    if last != "start" || rest.is_empty() {
+        return None;
+    }
+    Some(rest.iter().cloned().chain(["stop".to_string()]).collect())
+}
+
 fn is_loopback(url: &Url) -> bool {
     match url.host() {
         Some(url::Host::Domain(name)) => name == "localhost",
@@ -179,6 +189,22 @@ mod tests {
         assert_eq!(start("{}"), None);
         assert_eq!(start("{bad"), None);
         assert_eq!(start_command(None), None);
+    }
+
+    #[test]
+    fn stops_with_the_same_command() {
+        let stop = |words: &[&str]| stop_command(&words.iter().map(|w| w.to_string()).collect::<Vec<_>>());
+        assert_eq!(
+            stop(&["/usr/bin/node", "/w/background-cli.ts", "start"]),
+            Some(vec![
+                "/usr/bin/node".into(),
+                "/w/background-cli.ts".into(),
+                "stop".into()
+            ])
+        );
+        assert_eq!(stop(&["wsl.exe", "sh", "start", "/tmp/lock"]), None);
+        assert_eq!(stop(&["start"]), None);
+        assert_eq!(stop(&[]), None);
     }
 
     #[test]

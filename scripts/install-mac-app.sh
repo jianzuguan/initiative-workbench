@@ -25,4 +25,6 @@ fi
 mkdir -p "$apps"
 rm -rf "${apps:?}/$name"
 cp -R "$built" "$apps/$name"
+# The app starts and shuts down the server with the command in desktop.json, which this writes.
+node "$repo/packages/server/src/background-cli.ts" start || echo "The server did not start; the app will try again."
 echo "Installed $apps/$name. Open it from Spotlight or Launchpad; it shows the server running at login."

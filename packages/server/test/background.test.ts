@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
@@ -18,6 +18,7 @@ import {
   wslDistro,
 } from '../src/background.ts';
 import { Config } from '../src/config.ts';
+import type { LoginService } from '../src/launchd.ts';
 import { resolvePaths } from '../src/paths.ts';
 
 const entry = join(import.meta.dirname, '../src/main.ts');
@@ -151,6 +152,105 @@ describe('the background server', () => {
     expect(result).toEqual({ kind: 'failed', url: localUrl(refused.config), log: logFile(refused.paths), exitCode: 1 });
     expect(readFileSync(logFile(refused.paths), 'utf8')).toContain('Refusing to start');
   }, 60_000);
+});
+
+/**
+ * A stand-in for launchd: runs the real server as its job, and like launchd starts it again whenever it
+ * ends while the job is loaded.
+ */
+function fakeLaunchd(launch: Launch): LoginService & { calls: string[]; runs: number } {
+  let child: ChildProcess | undefined;
+  let loaded = false;
+  const run = () => {
+    service.runs += 1;
+    child = spawn(process.execPath, [entry], { env: launch.env, stdio: 'ignore' });
+    child.on('exit', () => {
+      child = undefined;
+      if (loaded) run();
+    });
+  };
+  const service = {
+    log: '/logs/launchd.log',
+    calls: [] as string[],
+    runs: 0,
+    loaded: () => loaded || child !== undefined,
+    pid: () => child?.pid,
+    start: () => {
+      service.calls.push('start');
+      loaded = true;
+      if (!child) run();
+      return true;
+    },
+    unload: () => {
+      service.calls.push('unload');
+      loaded = false;
+      child?.kill('SIGTERM');
+    },
+  };
+  return service;
+}
+
+describe('with the macOS login service installed', () => {
+  it('has launchd run the server, and shuts it down for good', async () => {
+    const launch = await setup();
+    const service = fakeLaunchd(launch);
+    const mac = { ...launch, service };
+    started.push(launch);
+    const url = localUrl(launch.config);
+    const first = await start(mac);
+    expect(first).toEqual({ kind: 'started', pid: service.pid(), url, log: service.log });
+    expect(await start(mac)).toMatchObject({ kind: 'already', log: service.log });
+
+    expect(await stop(mac)).toEqual({ kind: 'stopped', pid: first.kind === 'started' ? first.pid : 0, url });
+    expect(service.loaded()).toBe(false);
+    expect(await status(mac)).toEqual({ state: 'none' });
+    expect(await stop(mac)).toEqual({ kind: 'not-running', url });
+    expect(service.calls).toEqual(['start', 'unload']);
+    expect(service.runs).toBe(1);
+  }, 60_000);
+
+  it('stops a server started another way, and the service waiting to take its place', async () => {
+    const launch = await setup();
+    started.push(launch);
+    const first = await start(launch);
+    const calls: string[] = [];
+    let loaded = true;
+    const service: LoginService = {
+      log: '/logs/launchd.log',
+      loaded: () => loaded,
+      pid: () => undefined,
+      start: () => false,
+      unload: () => {
+        calls.push('unload');
+        loaded = false;
+      },
+    };
+    expect(await stop({ ...launch, service })).toMatchObject({
+      kind: 'stopped',
+      pid: first.kind === 'started' ? first.pid : 0,
+    });
+    // Loaded but not answering, such as a job that keeps failing: it is taken out too.
+    loaded = true;
+    expect(await stop({ ...launch, service })).toMatchObject({ kind: 'not-running' });
+    expect(calls).toEqual(['unload', 'unload']);
+
+    // launchd won't run it (no desktop login): start it detached, as without the service.
+    expect(await start({ ...launch, service })).toMatchObject({ kind: 'started', log: logFile(launch.paths) });
+  }, 60_000);
+
+  it('leaves the service alone when something else answers', async () => {
+    const other = createServer((_, res) => res.end('not us'));
+    await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
+    const address = other.address();
+    const launch = await setup({ port: typeof address === 'object' && address ? address.port : 0 });
+    const service = fakeLaunchd(launch);
+    try {
+      expect(await stop({ ...launch, service })).toMatchObject({ kind: 'occupied' });
+      expect(service.calls).toEqual([]);
+    } finally {
+      other.close();
+    }
+  });
 });
 
 describe('stop', () => {

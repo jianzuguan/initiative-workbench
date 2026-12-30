@@ -143,6 +143,7 @@ export function createApp(deps: AppDeps): { server: Server; close(): Promise<voi
         claudeSessions.check(sessionId);
         terminals.kill(sessionId);
       },
+      runningTerminals: () => terminals.running(),
       git: deps.git ?? runGit,
       onSessionCreated: (session) => {
         hub.broadcastSession(session);

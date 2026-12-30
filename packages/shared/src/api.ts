@@ -8,6 +8,8 @@ export const Health = z.object({
   authMode: z.string(),
   /** The server's process id, so `pnpm workbench stop` stops the process that actually answers. */
   pid: z.number().int(),
+  /** What shutting the server down would end: turns in progress and open shells. Missing from older servers. */
+  activity: z.object({ chats: z.number().int(), terminals: z.number().int() }).optional(),
 });
 export type Health = z.infer<typeof Health>;
 
