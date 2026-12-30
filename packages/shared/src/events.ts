@@ -51,6 +51,11 @@ export const EngineEventBody = z.discriminatedUnion('type', [
     durationMs: z.number().optional(),
   }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string(), retryable: z.boolean() }),
+  /**
+   * How full the conversation's context window is, reported after each turn: `usedTokens` out of
+   * `maxTokens` (the window Claude Code measures against, which may be its compaction window).
+   */
+  z.object({ type: z.literal('context'), usedTokens: z.number(), maxTokens: z.number() }),
   z.object({ type: z.literal('meta'), kind: z.string(), data: z.unknown() }),
 ]);
 export type EngineEventBody = z.infer<typeof EngineEventBody>;

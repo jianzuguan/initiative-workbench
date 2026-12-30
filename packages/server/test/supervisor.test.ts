@@ -36,6 +36,7 @@ describe('SessionSupervisor with the fake engine', () => {
       'text',
       'final',
       'status',
+      'context',
     ]);
     // Listeners get the session with its events, so they needn't look it up again.
     expect([...owners]).toEqual(['s1']);
