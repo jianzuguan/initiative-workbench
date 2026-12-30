@@ -302,5 +302,14 @@ Zo set the model: a chat or a terminal is always stored under a node, a node has
 
 Revisit if Claude Code gets a way to ask a running process for its session id, or if someone needs two conversations side by side in one node.
 
+## 2026-12-23: Plugins are sandboxed panels read from a folder
+Zo asked for the UI to take additional pieces as plugins. A plugin is a folder in `<data>/plugins/` with a `plugin.json` and one `index.html`; its panel goes in the main panel (opened from the top bar) or in a column on the right. The alternative was loading plugin code into the app itself, with React and the design system. That could change anything, but any plugin could then run Claude sessions and shells through the API, one bad one could take the window down, and every refactor of the app would break them. A framed page needs no build step, so Claude can write one in a single file.
+- **Isolation** is the iframe's `sandbox` without `allow-same-origin`. The page gets an opaque origin, so it can't read the app's page or the server token in local storage, and the server's existing Origin rule refuses its requests and WebSocket. Its HTML reaches the browser as JSON and goes into `srcdoc`, so there is no URL on the server's origin that would run a plugin outside the sandbox.
+- **The API is small and has its own shapes** (`PluginNode`, `PluginInboxItem` in `packages/shared/src/plugins.ts`), not the app's `Tree`, so the tree's data model can change without breaking plugins. It reads nodes and the inbox, and opens a node. Acting on agents is left out until a plugin needs it, and should then be a permission shown in Settings.
+- **Off until switched on**, because a plugin has internet access and sees titles and inbox summaries. Which are on is a `settings` row, so it is the same in every browser.
+- The theme is passed in as CSS variables and sent again when it changes, since a frame can't inherit them.
+
+Left out for now: more than one file per plugin, storage, installing from a URL, plugins that add tree rows, inbox cards or themes. Revisit when a real plugin is blocked by one of these.
+
 ## 2026-12-27: Rainbow indentation in the tree
 Zo asked for it. Like the indent-rainbow editor extension, each level's indent is a faint coloured column, here with a brighter line on its left edge so it also works as a guide line. Six colours in rainbow order repeat for deeper levels, and a colour belongs to a level, not to a node, so it doesn't change when siblings are added. The columns are kept faint because the status dots use some of the same hues. Light and dark each have their own set; custom themes keep the set of the one they are based on.

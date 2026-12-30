@@ -10,6 +10,8 @@ export type Paths = {
   initiatives: string;
   /** Worktrees the app creates (and so may delete). */
   worktrees: string;
+  /** Plugins: one folder each, put there by you. */
+  plugins: string;
   /** whisper.cpp models. */
   whisper: string;
   /** Recordings waiting to be transcribed (deleted straight after). */
@@ -36,6 +38,7 @@ export function resolvePaths(env: NodeJS.ProcessEnv = process.env, home: string 
     database: join(data, 'workbench.db'),
     initiatives: join(data, 'initiatives'),
     worktrees: join(data, 'worktrees'),
+    plugins: join(data, 'plugins'),
     whisper: join(data, 'whisper'),
     voiceTmp: join(base('XDG_CACHE_HOME', '.cache'), 'voice'),
     shell: join(base('XDG_STATE_HOME', '.local/state'), 'shell'),

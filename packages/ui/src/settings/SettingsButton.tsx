@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/http.ts';
 import { Button, Dialog, EmptyState, Icons, SettingField, TextInput } from '../design-system/index.ts';
+import { PluginSettings } from '../plugins/PluginSettings.tsx';
 import type { ThemeDraft } from '../theme/draft.ts';
 import { startFolderChange } from './form.ts';
 import { PasteTheme, ThemeEditor } from './ThemeEditor.tsx';
 import { ThemeSettings } from './ThemeSettings.tsx';
 
-/** App-wide settings: the look, and where new terminals start. */
+/** App-wide settings: the look, where new terminals start, and which plugins are on. */
 export function SettingsButton() {
   const [open, setOpen] = useState(false);
   return (
@@ -46,6 +47,7 @@ function SettingsBody() {
         onEdit={(theme) => setPage({ id: theme.id, start: theme })}
       />
       <TerminalStartFolder settings={settings.data} />
+      <PluginSettings />
     </>
   );
 }

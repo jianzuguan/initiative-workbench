@@ -11,6 +11,7 @@ import { AppFrame, Button, ConnectionStatus, Icons } from './design-system/index
 import { IdeasButton } from './ideas/IdeasDialog.tsx';
 import { InboxPanel } from './inbox/InboxPanel.tsx';
 import { Workbench } from './layout/Workbench.tsx';
+import { PluginPanel } from './plugins/PluginPanel.tsx';
 import { ServersButton } from './servers/ServersButton.tsx';
 import { SettingsButton } from './settings/SettingsButton.tsx';
 import { SignIn } from './signin/SignIn.tsx';
@@ -41,19 +42,36 @@ export function App() {
 }
 
 function Shell() {
-  // The node the main panel shows: its chat or terminal, or buttons to start one.
-  const [selectedId, setSelectedId] = useState<string>();
+  // What the main panel shows: a node (its chat or terminal, or buttons to start one) or a plugin's panel.
+  const [selection, setSelection] = useState<{ kind: 'node' | 'plugin'; id: string }>();
+  const selectedId = selection?.kind === 'node' ? selection.id : undefined;
+  const setSelectedId = (id: string) => setSelection({ kind: 'node', id });
   // Bumped to move the keyboard into the prompt box.
   const [focusRequest, setFocusRequest] = useState(0);
   const { connected } = useLive();
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions });
   const selected = sessions.data?.find((s) => s.id === selectedId);
+  const plugins = useQuery({ queryKey: ['plugins'], queryFn: api.plugins });
+  const enabled = plugins.data?.plugins.filter((p) => p.enabled) ?? [];
+  const mainPlugins = enabled.filter((p) => p.place === 'main');
+  const shownPlugin = selection?.kind === 'plugin' ? mainPlugins.find((p) => p.id === selection.id) : undefined;
   return (
     <AppFrame
       status={<ConnectionStatus connected={connected} />}
       banner={<ClaudeSignIn />}
       actions={
         <>
+          {mainPlugins.map((plugin) => (
+            <Button
+              key={plugin.id}
+              size="xs"
+              variant="ghost"
+              onClick={() => setSelection({ kind: 'plugin', id: plugin.id })}
+            >
+              <Icons.Plugin size={12} />
+              {plugin.name}
+            </Button>
+          ))}
           <VocabularyButton />
           <IdeasButton />
           <ServersButton />
@@ -78,8 +96,13 @@ function Shell() {
                 if (placement.view !== 'terminal') setFocusRequest((n) => n + 1);
               }}
             />
+          ) : shownPlugin ? (
+            <PluginPanel key={shownPlugin.id} plugin={shownPlugin} onOpen={setSelectedId} />
           ) : undefined
         }
+        side={enabled
+          .filter((p) => p.place === 'side')
+          .map((plugin) => ({ id: plugin.id, panel: <PluginPanel plugin={plugin} onOpen={setSelectedId} /> }))}
         main={
           selected?.view === 'terminal' ? (
             <TerminalPane
